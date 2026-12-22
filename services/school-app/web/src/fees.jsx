@@ -1,0 +1,186 @@
+import { useEffect, useState } from "react";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, waLink } from "./lib.jsx";
+
+export function Dashboard({ go }) {
+  const { data: d, error } = useLoad("/dashboard");
+  if (!d) return <Loading error={error} />;
+  const card = (title, value, sub) => <div className="card"><div className="mut">{title}</div><div className="num">{value}</div><div className="mut">{sub}</div></div>;
+  return (
+    <>
+      <h2>Dashboard</h2>
+      <div className="grid">
+        {card("Billed", rs(d.billed), `${d.students} students`)}
+        {card("Collected", rs(d.paid), d.billed ? `${Math.round((d.paid / d.billed) * 100)}% of billed` : "Nothing billed yet")}
+        {card("Pending", rs(d.balance), `${rs(d.overdue)} overdue`)}
+        {card("Collected today", rs(d.todayByMode.reduce((t, x) => t + x.total, 0)), d.todayByMode.map((x) => `${x.mode} ${rs(x.total)}`).join(" · ") || "No payments yet")}
+      </div>
+      {d.newLeads > 0 && <div className="card row between"><span>{d.newLeads} new admission enquiries need a reply</span><button className="btn sm alt" onClick={() => go("Admissions")}>Follow up</button></div>}
+      {d.students === 0 && <div className="card">Start by adding your students under <button className="btn sm alt" onClick={() => go("Students")}>Students</button></div>}
+      <div className="card"><h3>How old is the pending fee?</h3><div className="wrap"><table><tbody>
+        <tr><th>Not due yet</th><th>1–30 days</th><th>31–60 days</th><th>Over 60 days</th></tr>
+        <tr><td>{rs(d.ageing.notDue)}</td><td>{rs(d.ageing.d30)}</td><td>{rs(d.ageing.d60)}</td><td>{rs(d.ageing.older)}</td></tr>
+      </tbody></table></div></div>
+      <div className="card"><h3>Collection by class</h3><div className="wrap"><table><tbody>
+        <tr><th>Class</th><th>Students</th><th>Billed</th><th>Collected</th><th>Pending</th></tr>
+        {d.classes.map((c) => <tr key={c.cls}><td>{c.cls}</td><td>{c.students}</td><td>{rs(c.billed)}</td><td>{rs(c.paid)}</td><td><b>{rs(c.balance)}</b></td></tr>)}
+      </tbody></table></div></div>
+    </>
+  );
+}
+
+/* Nothing reaches a parent until the owner has seen the list and approved it. */
+export function Approval({ kind, ids, title, onClose }) {
+  const { run, busy, notice } = useAction();
+  const [preview, setPreview] = useState(null);
+  const [skip, setSkip] = useState(new Set());
+  const [result, setResult] = useState(null);
+  // Loads once. The list is fixed for as long as this window is open.
+  useEffect(() => { run(async () => setPreview(await api("/messages/preview", { method: "POST", body: { kind, ids } }))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosen = preview?.drafts.filter((x) => !skip.has(x.id)) || [];
+  return (
+    <Modal title={title} onClose={onClose}>
+      {notice}
+      {result ? <p className="ok">{result}</p> : preview && (
+        <>
+          <div className="scroll">{preview.drafts.map((x) => (
+            <label className="row" key={x.id}><input type="checkbox" checked={!skip.has(x.id)} onChange={() => setSkip((s) => { const n = new Set(s); n.delete(x.id) || n.add(x.id); return n; })} /> {x.label}</label>
+          ))}</div>
+          {preview.noPhone.length > 0 && <p className="err">No phone number: {preview.noPhone.join(", ")}</p>}
+          {preview.drafts[0] && <div className="card pre">{preview.drafts[0].body}</div>}
+          <button className="btn" disabled={busy || !chosen.length} onClick={() => run(async () => {
+            const r = await api("/messages/approve", { method: "POST", body: { kind, ids: chosen.map((x) => x.id) } });
+            setResult(r.mode === "cloud" ? `${r.queued} message(s) passed to WhatsApp. Check Messages for any failures.` : `${r.queued} message(s) approved. Open Messages and send each one from your WhatsApp.`);
+          })}>Approve {chosen.length} message(s)</button>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export function StudentAccount({ id, me, onClose }) {
+  const { data: a, error, reload } = useLoad(`/students/${id}`);
+  const { run, notice } = useAction();
+  const [paid, setPaid] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+  if (!a) return <Modal title="Student" onClose={onClose}><Loading error={error} /></Modal>;
+  const s = a.student;
+  if (receipt) {
+    return (
+      <Modal title={`Receipt #${receipt.receipt_no}`} onClose={() => setReceipt(null)}>
+        <h2>{me.school.name}</h2><div className="mut">{me.school.address} {me.school.phone}</div>
+        <table><tbody>
+          <tr><th>Date</th><td>{nice(receipt.date)}</td></tr><tr><th>Student</th><td>{s.name}, Class {s.cls}</td></tr><tr><th>Parent</th><td>{s.parent}</td></tr>
+          <tr><th>Amount received</th><td><b>{rs(receipt.amount)}</b></td></tr><tr><th>Mode</th><td>{receipt.mode} {receipt.ref}</td></tr><tr><th>Balance now</th><td>{rs(a.balance)}</td></tr>
+        </tbody></table>
+        <p className="noprint"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button></p>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title={`${s.name} · Class ${s.cls}`} onClose={onClose}>
+      <div className="mut">{s.parent} · {s.phone || "no phone"}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
+      <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
+      <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
+      <div className="wrap"><table><tbody>
+        {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">Paid</span>}</td></tr>)}
+        {a.payments.map((p) => (
+          <tr key={"p" + p.id}><td>Receipt #{p.receipt_no}{p.cancelled_reason && <span className="tag red"> cancelled: {p.cancelled_reason}</span>}</td><td>{nice(p.date)} · {p.mode}</td><td>{rs(p.amount)}</td>
+            <td>{!p.cancelled_reason && <><button className="btn sm alt" onClick={() => setReceipt(p)}>Receipt</button>{me.user.role === "owner" && <button className="btn sm alt" onClick={() => setCancelling(p)}>Cancel</button>}</>}</td></tr>
+        ))}
+      </tbody></table></div>
+      {cancelling && (
+        <Form button={`Cancel receipt #${cancelling.receipt_no}`} onSubmit={async (f) => { await api(`/payments/${cancelling.id}/cancel`, { method: "POST", body: f }); setCancelling(null); await reload(); }}>
+          <Field label="Why? (for example, cheque bounced)" name="reason" required />
+        </Form>
+      )}
+      {paid && <div className="card">Saved as receipt #{paid.receiptNo}. {paid.message?.status === "ready" && <a className="btn sm" target="_blank" rel="noreferrer" href={waLink(paid.message.phone, paid.message.body)} onClick={() => run(() => api(`/messages/${paid.message.id}/sent`, { method: "POST" }))}>Send receipt on WhatsApp</a>}{paid.message?.status === "sent" && "Receipt sent on WhatsApp."}{paid.message?.status === "failed" && "WhatsApp could not send it. See Messages."}</div>}
+      {notice}
+      {a.balance > 0 && (
+        <>
+          <h3>Record a payment</h3>
+          <Form key={a.balance} button="Save payment" onSubmit={async (f) => {
+            setPaid(await api(`/students/${id}/payments`, { method: "POST", body: { ...f, amount: Number(f.amount) } }));
+            await reload();
+          }}>
+            <div className="form">
+              <Field label="Amount" name="amount" type="number" min="1" max={a.balance} defaultValue={a.balance} required />
+              <Field label="Mode" name="mode" options={["UPI", "Cash", "Cheque"]} />
+              <Field label="Date" name="date" type="date" defaultValue={me.today} max={me.today} />
+              <Field label="Reference" name="ref" />
+            </div>
+          </Form>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function downloadCsv(rows) {
+  // A leading quote stops spreadsheet programs running a cell as a formula.
+  const cell = (v) => `"${String(v ?? "").replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
+  a.download = "pending-fees.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export function Dues({ me }) {
+  const { data, error, reload } = useLoad("/students");
+  const [open, setOpen] = useState(null);
+  const [remind, setRemind] = useState(false);
+  const [cls, setCls] = useState("");
+  if (!data) return <Loading error={error} />;
+  const list = data.filter((s) => s.balance > 0 && (!cls || s.cls === cls)).sort((a, b) => b.daysLate - a.daysLate);
+  const late = list.filter((s) => s.overdue > 0 && s.active);
+  return (
+    <>
+      <div className="row between"><h2>Who owes fees</h2>
+        <div className="row">
+          <button className="btn alt" onClick={() => downloadCsv([["Student", "Class", "Parent", "Phone", "Pending", "Overdue", "Days late"], ...list.map((s) => [s.name, s.cls, s.parent, s.phone, s.balance, s.overdue, s.daysLate])])}>Download CSV</button>
+          {me.user.role === "owner" && <button className="btn" disabled={!late.length} onClick={() => setRemind(true)}>Remind {late.length} overdue…</button>}
+        </div></div>
+      <div className="card">
+        <label>Class<select value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{[...new Set(data.map((s) => s.cls))].sort(byClass).map((c) => <option key={c}>{c}</option>)}</select></label>
+        <div className="wrap"><table><tbody>
+          <tr><th>Student</th><th>Class</th><th>Parent</th><th>Pending</th><th>Status</th><th></th></tr>
+          {list.map((s) => <tr key={s.id}><td><b>{s.name}</b></td><td>{s.cls}</td><td>{s.parent}</td><td>{rs(s.balance)}</td>
+            <td>{s.daysLate > 0 ? <span className="tag red">{s.daysLate} days overdue</span> : <span className="tag amb">Due {nice(s.oldestDue)}</span>}</td>
+            <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Record payment</button></td></tr>)}
+        </tbody></table></div>
+        {!list.length && <p className="mut">No pending fees.</p>}
+      </div>
+      {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); reload(); }} />}
+      {remind && <Approval kind="reminder" ids={late.map((s) => s.id)} title="Fee reminders" onClose={() => setRemind(false)} />}
+    </>
+  );
+}
+
+export function FeeStructure({ me }) {
+  const { data, error, reload } = useLoad("/plans");
+  const [billing, setBilling] = useState(null);
+  const owner = me.user.role === "owner";
+  if (!data) return <Loading error={error} />;
+  return (
+    <>
+      <h2>Fee structure</h2>
+      <div className="card"><div className="wrap"><table><tbody>
+        <tr><th>Class</th><th>Fee</th><th>How often</th><th>Amount</th><th></th></tr>
+        {data.map((p) => <tr key={p.id}><td>{p.cls}</td><td>{p.name}</td><td>{p.frequency}</td><td>{rs(p.amount)}</td>
+          <td>{owner && <><button className="btn sm" onClick={() => setBilling(p)}>Bill a period</button> <button className="btn sm alt" onClick={async () => { await api(`/plans/${p.id}`, { method: "DELETE" }); reload(); }}>Remove</button></>}</td></tr>)}
+      </tbody></table></div>{!data.length && <p className="mut">No fees set up yet.</p>}</div>
+      {owner && <div className="card"><h3>Add or change a fee</h3>
+        <Form button="Save fee" onSubmit={async (f) => { await api("/plans", { method: "POST", body: { ...f, amount: Number(f.amount) } }); await reload(); return "Saved."; }}>
+          <div className="form"><Field label="Class" name="cls" required /><Field label="Fee name" name="name" placeholder="Tuition" required />
+            <Field label="How often" name="frequency" options={["monthly", "quarterly", "annual"]} /><Field label="Amount per period (₹)" name="amount" type="number" min="1" required /></div>
+        </Form></div>}
+      {billing && <Modal title={`Bill ${billing.name}, Class ${billing.cls}`} onClose={() => setBilling(null)}>
+        <p className="mut">Adds {rs(billing.amount)} (less each student's discount) to every student in the class. A period is never billed twice.</p>
+        <Form button="Bill students" reset={false} onSubmit={async (f) => `Billed ${(await api(`/plans/${billing.id}/generate`, { method: "POST", body: f })).billed} student(s).`}>
+          <div className="form"><Field label="Period" name="period" placeholder={billing.frequency === "monthly" ? "Jan 2027" : billing.frequency === "quarterly" ? "Q4 2026-27" : "2027-28"} required />
+            <Field label="Due date" name="due_date" type="date" required /></div>
+        </Form></Modal>}
+    </>
+  );
+}

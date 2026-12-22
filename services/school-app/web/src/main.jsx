@@ -1,0 +1,82 @@
+import { StrictMode, useCallback, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import "./styles.css";
+import { api, useLoad, Form, Field, Loading, rs, nice } from "./lib.jsx";
+import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
+import { Students, Admissions, Attendance, Messages, Settings } from "./school.jsx";
+
+const PAGES = { Dashboard, Students, "Fee structure": FeeStructure, "Pending fees": Dues, Admissions, Attendance, Messages, Settings };
+const OWNER_ONLY = ["Messages", "Settings"];
+
+function SignIn({ onDone }) {
+  const [creating, setCreating] = useState(false);
+  return (
+    <div className="narrow"><h2>School247</h2><div className="card">
+      <h3>{creating ? "Register your school" : "Sign in"}</h3>
+      <Form key={String(creating)} reset={false} button={creating ? "Create account" : "Sign in"} onSubmit={async (f) => { await api(creating ? "/signup" : "/login", { method: "POST", body: f }); await onDone(); }}>
+        {creating && <><Field label="School name" name="school" required /><Field label="Your name" name="name" required /></>}
+        <Field label="Email" name="email" type="email" autoComplete="username" required />
+        <Field label="Password" name="password" type="password" minLength="8" autoComplete={creating ? "new-password" : "current-password"} required />
+        {creating && <Field label="Sign-up code (if you were given one)" name="code" />}
+      </Form>
+    </div>
+    <button className="btn alt" onClick={() => setCreating(!creating)}>{creating ? "I already have an account" : "Register a new school"}</button></div>
+  );
+}
+
+function App() {
+  const [me, setMe] = useState(undefined);
+  const [page, setPage] = useState("Dashboard");
+  const load = useCallback(() => api("/me").then(setMe).catch(() => setMe(null)), []);
+  useEffect(() => { load(); }, [load]);
+  if (me === undefined) return <p className="narrow mut">Loading…</p>;
+  if (me === null) return <SignIn onDone={load} />;
+  const names = Object.keys(PAGES).filter((n) => me.user.role === "owner" || !OWNER_ONLY.includes(n));
+  const Page = PAGES[page];
+  return (
+    <>
+      <header><div><b>School247</b> · {me.school.name}</div><div className="row">{me.user.name}<button className="btn sm alt" onClick={async () => { await api("/logout", { method: "POST" }); setPage("Dashboard"); setMe(null); }}>Sign out</button></div></header>
+      <nav>{names.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => setPage(n)}>{n}</button>)}</nav>
+      <main><Page me={me} go={setPage} onChange={load} /></main>
+    </>
+  );
+}
+
+/* Public: the admission enquiry form. */
+function Enquiry({ slug }) {
+  const { data, error } = useLoad(`/public/enquiry/${slug}`);
+  const [sent, setSent] = useState(false);
+  if (!data) return <div className="narrow"><Loading error={error} /></div>;
+  return (
+    <div className="narrow"><h2>{data.school}</h2><div className="card">
+      {sent ? <p className="ok">Thank you. The school will contact you soon.</p> : (
+        <><h3>Admission enquiry</h3>
+          <Form button="Send enquiry" onSubmit={async (f) => { await api(`/public/enquiry/${slug}`, { method: "POST", body: f }); setSent(true); }}>
+            <Field label="Child's name" name="child" required /><Field label="Class sought" name="cls" required /><Field label="Your name" name="parent" required />
+            <Field label="Your WhatsApp number" name="phone" inputMode="tel" required /><Field label="Anything you want to ask" name="note" />
+            <input className="hide" name="website" tabIndex="-1" autoComplete="off" aria-hidden="true" />
+          </Form></>)}
+    </div><p className="mut">Your details are shared only with this school, to reply to your enquiry.</p></div>
+  );
+}
+
+/* Public: what a parent sees from the link in a message. */
+function Statement({ token }) {
+  const { data: d, error } = useLoad(`/public/statement/${token}`);
+  if (!d) return <div className="narrow"><Loading error={error} /></div>;
+  const upi = d.school.upi_id && d.balance > 0 && `upi://pay?pa=${encodeURIComponent(d.school.upi_id)}&pn=${encodeURIComponent(d.school.name)}&am=${d.balance}&cu=INR&tn=${encodeURIComponent("Fees " + d.student.name)}`;
+  return (
+    <div className="narrow"><h2>{d.school.name}</h2><div className="mut">{d.school.address} {d.school.phone}</div>
+      <div className="card"><h3>{d.student.name} · Class {d.student.cls}</h3><div className="num">{rs(d.balance)}</div><div className="mut">pending</div>
+        {upi && <p className="noprint"><a className="btn" href={upi}>Pay with UPI</a><br /><span className="mut">Or pay to {d.school.upi_id}. The school confirms your payment with a receipt.</span></p>}</div>
+      <div className="card"><h3>Fees</h3><table><tbody>{d.lines.map((l, i) => <tr key={i}><td>{l.title}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</td></tr>)}</tbody></table></div>
+      <div className="card"><h3>Receipts</h3><table><tbody>{d.payments.map((p) => <tr key={p.receipt_no}><td>#{p.receipt_no}</td><td>{nice(p.date)}</td><td>{p.mode}</td><td>{rs(p.amount)}</td></tr>)}</tbody></table>{!d.payments.length && <p className="mut">No payments yet.</p>}</div>
+      <p className="noprint"><button className="btn alt" onClick={() => window.print()}>Print or save as PDF</button></p>
+    </div>
+  );
+}
+
+const [, kind, key] = location.pathname.split("/");
+createRoot(document.getElementById("root")).render(
+  <StrictMode>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : <App />}</StrictMode>,
+);
