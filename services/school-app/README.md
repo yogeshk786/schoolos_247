@@ -33,6 +33,23 @@ Build from this folder with the Dockerfile.
 Tables are created on start, in their own `school_app` schema. Use a database separate from the website's,
 and turn on backups.
 
+## Inside the school247.in website
+
+The website runs this app itself: the screens at `/portal`, the API at `/api/portal`, the enquiry form at
+`/enquiry/<school>` and parent statements at `/s/<code>`. `npm run build` in the repository root builds it.
+It shares the website's Supabase database but keeps its tables in the `school_app` schema.
+
+Set these in Vercel, then redeploy:
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Supabase **Transaction pooler** connection string, without `sslmode` |
+| `DATABASE_CA_CERT` | The text of Supabase's database CA certificate |
+| `SIGNUP_CODE` | Needed to register a school |
+| `PUBLIC_URL` | `https://school247.in` |
+
+Limits on repeated sign-in tries are counted per server instance, so they are weaker here than on one server.
+
 ## WhatsApp
 
 **By default** the app prepares each message and you send it from the school's own WhatsApp with one tap.

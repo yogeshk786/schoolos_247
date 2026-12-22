@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export async function api(path, { method = "GET", body } = {}) {
-  const res = await fetch("/api" + path, {
+  const res = await fetch((import.meta.env.VITE_API_BASE || "/api") + path, {
     method,
     headers: method === "GET" ? {} : { "Content-Type": "application/json" },
     body: method === "GET" ? undefined : JSON.stringify(body || {}),

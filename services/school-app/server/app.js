@@ -1,6 +1,5 @@
 import express from "express";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { ApiError, bad, text, whole, oneOf, date, phone, token, sha, today, isDate, hashPassword, checkPassword } from "./util.js";
 import { compose } from "./templates.js";
@@ -10,7 +9,7 @@ const MODES = ["Cash", "UPI", "Cheque"];
 const STATUSES = ["new", "contacted", "visit", "admitted", "lost"];
 const SESSION_DAYS = 14;
 
-export function createApp({ db, sender = { mode: "link" }, env = process.env }) {
+export function createApp({ db, sender = { mode: "link" }, env = process.env, distDir }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", Number(env.TRUST_PROXY || 0));
@@ -437,10 +436,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env }) 
   app.use("/api", api);
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found." }));
 
-  const dist = fileURLToPath(new URL("../web/dist", import.meta.url));
-  if (existsSync(dist)) {
-    app.use(express.static(dist));
-    app.get(/.*/, (_req, res) => res.sendFile(join(dist, "index.html")));
+  if (distDir && existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get(/.*/, (_req, res) => res.sendFile(join(distDir, "index.html")));
   }
 
   app.use((err, _req, res, _next) => {

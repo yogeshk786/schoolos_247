@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { openDb } from "../server/db.js";
+import { openDb } from "../server/local-db.js";
 import { createApp } from "../server/app.js";
 import { createSender } from "../server/whatsapp.js";
 import { settle } from "../server/ledger.js";

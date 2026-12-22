@@ -1,6 +1,7 @@
-import { readFileSync, mkdirSync } from "node:fs";
-
-/* Tables live in their own schema so that Supabase's public REST API cannot reach them. */
+/*
+ * Tables live in their own schema so that Supabase's public REST API cannot reach them.
+ * Every query names the schema itself: a pooled connection does not keep session settings.
+ */
 const SCHEMA = "school_app";
 
 const TABLES = `
@@ -49,45 +50,47 @@ CREATE TABLE IF NOT EXISTS attendance (
 
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance"];
 
-/**
- * Returns { query(sql, params), tx(fn), close() } over PostgreSQL.
- * With no URL it uses PGlite, a PostgreSQL that runs inside this process, for local use and tests.
- */
-export async function openDb({ url, dir, ca } = {}) {
-  let db;
-  if (url) {
-    const { default: pg } = await import("pg");
-    const pool = new pg.Pool({ connectionString: url, ...(ca ? { ssl: { ca: readFileSync(ca, "utf8") } } : {}) });
-    pool.on("connect", (client) => client.query(`SET search_path TO ${SCHEMA}`));
-    const run = (client) => async (sql, params) => (await client.query(sql, params)).rows;
-    db = {
-      query: run(pool),
-      exec: (sql) => pool.query(sql),
-      async tx(fn) {
-        const client = await pool.connect();
-        try {
-          await client.query("BEGIN");
-          const result = await fn(run(client));
-          await client.query("COMMIT");
-          return result;
-        } catch (err) {
-          await client.query("ROLLBACK");
-          throw err;
-        } finally {
-          client.release();
-        }
-      },
-      close: () => pool.end(),
-    };
-  } else {
-    const { PGlite } = await import("@electric-sql/pglite");
-    if (dir) mkdirSync(dir, { recursive: true });
-    const lite = new PGlite(dir);
-    const run = (client) => async (sql, params) => (await client.query(sql, params)).rows;
-    db = { query: run(lite), exec: (sql) => lite.exec(sql), tx: (fn) => lite.transaction((t) => fn(run(t))), close: () => lite.close() };
-  }
-  await db.exec(`CREATE SCHEMA IF NOT EXISTS ${SCHEMA}; SET search_path TO ${SCHEMA};`);
-  await db.exec(TABLES);
-  await db.exec(TABLE_NAMES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join("\n"));
-  return db;
+const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
+export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
+
+/* One statement string runs as one transaction, so SET LOCAL and the lock cover all of it. */
+const SETUP = `
+SELECT pg_advisory_xact_lock(247);
+CREATE SCHEMA IF NOT EXISTS ${SCHEMA};
+SET LOCAL search_path TO ${SCHEMA};
+${TABLES}
+${TABLE_NAMES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join("\n")}
+`;
+
+const runner = (client) => async (sql, params) => (await client.query(qualify(sql), params)).rows;
+
+/* Wraps a node-postgres pool as { query, tx, close }. The caller supplies the driver. */
+export async function openPostgres(pg, { url, ca, max = 3 }) {
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  const pool = new pg.Pool({ connectionString: url, max, ...(local ? {} : { ssl: ca ? { ca } : { rejectUnauthorized: true } }) });
+  await pool.query(SETUP);
+  return {
+    query: runner(pool),
+    async tx(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await fn(runner(client));
+        await client.query("COMMIT");
+        return result;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    close: () => pool.end(),
+  };
+}
+
+/* Wraps PGlite, a PostgreSQL that runs inside this process, for local use and tests. */
+export async function openEmbedded(lite) {
+  await lite.exec(SETUP);
+  return { query: runner(lite), tx: (fn) => lite.transaction((t) => fn(runner(t))), close: () => lite.close() };
 }

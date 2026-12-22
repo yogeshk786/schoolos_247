@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "vite build web",
+    "build:website": "node scripts/build-website.js",
     "start": "node server/index.js",
     "test": "node --test --test-concurrency=1"
   },
