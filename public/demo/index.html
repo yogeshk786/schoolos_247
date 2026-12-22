@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School247 demo</title>
+<meta name="claude:search" content="A clickable demo of School247, a school management app with a dashboard, admissions pipeline, fee ledger and receipts, attendance, and a WhatsApp-style parent message preview. It uses sample data and sends no real messages.">
+<style>
+:root{--g:#0f5c46;--g2:#e3f0ea;--bg:#f7f5ef;--card:#fff;--ink:#1d2420;--mut:#66706a;--line:#e4e0d5;--red:#b3261e;--amb:#8a5a00}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+header b{font-size:18px}
+nav{display:flex;gap:4px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);padding:6px 10px;position:sticky;top:0;z-index:2}
+nav button{border:0;background:none;padding:8px 12px;border-radius:8px;white-space:nowrap;color:var(--mut)}
+nav button.on{background:var(--g2);color:var(--g);font-weight:600}
+main{max-width:1060px;margin:0 auto;padding:16px}
+h2{margin:4px 0 12px;font-size:20px}h3{margin:0 0 8px;font-size:15px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.grid .card{margin:0}
+.num{font-size:26px;font-weight:700}
+.mut{color:var(--mut);font-size:13px}
+button,input,select,textarea{font:inherit;cursor:pointer}
+input,select,textarea{cursor:text;border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;background:#fff}
+select{cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;cursor:pointer}
+.btn{border:1px solid var(--g);background:var(--g);color:#fff;border-radius:8px;padding:8px 12px}
+.btn.alt{background:#fff;color:var(--g)}
+.btn.sm{padding:4px 9px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.between{justify-content:space-between}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-weight:500;font-size:13px}
+.tag{font-size:12px;border-radius:99px;padding:2px 9px;background:var(--g2);color:var(--g)}
+.tag.red{background:#fbe9e7;color:var(--red)}.tag.amb{background:#fdf1d8;color:var(--amb)}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--g)}
+.phone{max-width:370px;margin:0 auto;border:8px solid #222;border-radius:28px;overflow:hidden;background:#efe7dd}
+.phone .top{background:#075e54;color:#fff;padding:12px 14px}
+.chat{padding:12px;min-height:420px;max-height:520px;overflow-y:auto}
+.msg{background:#fff;border-radius:10px;padding:9px 11px;margin:0 0 10px;max-width:88%;white-space:pre-wrap;font-size:14px;box-shadow:0 1px 1px #0002}
+.msg.me{background:#d9fdd3;margin-left:auto}
+.msg small{display:block;text-align:right;color:var(--mut);font-size:11px;margin-top:4px}
+dialog{border:0;border-radius:14px;padding:18px;width:min(560px,94vw);max-height:90vh;box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0006}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:8px}
+label input,label select,label textarea{color:var(--ink);margin-top:2px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1d2420;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:.25s;z-index:9}
+#toast.show{opacity:1}
+.pipe{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(190px,1fr));overflow-x:auto}
+.col{background:#efece3;border-radius:10px;padding:8px}
+.col .card{margin:8px 0 0;padding:10px}
+footer{text-align:center;color:var(--mut);font-size:12px;padding:10px 16px 24px}
+@media print{body>*:not(dialog){display:none}dialog{box-shadow:none}dialog .noprint{display:none}}
+</style>
+</head>
+<body>
+<header><div><b>School247</b> · <span id="school"></span></div><div class="row"><span class="mut" style="color:#cfe5dc">Demo · sample data · no real messages are sent</span></div></header>
+<nav id="nav"></nav>
+<main id="main"></main>
+<footer>Messages are simulated and data stays in this browser.</footer>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script>
+"use strict";
+const KEY="school247-demo-v1";
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs=n=>"₹"+Number(n).toLocaleString("en-IN");
+const iso=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*6e4);return x.toISOString().slice(0,10)};
+const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const today=()=>day(0);
+const nice=s=>new Date(s+"T00:00").toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+
+function seed(){
+  const names=[["Aarav Sharma","5","Rakesh Sharma"],["Diya Patel","5","Nilesh Patel"],["Vivaan Joshi","5","Meena Joshi"],["Anaya Verma","5","Sunil Verma"],["Kabir Khan","6","Imran Khan"],["Isha Gupta","6","Pooja Gupta"],["Rohan Mehta","6","Amit Mehta"],["Saanvi Rao","6","Kiran Rao"],["Arjun Singh","7","Harpreet Singh"],["Myra Desai","7","Jignesh Desai"],["Reyansh Nair","7","Suresh Nair"],["Kiara Shah","7","Hetal Shah"]];
+  const fee={5:18000,6:19500,7:21000};
+  const paidShare=[1,.5,0,1,.5,0,.5,1,1,1,.5,1];
+  const due=[-42,-42,-42,-42,-12,-12,-12,-12,6,6,6,6];
+  let rc=1001;
+  const students=names.map((n,i)=>{const f=fee[n[1]],p=f*paidShare[i];
+    return {id:i+1,name:n[0],cls:n[1],parent:n[2],phone:"98XXXXXX"+String(i+1).padStart(2,"0"),fee:f,due:day(due[i]),
+      payments:p?[{no:rc++,amt:p,mode:["UPI","Cash","Cheque"][i%3],date:day(-50+i),ref:""}]:[]}});
+  return {school:"Demo Public School",lang:"en",students,receipt:rc,nextId:13,attendance:{},messages:[],
+    leads:[
+      {id:1,child:"Neel Trivedi",cls:"5",parent:"Bhavna Trivedi",phone:"97XXXXXX11",source:"Website form",stage:0,date:today()},
+      {id:2,child:"Zara Ali",cls:"6",parent:"Farhan Ali",phone:"97XXXXXX12",source:"Walk-in",stage:0,date:day(-2)},
+      {id:3,child:"Dev Kulkarni",cls:"7",parent:"Smita Kulkarni",phone:"97XXXXXX13",source:"Parent referral",stage:1,date:day(-6)},
+      {id:4,child:"Tara Iyer",cls:"5",parent:"Ramesh Iyer",phone:"97XXXXXX14",source:"Phone call",stage:2,date:day(-9)}]};
+}
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!db||!db.students)db=seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}};
+
+const paid=s=>s.payments.reduce((a,p)=>a+p.amt,0);
+const bal=s=>s.fee-paid(s);
+const late=s=>Math.round((new Date(today())-new Date(s.due))/864e5);
+const byId=id=>db.students.find(s=>s.id===+id);
+const classes=()=>[...new Set(db.students.map(s=>s.cls))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+const status=s=>bal(s)<=0?'<span class="tag">Paid</span>':late(s)>0?`<span class="tag red">${late(s)} days overdue</span>`:'<span class="tag amb">Due '+nice(s.due)+'</span>';
+
+const text={
+  reminder:s=>db.lang==="hi"?`नमस्ते ${s.parent} जी,\n${s.name} (कक्षा ${s.cls}) की ${rs(bal(s))} फीस बाकी है। अंतिम तारीख: ${nice(s.due)}।\nकृपया जमा करें। धन्यवाद।\n${db.school}`
+    :`Dear ${s.parent},\nFee of ${rs(bal(s))} is pending for ${s.name} (Class ${s.cls}). Due date: ${nice(s.due)}.\nKindly pay at your convenience.\n${db.school}`,
+  receipt:(s,p)=>db.lang==="hi"?`धन्यवाद ${s.parent} जी। ${s.name} के लिए ${rs(p.amt)} (${p.mode}) प्राप्त हुए।\nरसीद नं. ${p.no}। बाकी: ${rs(bal(s))}\n${db.school}`
+    :`Thank you ${s.parent}. We received ${rs(p.amt)} (${p.mode}) for ${s.name}.\nReceipt no. ${p.no}. Balance: ${rs(bal(s))}\n${db.school}`,
+  absent:(s,d)=>db.lang==="hi"?`${s.parent} जी, ${s.name} ${nice(d)} को स्कूल में अनुपस्थित रहे। कृपया कारण बताएं।\n${db.school}`
+    :`Dear ${s.parent}, ${s.name} was marked absent on ${nice(d)}. Please let us know the reason.\n${db.school}`,
+  lead:l=>db.lang==="hi"?`नमस्ते ${l.parent} जी, ${l.child} (कक्षा ${l.cls}) के प्रवेश के लिए धन्यवाद। आप स्कूल कब देखने आ सकते हैं?\n${db.school}`
+    :`Hello ${l.parent}, thank you for your admission enquiry for ${l.child} (Class ${l.cls}). When would you like to visit the school?\n${db.school}`
+};
+const send=(to,body,studentId)=>db.messages.push({to,body,studentId:studentId||null,time:new Date().toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})});
+
+let view="home",attCls=null,attDraft={},parentId=1,feeFilter="pending";
+const TABS=[["home","Dashboard"],["adm","Admissions"],["fees","Fees"],["att","Attendance"],["parent","Parent's phone"],["next","Coming next"],["setup","Setup"]];
+const STAGES=["New enquiry","Contacted","Visit done","Admitted"];
+const card=(t,v,s)=>`<div class="card"><div class="mut">${t}</div><div class="num">${v}</div><div class="mut">${s}</div></div>`;
+
+const views={
+home(){
+  const st=db.students,total=st.reduce((a,s)=>a+s.fee,0),got=st.reduce((a,s)=>a+paid(s),0);
+  const over=st.filter(s=>bal(s)>0&&late(s)>0),overAmt=over.reduce((a,s)=>a+bal(s),0);
+  const marked=Object.values(db.attendance[today()]||{}),present=marked.filter(Boolean).length;
+  const open=db.leads.filter(l=>l.stage<3).length,fresh=db.leads.filter(l=>l.stage===0).length;
+  const pending=classes().filter(c=>st.some(s=>s.cls===c&&!(s.id in (db.attendance[today()]||{}))));
+  return `<h2>Today, ${nice(today())}</h2><div class="grid">
+  ${card("Fees collected",rs(got),"of "+rs(total)+" billed")}
+  ${card("Overdue",rs(overAmt),over.length+" students")}
+  ${card("Attendance today",marked.length?Math.round(present/marked.length*100)+"%":"—",marked.length?present+" of "+marked.length+" present":"Not marked yet")}
+  ${card("Open enquiries",open,fresh+" not yet contacted")}</div>
+  <div class="card"><h3>Needs your attention</h3>
+  ${[over.length&&[`${over.length} families are overdue on fees`,"fees","Review reminders"],
+     fresh&&[`${fresh} new admission enquiries are waiting for a reply`,"adm","Follow up"],
+     pending.length&&[`Attendance not marked for Class ${esc(pending.join(", "))}`,"att","Mark now"]]
+    .filter(Boolean).map(a=>`<div class="row between" style="padding:6px 0"><span>${a[0]}</span><button class="btn sm alt" data-act="go" data-v="${a[1]}">${a[2]}</button></div>`).join("")||'<span class="mut">All caught up.</span>'}</div>
+  <div class="card"><h3>Fee collection by class</h3>${classes().map(c=>{const g=st.filter(s=>s.cls===c),p=Math.round(g.reduce((a,s)=>a+paid(s),0)/(g.reduce((a,s)=>a+s.fee,0)||1)*100);return `<div class="row between"><span>Class ${esc(c)}</span><b>${p}%</b></div><div class="bar"><i style="width:${p}%"></i></div>`}).join("")}</div>`;
+},
+adm(){
+  return `<div class="row between"><h2>Admissions</h2><button class="btn" data-act="newLead">+ Add enquiry</button></div>
+  <div class="pipe">${STAGES.map((n,i)=>{const ls=db.leads.filter(l=>l.stage===i);return `<div class="col"><b>${n}</b> <span class="mut">${ls.length}</span>${ls.map(l=>`<div class="card"><b>${esc(l.child)}</b> · Class ${esc(l.cls)}<div class="mut">${esc(l.parent)} · ${esc(l.source)}<br>${nice(l.date)}</div>${i<3?`<div class="row" style="margin-top:8px"><button class="btn sm alt" data-act="leadMsg" data-id="${l.id}">WhatsApp</button><button class="btn sm" data-act="leadNext" data-id="${l.id}">${["Contacted","Visited","Admit"][i]} →</button></div>`:""}</div>`).join("")}</div>`}).join("")}</div>`;
+},
+fees(){
+  const list=db.students.filter(s=>feeFilter==="all"||bal(s)>0).sort((a,b)=>late(b)-late(a));
+  return `<div class="row between"><h2>Fees</h2><button class="btn" data-act="remind">Send reminders…</button></div>
+  <div class="card"><div class="row" style="margin-bottom:8px">${[["pending","Who owes"],["all","All students"]].map(f=>`<button class="btn sm ${feeFilter===f[0]?"":"alt"}" data-act="filter" data-v="${f[0]}">${f[1]}</button>`).join("")}</div>
+  <div class="wrap"><table><tr><th>Student</th><th>Class</th><th>Parent</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr>
+  ${list.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.cls)}</td><td>${esc(s.parent)}</td><td>${rs(paid(s))}</td><td><b>${rs(bal(s))}</b></td><td>${status(s)}</td><td><button class="btn sm alt" data-act="ledger" data-id="${s.id}">${bal(s)>0?"Record payment":"View"}</button></td></tr>`).join("")||'<tr><td colspan="7">No pending fees.</td></tr>'}</table></div></div>`;
+},
+att(){
+  const cs=classes();if(!cs.includes(attCls))attCls=cs[0];
+  const g=db.students.filter(s=>s.cls===attCls),saved=db.attendance[today()]||{};
+  g.forEach(s=>{if(!(s.id in attDraft))attDraft[s.id]=saved[s.id]??true});
+  return `<h2>Attendance · ${nice(today())}</h2><div class="card"><div class="row" style="margin-bottom:10px">${cs.map(c=>`<button class="btn sm ${c===attCls?"":"alt"}" data-act="cls" data-v="${esc(c)}">Class ${esc(c)}</button>`).join("")}</div>
+  <div class="mut">Everyone starts as present. Tap only the absent students.</div>
+  <table>${g.map(s=>`<tr><td>${esc(s.name)}</td><td style="text-align:right"><button class="btn sm ${attDraft[s.id]?"alt":""}" style="${attDraft[s.id]?"":"background:var(--red);border-color:var(--red)"}" data-act="toggle" data-id="${s.id}">${attDraft[s.id]?"Present":"Absent"}</button></td></tr>`).join("")}</table>
+  <p><button class="btn" data-act="saveAtt">Save attendance</button></p></div>`;
+},
+parent(){
+  if(!byId(parentId))parentId=db.students[0]?.id;
+  const s=byId(parentId);if(!s)return "<p>Add students in Setup.</p>";
+  const m=db.messages.filter(x=>x.studentId===s.id);
+  return `<h2>What the parent sees</h2><label style="max-width:370px;margin:0 auto 10px">Parent of<select data-change="parent">${db.students.map(x=>`<option value="${x.id}" ${x.id===s.id?"selected":""}>${esc(x.name)} (Class ${esc(x.cls)})</option>`).join("")}</select></label>
+  <div class="phone"><div class="top"><b>${esc(db.school)}</b><div style="font-size:12px;opacity:.8">to ${esc(s.parent)} · WhatsApp preview</div></div><div class="chat">
+  ${m.map(x=>`<div class="msg">${esc(x.body)}<small>${x.time}</small></div>`).join("")||'<div class="msg">No messages yet. Send a fee reminder, record a payment or mark this student absent.</div>'}</div></div>`;
+},
+next(){
+  return `<h2>Coming next</h2><p class="mut">Not part of this demo. Tell us which matters most to your school.</p><div class="grid">${[
+   ["Exams and report cards","Enter marks and share results with parents."],["Compliance tracker","Certificate expiry dates with reminders."],["Parent and teacher apps","For schools that need more than WhatsApp."],["Assistant","Ask “who is below 75% attendance?” and get a draft message."],["Ready-made automations","Absence alerts and receipts without manual steps."],["Student programs","Robotics, coding and foundation courses with partners."]]
+   .map(x=>`<div class="card"><h3>${x[0]}</h3><div class="mut">${x[1]}</div></div>`).join("")}</div>`;
+},
+setup(){
+  return `<h2>Setup</h2><div class="card"><h3>School</h3><label>School name<input id="sname" value="${esc(db.school)}"></label><label>Parent message language<select id="slang"><option value="en">English</option><option value="hi" ${db.lang==="hi"?"selected":""}>Hindi</option></select></label><button class="btn" data-act="saveSchool">Save</button></div>
+  <div class="card"><h3>Use the school's own students</h3><div class="mut">Copy rows from Excel and paste below. Columns: Student name, Class, Parent name, Phone, Term fee, Paid, Due date (YYYY-MM-DD). This replaces the current student list.</div>
+  <p><textarea id="csv" rows="6" placeholder="Riya Jain, 5, Manish Jain, 9800000000, 18000, 6000, 2026-12-01"></textarea></p><button class="btn" data-act="import">Import students</button> <span id="err" style="color:var(--red)"></span></div>
+  <div class="card"><h3>Start over</h3><p class="mut">Erases everything in this browser and restores the sample data.</p><button class="btn alt" data-act="reset">Reset demo</button></div>`;
+}};
+
+function render(){
+  $("#school").textContent=db.school;
+  $("#nav").innerHTML=TABS.map(t=>`<button class="${view===t[0]?"on":""}" data-act="go" data-v="${t[0]}">${t[1]}</button>`).join("");
+  $("#main").innerHTML=views[view]();
+}
+let tm;
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tm);tm=setTimeout(()=>e.classList.remove("show"),2600)}
+const dlg=$("#dlg");
+function modal(h){dlg.innerHTML=h;if(!dlg.open)dlg.showModal()}
+const close='<button class="btn alt" data-act="close">Close</button>';
+
+/* approval step: nothing goes to a parent until this is confirmed */
+let batch=[];
+function approve(title,items){
+  batch=items;
+  modal(`<h3>${title}</h3><div class="mut">Untick anyone you want to skip. Nothing is sent until you approve.</div>
+  <div style="max-height:30vh;overflow:auto;margin:8px 0">${items.map((x,i)=>`<label class="row" style="flex-wrap:nowrap"><input type="checkbox" class="pick" data-i="${i}" checked> <span>${esc(x.to)}</span></label>`).join("")}</div>
+  <div class="mut">Preview of the first message</div><div class="msg me" style="max-width:100%">${esc(items[0].body)}</div>
+  <div class="row"><button class="btn" data-act="approve">Approve and send</button>${close}</div>`);
+}
+
+function ledger(id){
+  const s=byId(id),b=bal(s);
+  modal(`<h3>${esc(s.name)} · Class ${esc(s.cls)}</h3><div class="mut">${esc(s.parent)} · ${esc(s.phone)}</div>
+  <p>Term fee <b>${rs(s.fee)}</b> · Paid <b>${rs(paid(s))}</b> · Balance <b>${rs(b)}</b></p>
+  <table>${s.payments.map(p=>`<tr><td>#${p.no}</td><td>${nice(p.date)}</td><td>${p.mode}</td><td>${rs(p.amt)}</td><td><button class="btn sm alt" data-act="receipt" data-id="${s.id}" data-no="${p.no}">Receipt</button></td></tr>`).join("")||"<tr><td>No payments yet</td></tr>"}</table>
+  ${b>0?`<h3 style="margin-top:14px">Record a payment</h3><label>Amount<input id="amt" type="number" min="1" max="${b}" value="${b}"></label><label>Mode<select id="mode"><option>UPI</option><option>Cash</option><option>Cheque</option></select></label><label>Reference (optional)<input id="ref"></label>
+  <div class="row"><button class="btn" data-act="pay" data-id="${s.id}">Save and send receipt</button>${close}</div>`:`<p>${close}</p>`}`);
+}
+function receipt(id,no){
+  const s=byId(id),p=s.payments.find(x=>x.no===+no);
+  modal(`<h2>${esc(db.school)}</h2><div class="mut">Fee receipt #${p.no} · ${nice(p.date)}</div>
+  <table><tr><th>Student</th><td>${esc(s.name)}, Class ${esc(s.cls)}</td></tr><tr><th>Parent</th><td>${esc(s.parent)}</td></tr><tr><th>Amount received</th><td><b>${rs(p.amt)}</b></td></tr><tr><th>Mode</th><td>${p.mode} ${esc(p.ref)}</td></tr><tr><th>Balance</th><td>${rs(bal(s))}</td></tr></table>
+  <p class="row noprint">${window.self===window.top?'<button class="btn" data-act="print">Print or save as PDF</button>':""}${close}</p>`);
+}
+
+let resetArmed=false;
+const acts={
+  go:d=>{view=d.v;attDraft={}},
+  filter:d=>{feeFilter=d.v},
+  cls:d=>{attCls=d.v},
+  toggle:d=>{attDraft[d.id]=!attDraft[d.id]},
+  close:()=>dlg.close(),
+  print:()=>window.print(),
+  ledger:d=>ledger(d.id),
+  receipt:d=>receipt(d.id,d.no),
+  pay:d=>{
+    const s=byId(d.id),a=Number($("#amt").value);
+    if(!(a>0&&a<=bal(s)))return toast("Enter an amount up to "+rs(bal(s)));
+    const p={no:db.receipt++,amt:a,mode:$("#mode").value,date:today(),ref:$("#ref").value.trim()};
+    s.payments.push(p);send(s.parent,text.receipt(s,p),s.id);parentId=s.id;
+    receipt(s.id,p.no);toast("Payment saved. Receipt message sent (simulated).");
+  },
+  remind:()=>{
+    const l=db.students.filter(s=>bal(s)>0&&late(s)>0);
+    if(!l.length)return toast("Nobody is overdue.");
+    approve("Fee reminders to "+l.length+" parents",l.map(s=>({to:`${s.parent} (${s.name}) · ${rs(bal(s))}`,name:s.parent,body:text.reminder(s),sid:s.id})));
+  },
+  approve:()=>{
+    const picked=[...dlg.querySelectorAll(".pick:checked")].map(c=>batch[c.dataset.i]);
+    picked.forEach(x=>send(x.name,x.body,x.sid));
+    if(picked[0]?.sid)parentId=picked[0].sid;
+    dlg.close();toast(picked.length+" message(s) sent (simulated).");
+  },
+  saveAtt:()=>{
+    const g=db.students.filter(s=>s.cls===attCls),rec=db.attendance[today()]||={};
+    g.forEach(s=>rec[s.id]=attDraft[s.id]);
+    const ab=g.filter(s=>!rec[s.id]);
+    toast("Attendance saved for Class "+attCls);
+    if(ab.length)approve("Tell parents of absent students",ab.map(s=>({to:`${s.parent} (${s.name})`,name:s.parent,body:text.absent(s,today()),sid:s.id})));
+  },
+  leadMsg:d=>{const l=db.leads.find(x=>x.id===+d.id);approve("Follow up with "+esc(l.parent),[{to:l.parent,name:l.parent,body:text.lead(l)}])},
+  leadNext:d=>{
+    const l=db.leads.find(x=>x.id===+d.id);l.stage++;
+    if(l.stage===3){
+      const same=db.students.find(s=>s.cls===l.cls);
+      db.students.push({id:db.nextId++,name:l.child,cls:l.cls,parent:l.parent,phone:l.phone,fee:same?same.fee:18000,due:day(15),payments:[]});
+      toast(l.child+" admitted and added to students and fees.");
+    }
+  },
+  newLead:()=>modal(`<h3>New enquiry</h3><label>Child's name<input id="lc"></label><label>Class<input id="lk"></label><label>Parent's name<input id="lp"></label><label>Phone<input id="lh"></label><label>Source<select id="ls"><option>Walk-in</option><option>Phone call</option><option>Website form</option><option>Parent referral</option></select></label><div class="row"><button class="btn" data-act="addLead">Add</button>${close}</div>`),
+  addLead:()=>{
+    const v=i=>$("#"+i).value.trim();
+    if(!v("lc")||!v("lk")||!v("lp"))return toast("Child, class and parent are required.");
+    db.leads.push({id:Date.now(),child:v("lc"),cls:v("lk"),parent:v("lp"),phone:v("lh"),source:v("ls"),stage:0,date:today()});dlg.close();
+  },
+  saveSchool:()=>{db.school=$("#sname").value.trim()||db.school;db.lang=$("#slang").value;toast("Saved")},
+  import:()=>{
+    const out=[],bad=[];let rc=db.receipt,id=db.nextId;
+    $("#csv").value.split("\n").map(r=>r.trim()).filter(Boolean).forEach((r,i)=>{
+      const c=r.split(r.includes("\t")?"\t":",").map(x=>x.trim());
+      if(i===0&&/name/i.test(c[0])&&isNaN(Number(c[4])))return;
+      const fee=Number(c[4]),p=Number(c[5]||0),due=c[6]||today();
+      if(!c[0]||!c[1]||!c[2]||!(fee>0)||!(p>=0&&p<=fee)||!/^\d{4}-\d{2}-\d{2}$/.test(due)||isNaN(new Date(due)))return bad.push(i+1);
+      out.push({id:id++,name:c[0],cls:c[1].replace(/^class\s*/i,""),parent:c[2],phone:c[3]||"",fee,due,payments:p?[{no:rc++,amt:p,mode:"Earlier",date:today(),ref:""}]:[]});
+    });
+    if(bad.length||!out.length){$("#err").textContent=bad.length?"Check row(s) "+bad.join(", ")+". Nothing was imported.":"Paste at least one row.";return false}
+    Object.assign(db,{students:out,receipt:rc,nextId:id,attendance:{},messages:[]});parentId=out[0].id;view="home";toast("Imported "+out.length+" student(s)");
+  },
+  reset:()=>{if(!resetArmed){resetArmed=true;toast("Tap Reset demo again to erase and restore sample data");setTimeout(()=>resetArmed=false,4000);return false}resetArmed=false;db=seed();attDraft={};parentId=1;view="home"}
+};
+const KEEP=["close","print","ledger","receipt","pay","remind","newLead","leadMsg"];
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;
+  const a=b.dataset.act;
+  if(acts[a](b.dataset)===false)return;
+  save();
+  if(!KEEP.includes(a)||a==="pay")render();
+});
+document.addEventListener("change",e=>{if(e.target.dataset.change==="parent"){parentId=+e.target.value;render()}});
+render();
+</script>
+</body>
+</html>
