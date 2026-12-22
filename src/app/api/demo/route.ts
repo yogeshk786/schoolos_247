@@ -6,8 +6,12 @@ import {
   deleteDemoBooking,
   DemoBooking,
 } from '@/lib/db';
+import { refuseNonAdmin } from '@/lib/adminAuth';
 
-export async function GET() {
+// POST is the public booking form. Everything else is for the admin only.
+export async function GET(request: Request) {
+  const refused = refuseNonAdmin(request);
+  if (refused) return refused;
   try {
     const bookings = await getAllDemoBookings();
     return NextResponse.json({
@@ -82,6 +86,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  const refused = refuseNonAdmin(request);
+  if (refused) return refused;
   try {
     const body = await request.json();
     const { id, status } = body;
@@ -115,6 +121,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const refused = refuseNonAdmin(request);
+  if (refused) return refused;
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
