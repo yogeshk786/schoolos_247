@@ -52,3 +52,6 @@ notion_audit_report.html
 *.db-journal
 *.db-wal
 *.db-shm
+
+# built by "npm run build" from services/school-app
+/public/portal/
