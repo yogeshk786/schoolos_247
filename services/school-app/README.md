@@ -44,6 +44,7 @@ Set these in Vercel, then redeploy:
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | Supabase **Transaction pooler** connection string, without `sslmode` |
+| `DATABASE_PASSWORD` | Optional. The database password on its own; it replaces any password in `DATABASE_URL` |
 | `DATABASE_CA_CERT` | The text of Supabase's database CA certificate |
 | `SIGNUP_CODE` | Needed to register a school |
 | `PUBLIC_URL` | `https://school247.in` |

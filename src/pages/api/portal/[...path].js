@@ -9,10 +9,20 @@ import { createSender } from "../../../../services/school-app/server/whatsapp.js
 
 export const config = { api: { bodyParser: false, externalResolver: true } };
 
+/* The password can be given on its own, so nobody has to edit it into the connection string. */
+function connectionString() {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const password = process.env.DATABASE_PASSWORD?.trim();
+  if (!password) return url;
+  const parsed = new URL(url);
+  parsed.password = encodeURIComponent(password); // symbols such as @ and # are safe this way
+  return parsed.toString();
+}
+
 let starting;
 async function start() {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
+  const url = connectionString();
   const db = await openPostgres(pg, { url, ca: process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n") });
   const env = { TRUST_PROXY: process.env.VERCEL ? "1" : "0", ...process.env };
   return createApp({ db, env, sender: createSender(env) });
