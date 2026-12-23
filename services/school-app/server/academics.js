@@ -18,16 +18,21 @@ export function parseScale(value) {
   return bands;
 }
 
-export async function resultFor(q, schoolId, examId, studentId) {
-  const scale = parseScale((await one(q, "SELECT grade_scale FROM schools WHERE id=$1", [schoolId])).grade_scale);
-  const rows = await q(`SELECT s.subject, s.max_marks, m.score, m.absent FROM exam_subjects s
-    LEFT JOIN marks m ON m.exam_id = s.exam_id AND m.subject = s.subject AND m.student_id = $2
-    WHERE s.exam_id = $1 AND s.school_id = $3 ORDER BY s.subject`, [examId, studentId, schoolId]);
+/* Total, percentage and grade from one student's subject rows. */
+function summarise(rows, scale) {
   // Rounded, so 0.1 + 0.2 shows as 0.3.
   const total = Math.round(rows.reduce((t, r) => t + (r.score || 0), 0) * 100) / 100;
   const max = rows.reduce((t, r) => t + r.max_marks, 0);
   const percent = max ? Math.round((total / max) * 1000) / 10 : 0;
   return { subjects: rows, total, max, percent, grade: scale.find((b) => percent >= b.min).name };
+}
+
+export async function resultFor(q, schoolId, examId, studentId) {
+  const scale = parseScale((await one(q, "SELECT grade_scale FROM schools WHERE id=$1", [schoolId])).grade_scale);
+  const rows = await q(`SELECT s.subject, s.max_marks, m.score, m.absent FROM exam_subjects s
+    LEFT JOIN marks m ON m.exam_id = s.exam_id AND m.subject = s.subject AND m.student_id = $2
+    WHERE s.exam_id = $1 AND s.school_id = $3 ORDER BY s.subject`, [examId, studentId, schoolId]);
+  return summarise(rows, scale);
 }
 
 /* Teachers may write only for their own classes; owner and principal for any. Office staff only read. */
@@ -38,6 +43,28 @@ async function mayWrite(q, user, target) {
 const visible = async (q, user, rows) => (user.role === "teacher" ? rows.filter(await teaches(q, user)) : rows);
 const studentsOf = (q, schoolId, cls, section) =>
   q("SELECT id, name, cls, section FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [schoolId, cls, section]);
+
+/*
+ * Exams that have been held but not published: how many marks are still missing, in which subjects,
+ * and who teaches the class. missing = 0 means the results are ready to publish.
+ */
+export async function pendingMarks(q, user) {
+  const school = user.school_id;
+  const held = await visible(q, user, await q("SELECT id, name, cls, section, date FROM exams WHERE school_id=$1 AND published_at IS NULL AND date <= $2 ORDER BY date, id LIMIT 30", [school, today()]));
+  if (!held.length) return [];
+  const teachers = await q("SELECT c.cls, c.section, u.name FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active ORDER BY u.name", [school]);
+  const list = [];
+  for (const exam of held) {
+    const students = await studentsOf(q, school, exam.cls, exam.section);
+    if (!students.length) continue;
+    const subjects = await q("SELECT subject FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [exam.id, school]);
+    const entered = new Set((await q("SELECT student_id, subject FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, school])).map((m) => `${m.student_id}|${m.subject}`));
+    const gaps = subjects.map((x) => ({ subject: x.subject, n: students.filter((s) => !entered.has(`${s.id}|${x.subject}`)).length })).filter((g) => g.n);
+    list.push({ ...exam, missing: gaps.reduce((t, g) => t + g.n, 0), subjects: gaps.map((g) => g.subject),
+      teachers: [...new Set(teachers.filter((t) => t.cls === exam.cls && (!t.section || !exam.section || t.section === exam.section)).map((t) => t.name))] });
+  }
+  return list;
+}
 
 export function academicRoutes(api, { db }) {
   /* ---------- homework ---------- */
@@ -81,6 +108,30 @@ export function academicRoutes(api, { db }) {
   api.get("/exams", async (req, res) => {
     const rows = await db.query("SELECT id, name, cls, section, date, published_at FROM exams WHERE school_id=$1 ORDER BY date DESC, id DESC", [req.user.school_id]);
     res.json(await visible(db.query, req.user, rows));
+  });
+  api.get("/exams/pending", async (req, res) => res.json(await pendingMarks(db.query, req.user)));
+  /* A printable report card for every student of a published exam. */
+  api.get("/exams/:id/report-cards", async (req, res) => {
+    const exam = await findExam(db.query, req);
+    if (!exam.published_at) throw bad("Publish the results first, then print the report cards.");
+    const id = req.user.school_id;
+    const school = await one(db.query, "SELECT name, address, phone, academic_year, grade_scale FROM schools WHERE id=$1", [id]);
+    const scale = parseScale(school.grade_scale);
+    const students = await db.query("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [id, exam.cls, exam.section]);
+    const subjects = await db.query("SELECT subject, max_marks FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [exam.id, id]);
+    const marks = new Map((await db.query("SELECT student_id, subject, score, absent FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, id])).map((m) => [`${m.student_id}|${m.subject}`, m]));
+    // Indian school years start in April.
+    const year = Number(exam.date.slice(0, 4)) - (Number(exam.date.slice(5, 7)) < 4 ? 1 : 0);
+    const since = `${year}-04-01`;
+    const attended = new Map((await db.query(`SELECT student_id, count(*)::int AS days, count(*) FILTER (WHERE present)::int AS present FROM attendance
+      WHERE school_id=$1 AND date >= $2 AND date <= $3 GROUP BY student_id`, [id, since, exam.date])).map((a) => [a.student_id, a]));
+    const cards = students.filter((s) => subjects.some((x) => marks.has(`${s.id}|${x.subject}`))).map((s) => {
+      const rows = subjects.map((x) => ({ ...x, score: marks.get(`${s.id}|${x.subject}`)?.score ?? null, absent: Boolean(marks.get(`${s.id}|${x.subject}`)?.absent) }));
+      const a = attended.get(s.id);
+      return { ...s, ...summarise(rows, scale), attendance: a ? { present: a.present, days: a.days } : null };
+    });
+    const { grade_scale: _, ...header } = school;
+    res.json({ school: header, exam, since, cards });
   });
   /* subjects: "Maths:100, English:50" */
   api.post("/exams", can("academics"), async (req, res) => {

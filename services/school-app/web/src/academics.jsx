@@ -1,6 +1,6 @@
 /* Homework, exams and marks for staff and teachers. */
 import { useState } from "react";
-import { api, useLoad, useAction, Form, Field, Loading, nice, byClass, classOf } from "./lib.jsx";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, byClass, classOf } from "./lib.jsx";
 
 /* The classes this person can write for: a teacher's own, or every class with students. */
 function useClasses() {
@@ -68,10 +68,45 @@ function MarkSheet({ id, me, onClose }) {
   );
 }
 
-export function Exams({ me }) {
+/* One printed page per student. Remarks and signatures are left blank to be written by hand. */
+function ReportCards({ id, onClose }) {
+  const { data: d, error } = useLoad(`/exams/${id}/report-cards`);
+  return (
+    <Modal title="Report cards" onClose={onClose}>
+      {!d ? <Loading error={error} /> : (
+        <>
+          <p className="noprint row"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button><span className="mut">{d.cards.length} report card(s), one on each page.</span></p>
+          {d.cards.map((c) => (
+            <section className="report" key={c.id}>
+              <div className="report-head"><h2>{d.school.name}</h2><div>{[d.school.address, d.school.phone].filter(Boolean).join(" · ")}</div>
+                <b>Report card · {d.exam.name}{d.school.academic_year && ` · ${d.school.academic_year}`}</b></div>
+              <table><tbody>
+                <tr><th>Student</th><td>{c.name}</td><th>Class</th><td>{classOf(c)}</td></tr>
+                <tr><th>Parent</th><td>{c.parent}</td><th>Admission no.</th><td>{c.admission_no || "-"}</td></tr>
+              </tbody></table>
+              <table><tbody>
+                <tr><th>Subject</th><th>Maximum</th><th>Marks</th></tr>
+                {c.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.max_marks}</td><td>{s.absent ? "Absent" : s.score ?? "-"}</td></tr>)}
+                <tr><td><b>Total</b></td><td><b>{c.max}</b></td><td><b>{c.total}</b></td></tr>
+              </tbody></table>
+              <p>Percentage: <b>{c.percent}%</b> · Grade: <b>{c.grade}</b></p>
+              <p>Attendance since {nice(d.since)}: {c.attendance ? <b>{c.attendance.present} of {c.attendance.days} days</b> : "not recorded"}</p>
+              <p className="remarks">Remarks:</p>
+              <div className="signs"><span>Class teacher</span><span>Principal</span><span>Parent</span></div>
+            </section>
+          ))}
+          {!d.cards.length && <p className="mut">No marks were entered for this exam.</p>}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export function Exams({ me, sub }) {
   const { data, error, reload } = useLoad("/exams");
   const { classes, error: classError } = useClasses();
-  const [chosen, setChosen] = useState(null);
+  const [chosen, setChosen] = useState(Number(sub) || null);
+  const [printing, setPrinting] = useState(null);
   if (!data || !classes) return <Loading error={error || classError} />;
   return (
     <>
@@ -79,8 +114,9 @@ export function Exams({ me }) {
       <div className="card"><div className="wrap"><table><tbody>
         <tr><th>Exam</th><th>Class</th><th>Date</th><th>Results</th><th></th></tr>
         {data.map((e) => <tr key={e.id}><td>{e.name}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
-          <td><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button></td></tr>)}
+          <td><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
       </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>
+      {printing && <ReportCards id={printing} onClose={() => setPrinting(null)} />}
       {chosen && <MarkSheet key={chosen} id={chosen} me={me} onClose={() => { setChosen(null); reload(); }} />}
       {me.can.academics && classes.length > 0 && <div className="card"><h3>Create an exam</h3>
         <Form button="Create exam" onSubmit={async (f) => { await api("/exams", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await reload(); return "Created."; }}>

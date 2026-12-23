@@ -1,6 +1,6 @@
 /* The first screen: what do you want to do, and what is waiting. Written for someone who does not use computers much. */
 import { useLoad, Loading, classOf, byClass } from "./lib.jsx";
-import { Ask, Today } from "./assistant.jsx";
+import { Ask, Today, marksText } from "./assistant.jsx";
 import { Icon } from "./shell.jsx";
 
 const Tile = ({ icon, title, text, onClick }) => (
@@ -13,6 +13,7 @@ const students = (n) => `${n} student${n === 1 ? "" : "s"}`;
 function TeacherHome({ me, go }) {
   const list = useLoad("/students");
   const marks = useLoad(`/attendance?view=full&date=${me.today}`);
+  const exams = useLoad("/exams/pending");
   if (!list.data || !marks.data) return <Loading error={list.error || marks.error} />;
   const done = new Set(marks.data.marks.map((m) => m.student_id));
   const classes = [...new Set(list.data.map(classOf))].sort(byClass).map((c) => {
@@ -26,6 +27,7 @@ function TeacherHome({ me, go }) {
         {classes.map((x) => x.taken
           ? <div className="row" key={x.c}><span>Class {x.c}: attendance is done.</span><span className="tag">Done</span></div>
           : <Todo key={x.c} text={`Class ${x.c}: attendance is not taken yet (${students(x.size)}).`} button="Take it now" onClick={() => go("Attendance")} />)}
+        {exams.data?.filter((e) => e.missing).map((e) => <Todo key={e.id} text={marksText(e)} button="Enter marks" onClick={() => go("Exams", String(e.id))} />)}
         {!classes.length && <p>No class is given to you yet. Ask the school office to add your class.</p>}
       </div>
       <h3>What do you want to do?</h3>

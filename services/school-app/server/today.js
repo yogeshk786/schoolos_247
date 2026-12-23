@@ -3,6 +3,7 @@
  * Nothing here changes or sends anything; the screen offers the actions.
  */
 import { allowed } from "./access.js";
+import { pendingMarks } from "./academics.js";
 import { today } from "./util.js";
 
 const REMIND_EVERY_DAYS = 7;
@@ -34,6 +35,7 @@ export async function todayList(db, accounts, user) {
     unmarked,
     leave: can.leave ? leave : [],
     calls,
+    exams: can.academics ? await pendingMarks(db.query, user) : [],
     students: students.length,
   };
 }
