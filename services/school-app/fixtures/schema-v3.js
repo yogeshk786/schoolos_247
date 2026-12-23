@@ -1,0 +1,183 @@
+/*
+ * Tables live in their own schema so that Supabase's public REST API cannot reach them.
+ * Every query names the schema itself: a pooled connection does not keep session settings.
+ */
+const SCHEMA = "school_app";
+
+const TABLES = `
+CREATE TABLE IF NOT EXISTS schools (
+  id SERIAL PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, lang TEXT NOT NULL DEFAULT 'en',
+  phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', upi_id TEXT NOT NULL DEFAULT '',
+  receipt_last INTEGER NOT NULL DEFAULT 1000);
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE, role TEXT NOT NULL CHECK (role IN ('owner','staff')), password_hash TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TIMESTAMPTZ NOT NULL);
+CREATE TABLE IF NOT EXISTS students (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, cls TEXT NOT NULL,
+  parent TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '', admission_no TEXT NOT NULL DEFAULT '',
+  discount_percent INTEGER NOT NULL DEFAULT 0 CHECK (discount_percent BETWEEN 0 AND 100),
+  active BOOLEAN NOT NULL DEFAULT TRUE, share_token TEXT NOT NULL UNIQUE);
+CREATE INDEX IF NOT EXISTS students_school ON students (school_id, cls);
+CREATE TABLE IF NOT EXISTS fee_plans (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, name TEXT NOT NULL,
+  frequency TEXT NOT NULL CHECK (frequency IN ('monthly','quarterly','annual')), amount INTEGER NOT NULL CHECK (amount > 0),
+  UNIQUE (school_id, cls, name));
+CREATE TABLE IF NOT EXISTS dues (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  plan_id INTEGER REFERENCES fee_plans(id) ON DELETE SET NULL, key TEXT NOT NULL, title TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount >= 0), discount INTEGER NOT NULL DEFAULT 0, due_date TEXT NOT NULL,
+  UNIQUE (student_id, key));
+CREATE TABLE IF NOT EXISTS payments (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  receipt_no INTEGER NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0), mode TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL, recorded_by INTEGER REFERENCES users(id), cancelled_reason TEXT, UNIQUE (school_id, receipt_no));
+CREATE TABLE IF NOT EXISTS leads (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), child TEXT NOT NULL, cls TEXT NOT NULL,
+  parent TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '', source TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','contacted','visit','admitted','lost')), created TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS messages (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER REFERENCES students(id),
+  lead_id INTEGER REFERENCES leads(id), kind TEXT NOT NULL, recipient TEXT NOT NULL, phone TEXT NOT NULL,
+  body TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('ready','sent','failed')), error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), approved_by INTEGER REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS attendance (
+  school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  date TEXT NOT NULL, present BOOLEAN NOT NULL, PRIMARY KEY (student_id, date));
+CREATE TABLE IF NOT EXISTS classes (
+  school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (school_id, cls, section));
+CREATE TABLE IF NOT EXISTS subjects (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, UNIQUE (school_id, name));
+CREATE TABLE IF NOT EXISTS teacher_classes (
+  school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, cls, section));
+CREATE TABLE IF NOT EXISTS guardians (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS guardians_phone ON guardians (school_id, phone);
+CREATE TABLE IF NOT EXISTS student_guardians (
+  school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  guardian_id INTEGER NOT NULL REFERENCES guardians(id), relation TEXT NOT NULL DEFAULT '', is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+  verified_at TIMESTAMPTZ, verified_by INTEGER REFERENCES users(id), PRIMARY KEY (student_id, guardian_id));
+CREATE TABLE IF NOT EXISTS audit_events (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, detail TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS audit_school ON audit_events (school_id, id);
+CREATE TABLE IF NOT EXISTS lead_events (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id), kind TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS leave_requests (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  from_date TEXT NOT NULL, to_date TEXT NOT NULL, reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','clarify')),
+  decision_note TEXT NOT NULL DEFAULT '', created_by INTEGER REFERENCES users(id), decided_by INTEGER REFERENCES users(id),
+  decided_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS adjustments (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  due_id INTEGER NOT NULL REFERENCES dues(id), kind TEXT NOT NULL CHECK (kind IN ('waiver','charge')),
+  amount INTEGER NOT NULL CHECK (amount > 0), reason TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS notices (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), title TEXT NOT NULL, body TEXT NOT NULL,
+  audience TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL DEFAULT '', created_by INTEGER REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), withdrawn BOOLEAN NOT NULL DEFAULT FALSE);
+`;
+
+/* Changes to tables that already exist. Each is safe to run again. */
+const UPGRADES = `
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS academic_year TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS emergency_phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS dob TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS status TEXT;
+UPDATE students SET status = CASE WHEN active THEN 'active' ELSE 'withdrawn' END WHERE status IS NULL;
+ALTER TABLE students ALTER COLUMN status SET DEFAULT 'active';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.users'::regclass AND pg_get_constraintdef(oid) LIKE '%teacher%') THEN
+    ALTER TABLE ${SCHEMA}.users DROP CONSTRAINT IF EXISTS users_role_check;
+    ALTER TABLE ${SCHEMA}.users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','principal','staff','teacher'));
+  END IF;
+END $$;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS attendance_cutoff TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES ${SCHEMA}.users(id);
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS lost_reason TEXT NOT NULL DEFAULT '';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.leads'::regclass AND pg_get_constraintdef(oid) LIKE '%offered%') THEN
+    ALTER TABLE ${SCHEMA}.leads DROP CONSTRAINT IF EXISTS leads_status_check;
+    ALTER TABLE ${SCHEMA}.leads ADD CONSTRAINT leads_status_check
+      CHECK (status IN ('new','contacted','visit','applied','documents','offered','admitted','lost'));
+  END IF;
+END $$;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS status TEXT;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS marked_by INTEGER REFERENCES ${SCHEMA}.users(id);
+UPDATE attendance SET status = CASE WHEN present THEN 'present' ELSE 'absent' END WHERE status IS NULL;
+ALTER TABLE attendance ALTER COLUMN status SET DEFAULT 'present';
+ALTER TABLE dues ADD COLUMN IF NOT EXISTS waived INTEGER NOT NULL DEFAULT 0;
+/* Students added before guardians were their own records. */
+DO $$ DECLARE s RECORD; g INTEGER; BEGIN
+  FOR s IN SELECT * FROM students st WHERE NOT EXISTS (SELECT 1 FROM student_guardians l WHERE l.student_id = st.id) ORDER BY st.id LOOP
+    g := NULL;
+    IF s.phone <> '' THEN
+      SELECT id INTO g FROM guardians WHERE school_id = s.school_id AND phone = s.phone AND lower(name) = lower(s.parent) LIMIT 1;
+    END IF;
+    IF g IS NULL THEN INSERT INTO guardians (school_id, name, phone) VALUES (s.school_id, s.parent, s.phone) RETURNING id INTO g; END IF;
+    INSERT INTO student_guardians (school_id, student_id, guardian_id, is_primary) VALUES (s.school_id, s.id, g, TRUE);
+  END LOOP;
+END $$;
+`;
+
+const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
+  "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
+  "lead_events", "leave_requests", "adjustments", "notices"];
+
+const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
+export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
+
+/* One statement string runs as one transaction, so SET LOCAL and the lock cover all of it. */
+const SETUP = `
+SELECT pg_advisory_xact_lock(247);
+CREATE SCHEMA IF NOT EXISTS ${SCHEMA};
+SET LOCAL search_path TO ${SCHEMA};
+${TABLES}
+${UPGRADES}
+${TABLE_NAMES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join("\n")}
+`;
+
+const runner = (client) => async (sql, params) => (await client.query(qualify(sql), params)).rows;
+
+/* Wraps a node-postgres pool as { query, tx, close }. The caller supplies the driver. */
+export async function openPostgres(pg, { url, ca, max = 3 }) {
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  const pool = new pg.Pool({ connectionString: url, max, ...(local ? {} : { ssl: ca ? { ca } : { rejectUnauthorized: true } }) });
+  await pool.query(SETUP);
+  return {
+    query: runner(pool),
+    async tx(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await fn(runner(client));
+        await client.query("COMMIT");
+        return result;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+    close: () => pool.end(),
+  };
+}
+
+/* Wraps PGlite, a PostgreSQL that runs inside this process, for local use and tests. */
+export async function openEmbedded(lite) {
+  await lite.exec(SETUP);
+  return { query: runner(lite), tx: (fn) => lite.transaction((t) => fn(runner(t))), close: () => lite.close() };
+}

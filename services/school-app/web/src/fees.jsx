@@ -65,14 +65,22 @@ export function Approval({ kind, ids, title, extra, onClose }) {
   );
 }
 
-/* A guardian counts as checked only after someone at the school has confirmed it. */
-function Guardians({ studentId, list, reload }) {
-  const { run, notice } = useAction();
+/* A guardian counts as checked only after someone at the school has confirmed it. Only then can they get a parent login. */
+function Guardians({ studentId, list, reload, me }) {
+  const { run, busy, notice } = useAction();
+  const [invite, setInvite] = useState(null);
+  const act = (g, action) => api(`/students/${studentId}/guardians/${g.id}/${action}`, { method: "POST" });
+  const message = invite && `${me.school.name}: set up your parent login at ${location.origin}/parent\nYour code is ${invite.code}. It works once, for ${invite.days} days.`;
   return (
     <div className="card"><h3>Guardians</h3>
-      {list.map((g) => <div className="row between" key={g.id}><span>{g.name}{g.relation && ` (${g.relation})`} · {g.phone || "no phone"}</span>
-        {g.verified_at ? <span className="tag">Checked</span>
-          : <button className="btn sm alt" onClick={() => run(async () => { await api(`/students/${studentId}/guardians/${g.id}/verify`, { method: "POST" }); await reload(); })}>Mark as checked</button>}</div>)}
+      {list.map((g) => <div className="row between" key={g.id}><span>{g.name}{g.relation && ` (${g.relation})`} · {g.phone || "no phone"}{g.signed_up && <span className="tag"> uses the parent app</span>}</span>
+        <span className="row">{!g.verified_at
+          ? <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await act(g, "verify"); await reload(); })}>Mark as checked</button>
+          : me.can.invite && <>
+            <button className="btn sm alt" disabled={busy || !g.phone} onClick={() => run(async () => { setInvite(await act(g, "invite")); await reload(); })}>{g.signed_up ? "New code (resets password)" : "Parent login code"}</button>
+            <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await act(g, "revoke"); setInvite(null); await reload(); })}>Stop access</button></>}</span></div>)}
+      {invite && <div className="card"><div>Code for {invite.name}: <b className="num">{invite.code}</b></div><p className="mut">Shown only now. Give it only to this parent.</p>
+        <a className="btn sm" href={waLink(invite.phone, message)} target="_blank" rel="noreferrer">Send on WhatsApp</a></div>}
       {notice}
       <details><summary className="mut">Add another guardian</summary>
         <Form button="Add guardian" onSubmit={async (f) => { await api(`/students/${studentId}/guardians`, { method: "POST", body: f }); await reload(); return "Added."; }}>
@@ -118,7 +126,7 @@ export function StudentAccount({ id, me, onClose }) {
     <Modal title={`${s.name} · Class ${classOf(s)}`} onClose={onClose}>
       <div className="mut">{s.parent} · {s.phone || "no phone"}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
       <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
-      <Guardians studentId={id} list={a.guardians} reload={reload} />
+      <Guardians studentId={id} list={a.guardians} reload={reload} me={me} />
       <History studentId={id} />
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>

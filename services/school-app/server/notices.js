@@ -1,6 +1,7 @@
 /* School notices. Parents read them on their statement page; sending one on WhatsApp still needs approval. */
 import { ApiError, text, whole, date, today } from "./util.js";
 import { can, audit } from "./access.js";
+import { notify } from "./notify.js";
 
 /* "5-A, 6" reaches section A of class 5 and all of class 6. Empty reaches everyone. */
 export const reaches = (audience, student) =>
@@ -20,6 +21,8 @@ export function noticeRoutes(api, { db }) {
       const rows = await q("INSERT INTO notices (school_id, title, body, audience, expires_on, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [
         req.user.school_id, title, text(b.body, "Notice", { max: 1000 }), text(b.audience, "Classes", { required: false, max: 200 }),
         b.expires_on ? date(b.expires_on, "Show until") : "", req.user.id]);
+      const students = await q("SELECT id, cls, section FROM students WHERE school_id=$1 AND active", [req.user.school_id]);
+      await notify(q, req.user.school_id, students.filter((s) => reaches(b.audience, s)).map((s) => s.id), "notice", `Notice: ${title}`);
       await audit(q, req.user, "notice.published", "notice", rows[0].id, { title });
     });
     res.json({ ok: true });

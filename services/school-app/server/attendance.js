@@ -1,6 +1,7 @@
 /* Daily attendance with corrections, and leave requests. */
 import { ApiError, bad, text, whole, oneOf, date, isDate, today, daysBetween } from "./util.js";
 import { can, teaches, audit } from "./access.js";
+import { notify } from "./notify.js";
 
 export const MARKS = ["present", "absent", "late", "excused"];
 const DECISIONS = ["approved", "rejected", "clarify"];
@@ -61,6 +62,8 @@ export function attendanceRoutes(api, { db }) {
       }
       if (added.length) await audit(q, req.user, "attendance.saved", "attendance", null, { date: on, marked: added.length, absent: added.filter(([, v]) => v === "absent").map(([id]) => id) });
       for (const [id, status] of corrected) await audit(q, req.user, "attendance.corrected", "student", id, { date: on, status: [saved.get(id), status], reason });
+      const absent = [...added, ...corrected].filter(([, v]) => v === "absent").map(([id]) => id);
+      await notify(q, req.user.school_id, absent, "absent", `Marked absent on ${on}`);
       return { added: added.length, corrected: corrected.length };
     });
     res.json({ ok: true, ...result });
@@ -75,7 +78,7 @@ export function attendanceRoutes(api, { db }) {
 
   /* ---------- leave: the office records what a parent asks for ---------- */
   api.get("/leave", async (req, res) => res.json(await db.query(
-    `SELECT r.id, r.student_id, s.name, s.cls, s.section, r.from_date, r.to_date, r.reason, r.status, r.decision_note, u.name AS decided_by
+    `SELECT r.id, r.student_id, s.name, s.cls, s.section, r.from_date, r.to_date, r.reason, r.status, r.decision_note, u.name AS decided_by, r.guardian_id IS NOT NULL AS by_parent
      FROM leave_requests r JOIN students s ON s.id = r.student_id LEFT JOIN users u ON u.id = r.decided_by
      WHERE r.school_id=$1 ORDER BY (r.status NOT IN ('pending','clarify')), r.from_date DESC, r.id DESC LIMIT 200`, [req.user.school_id])));
 
@@ -105,6 +108,7 @@ export function attendanceRoutes(api, { db }) {
       const rows = await q(`UPDATE leave_requests SET status=$1, decision_note=$2, decided_by=$3, decided_at=now()
         WHERE id=$4 AND school_id=$5 AND status IN ('pending','clarify') RETURNING student_id`, [status, note, req.user.id, id, req.user.school_id]);
       if (!rows.length) throw new ApiError(404, "This request has already been decided.");
+      await notify(q, req.user.school_id, [rows[0].student_id], "leave", { approved: "Leave approved", rejected: "Leave not approved", clarify: "The school asked for more details about a leave request" }[status]);
       await audit(q, req.user, "leave.decided", "student", rows[0].student_id, { status, note });
     });
     res.json({ ok: true });

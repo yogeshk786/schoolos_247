@@ -1,0 +1,115 @@
+/* What a parent sees, designed for a phone. */
+import { useCallback, useEffect, useState } from "react";
+import { api, useAction, Form, Field, Loading, rs, nice, classOf } from "./lib.jsx";
+
+function SignIn({ onDone }) {
+  const [first, setFirst] = useState(false);
+  return (
+    <div className="narrow"><h2>School247 for parents</h2><div className="card">
+      <h3>{first ? "Set up your login" : "Sign in"}</h3>
+      <Form key={String(first)} reset={false} button={first ? "Create login" : "Sign in"} onSubmit={async (f) => { await api(`/parent/${first ? "activate" : "login"}`, { method: "POST", body: f }); await onDone(); }}>
+        <Field label="Your mobile number" name="phone" inputMode="tel" autoComplete="username" required />
+        {first && <Field label="Code from the school" name="code" autoComplete="one-time-code" required />}
+        <Field label={first ? "Choose a password (8 or more characters)" : "Password"} name="password" type="password" minLength="8" autoComplete={first ? "new-password" : "current-password"} required />
+      </Form>
+    </div>
+    <button className="btn alt" onClick={() => setFirst(!first)}>{first ? "I already have a login" : "I have a code from the school"}</button>
+    <p className="mut">Forgot your password? Ask the school for a new code.</p></div>
+  );
+}
+
+const Home = ({ d, go }) => {
+  const present = d.attendance.filter((a) => a.status === "present" || a.status === "late").length;
+  const tile = (title, value, sub, to) => <button className="card tile" onClick={() => go(to)}><span className="mut">{title}</span><span className="num">{value}</span><span className="mut">{sub}</span></button>;
+  return (
+    <div className="grid">
+      {tile("Attendance", d.attendance.length ? `${Math.round((present / d.attendance.length) * 100)}%` : "–", `${present} of ${d.attendance.length} days`, "Attendance")}
+      {tile("Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : "All paid", "Fees")}
+      {tile("Homework", d.homework.length, d.homework[0]?.title || "Nothing yet", "Homework")}
+      {tile("Results", d.results.length, d.results[0]?.name || "Nothing published", "Results")}
+    </div>
+  );
+};
+
+function Fees({ d, school, child }) {
+  const upi = school.upi_id && d.fees.balance > 0 && `upi://pay?pa=${encodeURIComponent(school.upi_id)}&pn=${encodeURIComponent(school.name)}&am=${d.fees.balance}&cu=INR&tn=${encodeURIComponent("Fees " + child.name)}`;
+  return (
+    <>
+      <div className="card"><div className="num">{rs(d.fees.balance)}</div><div className="mut">pending</div>
+        {upi && <p><a className="btn" href={upi}>Pay with UPI</a><br /><span className="mut">The school confirms your payment with a receipt.</span></p>}</div>
+      <div className="card"><h3>Fees</h3>{d.fees.lines.map((l, i) => <div className="item" key={i}><b>{l.title}</b><div>{rs(l.net)} · {l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</div></div>)}{!d.fees.lines.length && <p className="mut">Nothing billed yet.</p>}</div>
+      <div className="card"><h3>Receipts</h3>{d.fees.payments.map((p) => <div className="item" key={p.receipt_no}><b>Receipt #{p.receipt_no}</b><div>{nice(p.date)} · {p.mode} · {rs(p.amount)}</div></div>)}{!d.fees.payments.length && <p className="mut">No payments yet.</p>}
+        <button className="btn alt noprint" onClick={() => window.print()}>Print or save as PDF</button></div>
+    </>
+  );
+}
+
+const Results = ({ d }) => (
+  <>
+    {d.results.map((r) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag">Grade {r.grade}</span></div>
+      <div className="mut">{nice(r.date)} · {r.total} of {r.max} ({r.percent}%)</div>
+      <table><tbody>{r.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.absent ? "Absent" : s.score ?? "–"} / {s.max_marks}</td></tr>)}</tbody></table></div>)}
+    {!d.results.length && <p className="mut">No results have been published yet.</p>}
+  </>
+);
+
+const LEAVE = { pending: "Waiting", approved: "Approved", rejected: "Not approved", clarify: "School asked for details" };
+const Leave = ({ d, child, today, reload }) => (
+  <>
+    <div className="card"><h3>Ask for leave</h3>
+      <Form button="Send to school" onSubmit={async (f) => { await api(`/parent/children/${child.id}/leave`, { method: "POST", body: f }); await reload(); return "Sent."; }}>
+        <Field label="From" name="from_date" type="date" min={today} defaultValue={today} required /><Field label="To" name="to_date" type="date" min={today} defaultValue={today} required />
+        <Field label="Reason" name="reason" required />
+      </Form></div>
+    {d.leave.map((l) => <div className="card" key={l.id}><div className="row between"><b>{nice(l.from_date)}{l.to_date !== l.from_date && ` to ${nice(l.to_date)}`}</b><span className="tag amb">{LEAVE[l.status]}</span></div>
+      <div>{l.reason}</div>{l.decision_note && <div className="mut">School: {l.decision_note}</div>}</div>)}
+  </>
+);
+
+const PAGES = ["Home", "Attendance", "Homework", "Results", "Fees", "Notices", "Leave", "Alerts"];
+
+function Child({ child, me, page, go }) {
+  const [d, setData] = useState(null);
+  const [error, setError] = useState("");
+  const reload = useCallback(() => api(`/parent/children/${child.id}`).then(setData).catch((e) => setError(e.message)), [child.id]);
+  useEffect(() => { reload(); }, [reload]);
+  if (!d) return <Loading error={error} />;
+  if (page === "Home") return <Home d={d} go={go} />;
+  if (page === "Fees") return <Fees d={d} school={me.school} child={child} />;
+  if (page === "Results") return <Results d={d} />;
+  if (page === "Leave") return <Leave d={d} child={child} today={me.today} reload={reload} />;
+  if (page === "Attendance") return <div className="card">{d.attendance.map((a) => <div className="row between item" key={a.date}><span>{nice(a.date)}</span><span className={`tag ${a.status === "absent" ? "red" : a.status === "present" ? "" : "amb"}`}>{a.status}</span></div>)}{!d.attendance.length && <p className="mut">No attendance recorded yet.</p>}</div>;
+  if (page === "Homework") return <>{d.homework.map((h) => <div className="card" key={h.id}><b>{h.subject}: {h.title}</b><div className="pre">{h.details}</div><div className="mut">Due {nice(h.due_date)}</div></div>)}{!d.homework.length && <p className="mut">No homework.</p>}</>;
+  return <>{d.notices.map((n) => <div className="card" key={n.id}><b>{n.title}</b><div className="pre">{n.body}</div></div>)}{!d.notices.length && <p className="mut">No notices.</p>}</>;
+}
+
+export function Parent() {
+  const [me, setMe] = useState(undefined);
+  const [page, setPage] = useState("Home");
+  const [childId, setChildId] = useState(null);
+  const { run } = useAction();
+  const load = useCallback(() => api("/parent/me").then(setMe).catch(() => setMe(null)), []);
+  useEffect(() => { load(); }, [load]);
+  if (me === undefined) return <p className="narrow mut">Loading…</p>;
+  if (me === null) return <SignIn onDone={load} />;
+  const child = me.children.find((c) => c.id === childId) || me.children[0];
+  const unread = me.notifications.filter((n) => !n.read_at).length;
+  const go = (name) => {
+    setPage(name);
+    if (name === "Alerts" && unread) run(async () => { await api("/parent/notifications/read", { method: "POST" }); });
+    else if (page === "Alerts") load();
+  };
+  return (
+    <>
+      <header><div><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); setPage("Home"); }}>Sign out</button></div></header>
+      <nav>{PAGES.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => go(n)}>{n}{n === "Alerts" && unread > 0 && ` (${unread})`}</button>)}</nav>
+      <main>
+        {me.children.length > 1 && <div className="row">{me.children.map((c) => <button key={c.id} className={`btn sm ${c.id === child.id ? "" : "alt"}`} onClick={() => setChildId(c.id)}>{c.name}</button>)}</div>}
+        {!child && <p>No child is linked to your login. Please contact the school.</p>}
+        {child && <h2>{child.name} · Class {classOf(child)}</h2>}
+        {page === "Alerts" ? <div className="card">{me.notifications.map((n) => <div className="item" key={n.id}>{n.read_at ? n.title : <b>{n.title}</b>}<div className="mut">{me.children.find((c) => c.id === n.student_id)?.name} · {new Date(n.created_at).toLocaleString("en-IN")}</div></div>)}{!me.notifications.length && <p className="mut">No alerts yet.</p>}</div>
+          : child && <Child key={child.id} child={child} me={me} page={page} go={go} />}
+      </main>
+    </>
+  );
+}

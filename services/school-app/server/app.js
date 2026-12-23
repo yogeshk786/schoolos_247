@@ -10,6 +10,9 @@ import { publicEnquiryRoutes, admissionRoutes } from "./admissions.js";
 import { attendanceRoutes } from "./attendance.js";
 import { feeRoutes } from "./fees.js";
 import { noticeRoutes, reaches, current } from "./notices.js";
+import { academicRoutes, parseScale } from "./academics.js";
+import { parentRoutes, inviteRoutes } from "./parents.js";
+import { notify } from "./notify.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const SESSION_DAYS = 14;
@@ -124,6 +127,10 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     });
   });
 
+  /* Parents have their own sign-in, so their routes come before the staff sign-in check. */
+  app.locals.account = account;
+  app.use("/api/parent", parentRoutes({ db, limit, env }));
+
   /* ---------- everything below needs a signed-in user ---------- */
   const api = express.Router();
   api.use(async (req, _res, next) => {
@@ -148,7 +155,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   }
 
   api.get("/me", async (req, res) => {
-    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff FROM schools WHERE id = $1", [req.user.school_id]);
+    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale FROM schools WHERE id = $1", [req.user.school_id]);
     res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: sender.mode, today: today() });
   });
 
@@ -158,7 +165,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     if (upi && !/^[\w.-]+@[\w.-]+$/.test(upi)) throw bad("UPI ID looks like name@bank.");
     const cutoff = text(b.attendance_cutoff, "Attendance closing time", { required: false, max: 5 });
     if (cutoff && !/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoff)) throw bad("Attendance closing time looks like 10:30.");
-    await db.query("UPDATE schools SET attendance_cutoff=$1 WHERE id=$2", [cutoff, req.user.school_id]);
+    const scale = text(b.grade_scale, "Grades", { required: false, max: 300 });
+    if (scale) parseScale(scale);
+    await db.query("UPDATE schools SET attendance_cutoff=$1, grade_scale=COALESCE(NULLIF($2,''), grade_scale) WHERE id=$3", [cutoff, scale, req.user.school_id]);
     await db.query("UPDATE schools SET name=$1, lang=$2, phone=$3, address=$4, upi_id=$5, academic_year=$6 WHERE id=$7", [
       text(b.name, "School name"), oneOf(b.lang, ["en", "hi"], "Language"), text(b.phone, "Phone", { required: false, max: 20 }),
       text(b.address, "Address", { required: false, max: 300 }), upi, text(b.academic_year, "Academic year", { required: false, max: 20 }), req.user.school_id]);
@@ -171,13 +180,15 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   attendanceRoutes(api, { db });
   feeRoutes(api, { db });
   noticeRoutes(api, { db });
+  academicRoutes(api, { db });
+  inviteRoutes(api, { db });
 
   api.get("/students/:id", async (req, res) => {
     const a = await account(db.query, req.user.school_id, whole(req.params.id, "Student", { min: 1 }));
     const messages = await db.query("SELECT id, kind, body, status, created_at FROM messages WHERE student_id = $1 AND school_id = $2 ORDER BY id DESC LIMIT 20",
       [a.student.id, req.user.school_id]);
-    const guardians = await db.query(`SELECT g.id, g.name, g.phone, l.relation, l.is_primary, l.verified_at FROM student_guardians l
-      JOIN guardians g ON g.id = l.guardian_id WHERE l.student_id = $1 AND l.school_id = $2 ORDER BY l.is_primary DESC, g.id`, [a.student.id, req.user.school_id]);
+    const guardians = await db.query(`SELECT g.id, g.name, g.phone, l.relation, l.is_primary, l.verified_at, COALESCE(p.password_hash <> '', FALSE) AS signed_up FROM student_guardians l
+      JOIN guardians g ON g.id = l.guardian_id LEFT JOIN parent_accounts p ON p.guardian_id = g.id WHERE l.student_id = $1 AND l.school_id = $2 ORDER BY l.is_primary DESC, g.id`, [a.student.id, req.user.school_id]);
     res.json({ ...a, guardians, messages, statement: link(req, `/s/${a.student.share_token}`) });
   });
 
@@ -231,6 +242,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     const saved = await db.tx(async (q) => {
       const out = [];
       for (const d of list) out.push(await saveMessage(q, req.user, d));
+      if (req.body.kind === "reminder") await notify(q, req.user.school_id, list.map((d) => d.studentId), "reminder", "A fee reminder from the school");
       await audit(q, req.user, "messages.approved", "message", null, { kind: req.body.kind, count: out.length });
       return out;
     });
@@ -276,6 +288,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
         [req.user.school_id, studentId, school.receipt_last, amount, mode, ref, paidOn, req.user.id]);
       const s = before.student;
       await audit(q, req.user, "payment.recorded", "student", studentId, { receipt: p.receipt_no, amount, mode });
+      await notify(q, req.user.school_id, [studentId], "receipt", `Receipt #${p.receipt_no}: ₹${amount} received`);
       // A receipt confirms money the school has just taken, so it needs no separate approval.
       const message = s.phone ? await saveMessage(q, req.user, { studentId, kind: "receipt", recipient: s.parent, phone: s.phone,
         body: compose("receipt", school.lang, { parent: s.parent, name: s.name, amount, mode, no: p.receipt_no, balance: before.balance - amount,
@@ -310,8 +323,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     const pipeline = await db.query("SELECT status, count(*)::int AS n FROM leads WHERE school_id=$1 AND status NOT IN ('admitted','lost') GROUP BY status", [sid_]);
     const due = await one(db.query, "SELECT count(*)::int AS n FROM leads WHERE school_id=$1 AND follow_up <> '' AND follow_up <= $2 AND status NOT IN ('admitted','lost')", [sid_, today()]);
     const leave = await one(db.query, "SELECT count(*)::int AS n FROM leave_requests WHERE school_id=$1 AND status='pending'", [sid_]);
-    const recent = allowed(req.user.role).audit ? await db.query(`SELECT a.id, a.action, a.created_at, u.name AS who FROM audit_events a
-      JOIN users u ON u.id = a.user_id WHERE a.school_id=$1 ORDER BY a.id DESC LIMIT 8`, [sid_]) : [];
+    const recent = allowed(req.user.role).audit ? await db.query(`SELECT a.id, a.action, a.created_at, COALESCE(u.name, 'A parent') AS who FROM audit_events a
+      LEFT JOIN users u ON u.id = a.user_id WHERE a.school_id=$1 ORDER BY a.id DESC LIMIT 8`, [sid_]) : [];
     res.json({
       students: all.filter((s) => s.active).length,
       billed: sum(all, (s) => s.billed), paid: sum(all, (s) => s.paid), balance: sum(all, (s) => s.balance), overdue: sum(all, (s) => s.overdue),

@@ -147,7 +147,8 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "school.updated": "Changed school details", "class.added": "Added a class", "user.added": "Added a login", "user.removed": "Removed a login",
   "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report", "enquiry.added": "Added an enquiry", "attendance.corrected": "Corrected attendance",
   "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
-  "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice" };
+  "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice", "parent.invited": "Gave a parent a login code", "parent.access_removed": "Stopped a parent's access",
+  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results" };
 
 export function Activity() {
   const { data, error } = useLoad("/audit");
@@ -210,6 +211,7 @@ export function Settings({ me, onChange }) {
             <Field label="Office phone" name="phone" defaultValue={me.school.phone} />
             <Field label="Address" name="address" defaultValue={me.school.address} /><Field label="UPI ID for parents to pay" name="upi_id" defaultValue={me.school.upi_id} placeholder="school@bank" />
             <Field label="Teachers must save attendance by" name="attendance_cutoff" type="time" defaultValue={me.school.attendance_cutoff} />
+            <Field label="Grades (name:lowest %)" name="grade_scale" defaultValue={me.school.grade_scale} />
             <Field label="Message language" name="lang" defaultValue={me.school.lang} options={[["en", "English"], ["hi", "Hindi"]]} /></div>
         </Form></div>}
       {me.can.structure && <Structure />}

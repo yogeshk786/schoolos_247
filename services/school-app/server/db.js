@@ -84,6 +84,31 @@ CREATE TABLE IF NOT EXISTS notices (
   id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), title TEXT NOT NULL, body TEXT NOT NULL,
   audience TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL DEFAULT '', created_by INTEGER REFERENCES users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), withdrawn BOOLEAN NOT NULL DEFAULT FALSE);
+/* Parents sign in separately from staff. An account belongs to one guardian of one school. */
+CREATE TABLE IF NOT EXISTS parent_accounts (
+  guardian_id INTEGER PRIMARY KEY REFERENCES guardians(id) ON DELETE CASCADE, school_id INTEGER NOT NULL REFERENCES schools(id),
+  password_hash TEXT NOT NULL DEFAULT '', code_hash TEXT NOT NULL DEFAULT '', code_expires TIMESTAMPTZ, code_tries INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS parent_sessions (
+  token_hash TEXT PRIMARY KEY, guardian_id INTEGER NOT NULL REFERENCES parent_accounts(guardian_id) ON DELETE CASCADE, expires_at TIMESTAMPTZ NOT NULL);
+CREATE TABLE IF NOT EXISTS homework (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', due_date TEXT NOT NULL,
+  created_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), withdrawn BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE TABLE IF NOT EXISTS exams (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, cls TEXT NOT NULL,
+  section TEXT NOT NULL DEFAULT '', date TEXT NOT NULL, published_at TIMESTAMPTZ, published_by INTEGER REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS exam_subjects (
+  school_id INTEGER NOT NULL REFERENCES schools(id), exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL, max_marks INTEGER NOT NULL CHECK (max_marks > 0), PRIMARY KEY (exam_id, subject));
+CREATE TABLE IF NOT EXISTS marks (
+  school_id INTEGER NOT NULL REFERENCES schools(id), exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES students(id), subject TEXT NOT NULL, score DOUBLE PRECISION,
+  absent BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (exam_id, student_id, subject));
+CREATE TABLE IF NOT EXISTS notifications (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
+  student_id INTEGER NOT NULL REFERENCES students(id), kind TEXT NOT NULL, title TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), read_at TIMESTAMPTZ);
+CREATE INDEX IF NOT EXISTS notifications_guardian ON notifications (guardian_id, id);
 `;
 
 /* Changes to tables that already exist. Each is safe to run again. */
@@ -119,6 +144,11 @@ ALTER TABLE attendance ADD COLUMN IF NOT EXISTS marked_by INTEGER REFERENCES ${S
 UPDATE attendance SET status = CASE WHEN present THEN 'present' ELSE 'absent' END WHERE status IS NULL;
 ALTER TABLE attendance ALTER COLUMN status SET DEFAULT 'present';
 ALTER TABLE dues ADD COLUMN IF NOT EXISTS waived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS grade_scale TEXT NOT NULL DEFAULT 'A1:91, A2:81, B1:71, B2:61, C1:51, C2:41, D:33, E:0';
+ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS guardian_id INTEGER REFERENCES ${SCHEMA}.guardians(id);
+/* A parent's actions are logged too, and a parent is not a user. */
+ALTER TABLE audit_events ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS guardian_id INTEGER;
 /* Students added before guardians were their own records. */
 DO $$ DECLARE s RECORD; g INTEGER; BEGIN
   FOR s IN SELECT * FROM students st WHERE NOT EXISTS (SELECT 1 FROM student_guardians l WHERE l.student_id = st.id) ORDER BY st.id LOOP
@@ -134,7 +164,8 @@ END $$;
 
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
-  "lead_events", "leave_requests", "adjustments", "notices"];
+  "lead_events", "leave_requests", "adjustments", "notices",
+  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

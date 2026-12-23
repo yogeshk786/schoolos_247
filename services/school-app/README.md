@@ -78,3 +78,9 @@ exams, parent and teacher apps, and AI features.
 | Teacher | Own classes only: student names and attendance. No fees or phone numbers |
 
 The server enforces this in `server/access.js`. A new route is closed to teachers until listed there.
+
+## Parent logins
+
+Parents use `/parent`. In a student's record, staff mark the guardian as checked, then give a one-time code (valid 7 days).
+The parent sets a password with their phone number and that code. A new code resets a forgotten password.
+A parent sees only children whose link is checked; changing the phone number or pressing Stop access closes it.

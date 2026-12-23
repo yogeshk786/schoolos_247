@@ -14,6 +14,8 @@ const PERMISSIONS = {
   import: ["owner", "principal"],
   audit: ["owner", "principal"],
   leave: ["owner", "principal", "staff"], // approving or refusing leave
+  invite: ["owner", "principal", "staff"], // giving a checked guardian a sign-up code
+  academics: ["owner", "principal"], // creating exams, publishing results, correcting published marks
 };
 
 export const allowed = (role) => Object.fromEntries(Object.entries(PERMISSIONS).map(([k, roles]) => [k, roles.includes(role)]));
@@ -22,9 +24,10 @@ export const can = (permission) => (req, _res, next) =>
   next(PERMISSIONS[permission].includes(req.user.role) ? undefined : new ApiError(403, "You do not have permission to do this."));
 
 /* Teachers are refused everything that is not listed here, so a new route is closed to them until someone opens it. */
-const TEACHER_ROUTES = ["GET /me", "GET /students", "GET /attendance", "POST /attendance"];
+const TEACHER_ROUTES = [/^GET \/me$/, /^GET \/students$/, /^GET \/attendance$/, /^POST \/attendance$/, /^GET \/homework$/, /^POST \/homework$/,
+  /^POST \/homework\/\d+\/withdraw$/, /^GET \/exams$/, /^GET \/exams\/\d+$/, /^PUT \/exams\/\d+\/marks$/];
 export const teacherGate = (req, _res, next) =>
-  next(req.user.role !== "teacher" || TEACHER_ROUTES.includes(`${req.method} ${req.path.replace(/\/+$/, "").toLowerCase()}`)
+  next(req.user.role !== "teacher" || TEACHER_ROUTES.some((r) => r.test(`${req.method} ${req.path.replace(/\/+$/, "")}`))
     ? undefined : new ApiError(403, "Teachers cannot open this."));
 
 /* The classes a teacher is assigned to. An empty section means every section of that class. */

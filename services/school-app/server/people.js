@@ -264,8 +264,8 @@ export function peopleRoutes(api, { db, accounts }) {
 
   /* ---------- activity log ---------- */
   api.get("/audit", can("audit"), async (req, res) =>
-    res.json(await db.query(`SELECT a.id, a.action, a.entity, a.entity_id, a.detail, a.created_at, u.name AS who
-      FROM audit_events a JOIN users u ON u.id = a.user_id WHERE a.school_id=$1 ORDER BY a.id DESC LIMIT 200`, [req.user.school_id])));
+    res.json(await db.query(`SELECT a.id, a.action, a.entity, a.entity_id, a.detail, a.created_at, COALESCE(u.name, 'A parent') AS who
+      FROM audit_events a LEFT JOIN users u ON u.id = a.user_id WHERE a.school_id=$1 ORDER BY a.id DESC LIMIT 200`, [req.user.school_id])));
   api.post("/exports", async (req, res) => {
     await audit(db.query, req.user, "report.exported", "export", null, { report: text(req.body.report, "Report", { max: 60 }) });
     res.json({ ok: true });

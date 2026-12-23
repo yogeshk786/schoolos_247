@@ -5,9 +5,11 @@ import { api, useLoad, Form, Field, Loading, rs, nice } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
 import { Students, MyClasses, Messages, Settings, Activity } from "./school.jsx";
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
+import { Homework, Exams } from "./academics.jsx";
+import { Parent } from "./parent.jsx";
 
-const PAGES = { Dashboard, Students, Admissions, Attendance, Leave, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
-const TEACHER_PAGES = { Attendance, "My classes": MyClasses };
+const PAGES = { Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
+const TEACHER_PAGES = { Attendance, Homework, Exams, "My classes": MyClasses };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
 const NEEDS = { Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
 
@@ -23,7 +25,8 @@ function SignIn({ onDone }) {
         {creating && <Field label="Sign-up code (if you were given one)" name="code" />}
       </Form>
     </div>
-    <button className="btn alt" onClick={() => setCreating(!creating)}>{creating ? "I already have an account" : "Register a new school"}</button></div>
+    <button className="btn alt" onClick={() => setCreating(!creating)}>{creating ? "I already have an account" : "Register a new school"}</button>
+    <p><a className="link" href="/parent">Are you a parent? Sign in here</a></p></div>
   );
 }
 
@@ -84,5 +87,5 @@ function Statement({ token }) {
 
 const [, kind, key] = location.pathname.split("/");
 createRoot(document.getElementById("root")).render(
-  <StrictMode>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : <App />}</StrictMode>,
+  <StrictMode>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : kind === "parent" ? <Parent /> : <App />}</StrictMode>,
 );

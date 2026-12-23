@@ -162,7 +162,7 @@ export function Leave({ me }) {
       {notice}
       {data.map((r) => <div className="card" key={r.id}>
         <div className="row between"><b>{r.name} · Class {classOf(r)}</b><span className={`tag ${r.status === "rejected" ? "red" : r.status === "approved" ? "" : "amb"}`}>{LEAVE[r.status]}</span></div>
-        <div>{nice(r.from_date)}{r.to_date !== r.from_date && ` to ${nice(r.to_date)}`} · {r.reason}</div>
+        <div>{r.by_parent && <span className="tag">From the parent app</span>} {nice(r.from_date)}{r.to_date !== r.from_date && ` to ${nice(r.to_date)}`} · {r.reason}</div>
         {r.decision_note && <div className="mut">{r.decision_note}{r.decided_by && ` · ${r.decided_by}`}</div>}
         {me.can.leave && (r.status === "pending" || r.status === "clarify") && <div className="row">
           <input aria-label="Note" placeholder="Note (needed to ask for details)" value={note[r.id] || ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />
