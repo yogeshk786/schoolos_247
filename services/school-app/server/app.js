@@ -61,7 +61,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     const b = req.body;
     // On a public server only people given the code may create a school.
     if (env.NODE_ENV === "production" && !env.SIGNUP_CODE) throw new ApiError(403, "Sign up is closed.");
-    if (env.SIGNUP_CODE && b.code !== env.SIGNUP_CODE) throw new ApiError(403, "Wrong sign-up code.");
+    if (env.SIGNUP_CODE && String(b.code ?? "").trim() !== env.SIGNUP_CODE.trim()) throw new ApiError(403, "Wrong sign-up code.");
     const school = text(b.school, "School name");
     const name = text(b.name, "Your name");
     const email = text(b.email, "Email").toLowerCase();
