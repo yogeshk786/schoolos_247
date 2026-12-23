@@ -122,9 +122,10 @@ export function Attendance({ me }) {
         <div className="row">{classes.map((c) => <button key={c} className={`btn sm ${c === current ? "" : "alt"}`} onClick={() => setCls(c)}>Class {c}</button>)}</div>
         {!classes.length && <p className="mut">No students to mark yet.</p>}
         <p className="mut">{done ? "Already saved. Changing a mark needs a reason." : "Everyone starts as present. Change only the others."}</p>
-        <table><tbody>{group.map((s) => <tr key={s.id}><td>{s.name}{marks.data.onLeave.includes(s.id) && <span className="tag amb"> on leave</span>}</td>
-          <td><select aria-label={`Attendance for ${s.name}`} className={mark(s.id) === "absent" ? "absent" : ""} value={mark(s.id)} onChange={(e) => setChanges({ ...changes, [s.id]: e.target.value })}>
-            {Object.entries(MARK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td></tr>)}</tbody></table>
+        {group.length > 0 && <p><b>{group.filter((s) => mark(s.id) === "present").length}</b> present · <b>{group.filter((s) => mark(s.id) === "absent").length}</b> absent · {group.length} in class</p>}
+        {group.map((s) => <div className="row between item" key={s.id}><span><b>{s.name}</b>{marks.data.onLeave.includes(s.id) && <span className="tag amb"> on leave</span>}</span>
+          <span className="seg" role="group" aria-label={`Attendance for ${s.name}`}>{Object.entries(MARK).map(([k, v]) =>
+            <button type="button" key={k} className={mark(s.id) === k ? `on ${k}` : ""} aria-pressed={mark(s.id) === k} onClick={() => setChanges({ ...changes, [s.id]: k })}>{v}</button>)}</span></div>)}
         {correcting && <label>Why is it being changed?<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
         {notice}
         {group.length > 0 && <p><button className="btn" disabled={busy || (correcting && !reason.trim())} onClick={() => run(async () => {

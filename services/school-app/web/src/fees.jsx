@@ -1,37 +1,45 @@
 import { useEffect, useState } from "react";
 import { STAGE } from "./daily.jsx";
 import { ACTIONS } from "./school.jsx";
+import { Icon } from "./shell.jsx";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
 
-export function Dashboard({ go }) {
+const Meter = ({ label, value, share }) => (
+  <div className="meter" title={`${label}: ${value}`}>
+    <div className="row"><span>{label}</span><span className="mut">{value}</span></div>
+    <div className="bar"><i style={{ width: `${Math.round(share * 100)}%` }} /></div>
+  </div>
+);
+
+export function Dashboard({ go, me }) {
   const { data: d, error } = useLoad("/dashboard");
   if (!d) return <Loading error={error} />;
-  const card = (title, value, sub) => <div className="card"><div className="mut">{title}</div><div className="num">{value}</div><div className="mut">{sub}</div></div>;
+  const card = (icon, title, value, sub) => <div className="card stat"><div><div className="mut">{title}</div><div className="num">{value}</div><div className="mut">{sub}</div></div><Icon name={icon} /></div>;
+  const ages = [["Not due yet", d.ageing.notDue], ["1–30 days late", d.ageing.d30], ["31–60 days late", d.ageing.d60], ["Over 60 days late", d.ageing.older]];
+  const oldest = Math.max(1, ...ages.map((a) => a[1]));
+  const todo = [
+    d.followUps > 0 && [`${d.followUps} admission follow-up(s) due`, "Admissions", "Follow up"],
+    d.pendingLeave > 0 && [`${d.pendingLeave} leave request(s) waiting`, "Leave", "Review"],
+    d.overdue > 0 && [`${rs(d.overdue)} in fees is overdue`, "Pending fees", "See who"],
+    d.students === 0 && ["Add your students to get started", "Students", "Add"],
+  ].filter(Boolean);
   return (
     <>
-      <h2>Dashboard</h2>
-      <div className="grid">
-        {card("Billed", rs(d.billed), `${d.students} students`)}
-        {card("Collected", rs(d.paid), d.billed ? `${Math.round((d.paid / d.billed) * 100)}% of billed` : "Nothing billed yet")}
-        {card("Pending", rs(d.balance), `${rs(d.overdue)} overdue`)}
-        {card("Collected today", rs(d.todayByMode.reduce((t, x) => t + x.total, 0)), d.todayByMode.map((x) => `${x.mode} ${rs(x.total)}`).join(" · ") || "No payments yet")}
+      <div className="row between"><div><h2>Welcome, {me.user.name}</h2></div><span className="mut">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span></div>
+      <div className="grid kpi">
+        {card("Fee structure", "Billed", rs(d.billed), `${d.students} students`)}
+        {card("money", "Collected", rs(d.paid), d.billed ? `${Math.round((d.paid / d.billed) * 100)}% of billed` : "Nothing billed yet")}
+        {card("Pending fees", "Pending", rs(d.balance), `${rs(d.overdue)} overdue`)}
+        {card("Reports", "Collected today", rs(d.todayByMode.reduce((t, x) => t + x.total, 0)), d.todayByMode.map((x) => `${x.mode} ${rs(x.total)}`).join(" · ") || "No payments yet")}
+        {card("Attendance", "Present today", (d.attendance.present || 0) + (d.attendance.late || 0), `${d.attendance.absent || 0} absent · ${d.attendance.excused || 0} excused`)}
+        {card("Admissions", "Open enquiries", d.pipeline.reduce((t, x) => t + x.n, 0), d.pipeline.map((x) => `${STAGE[x.status]} ${x.n}`).join(" · ") || "None")}
       </div>
-      <div className="grid">
-        {card("Present today", (d.attendance.present || 0) + (d.attendance.late || 0), `${d.attendance.absent || 0} absent · ${d.attendance.excused || 0} excused`)}
-        {card("Open enquiries", d.pipeline.reduce((t, x) => t + x.n, 0), d.pipeline.map((x) => `${STAGE[x.status]} ${x.n}`).join(" · ") || "None")}
+      <div className="two">
+        <div className="card alerts"><h3>Needs attention</h3>{todo.map(([text, page, button]) => <div className="row" key={text}><span>{text}</span><button className="btn sm alt" onClick={() => go(page)}>{button}</button></div>)}{!todo.length && <p className="mut">Nothing is waiting for you.</p>}</div>
+        <div className="card"><h3>How old is the pending fee?</h3>{ages.map(([label, amount]) => <Meter key={label} label={label} value={rs(amount)} share={amount / oldest} />)}</div>
+        <div className="card"><h3>Collection by class</h3>{d.classes.map((c) => <Meter key={c.cls} label={`Class ${c.cls} · ${c.students} students`} value={`${rs(c.paid)} of ${rs(c.billed)} · ${rs(c.balance)} pending`} share={c.billed ? c.paid / c.billed : 0} />)}{!d.classes.length && <p className="mut">No students yet.</p>}</div>
+        {d.recent.length > 0 && <div className="card"><h3>Recent activity</h3>{d.recent.map((e) => <div className="item" key={e.id}>{e.who}: {ACTIONS[e.action] || e.action}<div className="mut">{new Date(e.created_at).toLocaleString("en-IN")}</div></div>)}</div>}
       </div>
-      {d.followUps > 0 && <div className="card row between"><span>{d.followUps} admission follow-up(s) due</span><button className="btn sm alt" onClick={() => go("Admissions")}>Follow up</button></div>}
-      {d.pendingLeave > 0 && <div className="card row between"><span>{d.pendingLeave} leave request(s) waiting</span><button className="btn sm alt" onClick={() => go("Leave")}>Review</button></div>}
-      {d.students === 0 && <div className="card">Start by adding your students under <button className="btn sm alt" onClick={() => go("Students")}>Students</button></div>}
-      <div className="card"><h3>How old is the pending fee?</h3><div className="wrap"><table><tbody>
-        <tr><th>Not due yet</th><th>1–30 days</th><th>31–60 days</th><th>Over 60 days</th></tr>
-        <tr><td>{rs(d.ageing.notDue)}</td><td>{rs(d.ageing.d30)}</td><td>{rs(d.ageing.d60)}</td><td>{rs(d.ageing.older)}</td></tr>
-      </tbody></table></div></div>
-      <div className="card"><h3>Collection by class</h3><div className="wrap"><table><tbody>
-        <tr><th>Class</th><th>Students</th><th>Billed</th><th>Collected</th><th>Pending</th></tr>
-        {d.classes.map((c) => <tr key={c.cls}><td>{c.cls}</td><td>{c.students}</td><td>{rs(c.billed)}</td><td>{rs(c.paid)}</td><td><b>{rs(c.balance)}</b></td></tr>)}
-      </tbody></table></div></div>
-      {d.recent.length > 0 && <div className="card"><h3>Recent activity</h3>{d.recent.map((e) => <div key={e.id}>{e.who}: {ACTIONS[e.action] || e.action} <span className="mut">{new Date(e.created_at).toLocaleString("en-IN")}</span></div>)}</div>}
     </>
   );
 }

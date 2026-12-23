@@ -1,11 +1,12 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useState } from "react";
 import { api, useAction, Form, Field, Loading, rs, nice, classOf } from "./lib.jsx";
+import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
   const [first, setFirst] = useState(false);
   return (
-    <div className="narrow"><h2>School247 for parents</h2><div className="card">
+    <div className="narrow"><div className="row"><span className="logo">S2</span><h2 style={{ margin: 0 }}>School247 for parents</h2></div><br /><div className="card">
       <h3>{first ? "Set up your login" : "Sign in"}</h3>
       <Form key={String(first)} reset={false} button={first ? "Create login" : "Sign in"} onSubmit={async (f) => { await api(`/parent/${first ? "activate" : "login"}`, { method: "POST", body: f }); await onDone(); }}>
         <Field label="Your mobile number" name="phone" inputMode="tel" autoComplete="username" required />
@@ -20,13 +21,13 @@ function SignIn({ onDone }) {
 
 const Home = ({ d, go }) => {
   const present = d.attendance.filter((a) => a.status === "present" || a.status === "late").length;
-  const tile = (title, value, sub, to) => <button className="card tile" onClick={() => go(to)}><span className="mut">{title}</span><span className="num">{value}</span><span className="mut">{sub}</span></button>;
+  const tile = (icon, title, value, sub, to) => <button className="card tile stat" style={{ flexDirection: "row", alignItems: "flex-start" }} onClick={() => go(to)}><span className="tile"><span className="mut">{title}</span><span className="num">{value}</span><span className="mut">{sub}</span></span><Icon name={icon} /></button>;
   return (
     <div className="grid">
-      {tile("Attendance", d.attendance.length ? `${Math.round((present / d.attendance.length) * 100)}%` : "–", `${present} of ${d.attendance.length} days`, "Attendance")}
-      {tile("Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : "All paid", "Fees")}
-      {tile("Homework", d.homework.length, d.homework[0]?.title || "Nothing yet", "Homework")}
-      {tile("Results", d.results.length, d.results[0]?.name || "Nothing published", "Results")}
+      {tile("Attendance", "Attendance", d.attendance.length ? `${Math.round((present / d.attendance.length) * 100)}%` : "–", `${present} of ${d.attendance.length} days`, "Attendance")}
+      {tile("money", "Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : "All paid", "Fees")}
+      {tile("Homework", "Homework", d.homework.length, d.homework[0]?.title || "Nothing yet", "Homework")}
+      {tile("Exams", "Results", d.results.length, d.results[0]?.name || "Nothing published", "Results")}
     </div>
   );
 };
@@ -101,7 +102,7 @@ export function Parent() {
   };
   return (
     <>
-      <header><div><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); setPage("Home"); }}>Sign out</button></div></header>
+      <header><div className="row"><span className="avatar">{initials(me.school.name)}</span><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); setPage("Home"); }}>Sign out</button></div></header>
       <nav>{PAGES.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => go(n)}>{n}{n === "Alerts" && unread > 0 && ` (${unread})`}</button>)}</nav>
       <main>
         {me.children.length > 1 && <div className="row">{me.children.map((c) => <button key={c.id} className={`btn sm ${c.id === child.id ? "" : "alt"}`} onClick={() => setChildId(c.id)}>{c.name}</button>)}</div>}

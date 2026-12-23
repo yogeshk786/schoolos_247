@@ -7,15 +7,21 @@ import { Students, MyClasses, Messages, Settings, Activity } from "./school.jsx"
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
 import { Homework, Exams } from "./academics.jsx";
 import { Parent } from "./parent.jsx";
+import { Home } from "./home.jsx";
+import { CollectFee } from "./collect.jsx";
+import { Shell, useTheme } from "./shell.jsx";
 
-const PAGES = { Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
-const TEACHER_PAGES = { Attendance, Homework, Exams, "My classes": MyClasses };
+const PAGES = { Home, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
+const TEACHER_PAGES = { Home, Attendance, Homework, Exams, "My classes": MyClasses };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
 const NEEDS = { Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
 
 function SignIn({ onDone }) {
   const [creating, setCreating] = useState(false);
   return (
+    <div className="auth">
+    <div className="hero"><span className="logo">S2</span><h1>Run your school from one place.</h1>
+      <ul><li>Admissions, attendance and leave</li><li>Fees, receipts and reminders</li><li>Homework, exams and parent access</li></ul></div>
     <div className="narrow"><h2>School247</h2><div className="card">
       <h3>{creating ? "Register your school" : "Sign in"}</h3>
       <Form key={String(creating)} reset={false} button={creating ? "Create account" : "Sign in"} onSubmit={async (f) => { await api(creating ? "/signup" : "/login", { method: "POST", body: f }); await onDone(); }}>
@@ -27,12 +33,13 @@ function SignIn({ onDone }) {
     </div>
     <button className="btn alt" onClick={() => setCreating(!creating)}>{creating ? "I already have an account" : "Register a new school"}</button>
     <p><a className="link" href="/parent">Are you a parent? Sign in here</a></p></div>
+    </div>
   );
 }
 
 function App() {
   const [me, setMe] = useState(undefined);
-  const [page, setPage] = useState("Dashboard");
+  const [page, setPage] = useState("Home");
   const load = useCallback(() => api("/me").then(setMe).catch(() => setMe(null)), []);
   useEffect(() => { load(); }, [load]);
   if (me === undefined) return <p className="narrow mut">Loading…</p>;
@@ -41,13 +48,8 @@ function App() {
   const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));
   const current = names.includes(page) ? page : names[0];
   const Page = pages[current];
-  return (
-    <>
-      <header><div><b>School247</b> · {me.school.name}</div><div className="row">{me.user.name}<button className="btn sm alt" onClick={async () => { await api("/logout", { method: "POST" }); setPage("Dashboard"); setMe(null); }}>Sign out</button></div></header>
-      <nav>{names.map((n) => <button key={n} className={n === current ? "on" : ""} onClick={() => setPage(n)}>{n}</button>)}</nav>
-      <main><Page me={me} go={setPage} onChange={load} /></main>
-    </>
-  );
+  const signOut = async () => { await api("/logout", { method: "POST" }); setPage("Home"); setMe(null); };
+  return <Shell me={me} names={names} current={current} go={setPage} onSignOut={signOut}><Page key={current} me={me} go={setPage} onChange={load} /></Shell>;
 }
 
 /* Public: the admission enquiry form. */
@@ -86,6 +88,7 @@ function Statement({ token }) {
 }
 
 const [, kind, key] = location.pathname.split("/");
+const Themed = ({ children }) => { useTheme(); return children; };
 createRoot(document.getElementById("root")).render(
-  <StrictMode>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : kind === "parent" ? <Parent /> : <App />}</StrictMode>,
+  <StrictMode><Themed>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : kind === "parent" ? <Parent /> : <App />}</Themed></StrictMode>,
 );
