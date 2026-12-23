@@ -132,7 +132,71 @@ function SubjectTeachers({ classes }) {
   );
 }
 
-export function Exams({ me, sub }) {
+const KINDS = [["unit", "Unit test"], ["half", "Half-yearly"], ["annual", "Annual"], ["other", "Other (not counted)"]];
+const mark = (n) => (n === null ? "-" : n);
+
+/* The year's result for one class: a list to check, then one printed page for each child. */
+function FinalResult({ cls, section, onClose }) {
+  const { data: d, error } = useLoad(`/final?cls=${encodeURIComponent(cls)}&section=${encodeURIComponent(section)}`);
+  return (
+    <Modal title="Final result" onClose={onClose}>
+      {!d ? <Loading error={error} /> : (
+        <>
+          <div className="noprint">
+            <p className="mut">{d.year}-{String(d.year + 1).slice(2)} · Unit tests {d.rule.unit}% · Half-yearly {d.rule.half}% · Annual {d.rule.annual}% · Pass {d.rule.pass}% in every subject.</p>
+            <p>Counted: {d.used.length ? d.used.map((e) => e.name).join(", ") : "no exams yet"}.</p>
+            {d.ignored.length > 0 && <p className="err">Not counted: {d.ignored.map((e) => `${e.name} (${e.why})`).join(", ")}.</p>}
+            <div className="wrap"><table><tbody>
+              <tr><th>Student</th><th>Overall</th><th>Grade</th><th>Result</th></tr>
+              {d.students.map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.percent === null ? "-" : `${s.percent}%`}</td><td>{s.grade || "-"}</td>
+                <td><span className={`tag ${s.result === "Passed" ? "" : s.result === "Incomplete" ? "amb" : "red"}`}>{s.result}{s.failed.length > 0 && `: ${s.failed.join(", ")}`}</span></td></tr>)}
+            </tbody></table></div>
+            {d.students.some((s) => s.percent !== null) && <p><button className="btn" onClick={() => window.print()}>Print final report cards</button></p>}
+            {d.students.some((s) => s.result === "Incomplete") && <p className="mut">Incomplete children are not printed: a unit test, half-yearly or annual mark is missing.</p>}
+          </div>
+          {d.students.filter((s) => s.percent !== null).map((s) => (
+            <section className="report" key={s.id}>
+              <div className="report-head"><h2>{d.school.name}</h2><div>{[d.school.address, d.school.phone].filter(Boolean).join(" · ")}</div><b>Final report card · {d.year}-{String(d.year + 1).slice(2)}</b></div>
+              <table><tbody>
+                <tr><th>Student</th><td>{s.name}</td><th>Class</th><td>{classOf(s)}</td></tr>
+                <tr><th>Parent</th><td>{s.parent}</td><th>Admission no.</th><td>{s.admission_no || "-"}</td></tr>
+              </tbody></table>
+              <table><tbody>
+                <tr><th>Subject</th><th>Unit tests %</th><th>Half-yearly %</th><th>Annual %</th><th>Final %</th></tr>
+                {s.rows.map((r) => <tr key={r.subject}><td>{r.subject}</td><td>{mark(r.unit)}</td><td>{mark(r.half)}</td><td>{mark(r.annual)}</td><td><b>{mark(r.final)}</b></td></tr>)}
+              </tbody></table>
+              <p className="mut">Marks are shown as percentages. Final = unit tests {d.rule.unit}% + half-yearly {d.rule.half}% + annual {d.rule.annual}%. Pass: {d.rule.pass}% in every subject.</p>
+              <p>Overall: <b>{s.percent}%</b> · Grade: <b>{s.grade}</b> · Result: <b>{s.result}</b>{s.failed.length > 0 && ` (${s.failed.join(", ")})`}</p>
+              <p className="remarks">Remarks:</p>
+              <div className="signs"><span>Class teacher</span><span>Principal</span><span>Parent</span></div>
+            </section>
+          ))}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function FinalCard({ me, classes, onChange }) {
+  const [unit, half, annual, pass] = me.school.result_rule.split(",");
+  const [chosen, setChosen] = useState(classes[0]);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="card"><h3>Final result</h3>
+      <p className="mut">Adds up unit tests, half-yearly and annual from published exams.</p>
+      <label>Class<select value={chosen} onChange={(e) => setChosen(e.target.value)}>{classes.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <button className="btn" onClick={() => setOpen(true)}>Show final result</button>
+      {me.can.academics && <details><summary className="mut">Change the weightage or pass mark</summary>
+        <Form button="Save rule" reset={false} onSubmit={async (f) => { await api("/result-rule", { method: "PUT", body: { unit: Number(f.unit), half: Number(f.half), annual: Number(f.annual), pass: Number(f.pass) } }); await onChange(); return "Saved."; }}>
+          <div className="form"><Field label="Unit tests %" name="unit" type="number" min="0" max="100" defaultValue={unit} required /><Field label="Half-yearly %" name="half" type="number" min="0" max="100" defaultValue={half} required />
+            <Field label="Annual %" name="annual" type="number" min="0" max="100" defaultValue={annual} required /><Field label="Pass mark %" name="pass" type="number" min="1" max="100" defaultValue={pass} required /></div>
+        </Form></details>}
+      {open && <FinalResult {...splitClass(chosen)} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+export function Exams({ me, sub, onChange }) {
   const { data, error, reload } = useLoad("/exams");
   const { classes, error: classError } = useClasses();
   const [chosen, setChosen] = useState(Number(sub) || null);
@@ -142,22 +206,26 @@ export function Exams({ me, sub }) {
     <>
       <h2>Exams and results</h2>
       <div className="card"><div className="wrap"><table><tbody>
-        <tr><th>Exam</th><th>Class</th><th>Date</th><th>Results</th><th></th></tr>
-        {data.map((e) => <tr key={e.id}><td>{e.name}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
+        <tr><th>Exam</th><th>Type</th><th>Class</th><th>Date</th><th>Results</th><th></th></tr>
+        {data.map((e) => <tr key={e.id}><td>{e.name}</td><td>{me.can.academics
+          ? <select aria-label={`Type of ${e.name}, class ${classOf(e)}`} value={e.kind} onChange={async (ev) => { await api(`/exams/${e.id}/kind`, { method: "PUT", body: { kind: ev.target.value } }); await reload(); }}>
+            <option value="">Choose type</option>{KINDS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          : KINDS.find(([k]) => k === e.kind)?.[1] || "-"}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
           <td><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
       </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>
       {printing && <ReportCards id={printing} onClose={() => setPrinting(null)} />}
       {chosen && <MarkSheet key={chosen} id={chosen} me={me} onClose={() => { setChosen(null); reload(); }} />}
       {me.can.academics && classes.length > 0 && <div className="card"><h3>Create an exam</h3>
         <Form button="Create exam" onSubmit={async (f) => {
-          const r = await api("/exams", { method: "POST", body: { name: f.name, date: f.date, subjects: f.subjects, classes: chosenClasses(f, classes) } });
+          const r = await api("/exams", { method: "POST", body: { name: f.name, kind: f.kind, date: f.date, subjects: f.subjects, classes: chosenClasses(f, classes) } });
           await reload();
           return `Created for ${r.created} class(es).${r.skipped ? ` ${r.skipped} already had it.` : ""}`;
         }}>
-          <div className="form"><Field label="Exam name" name="name" placeholder="Half yearly" required /><Field label="Date" name="date" type="date" defaultValue={me.today} required />
+          <div className="form"><Field label="Exam name" name="name" placeholder="Half yearly" required /><Field label="Type" name="kind" options={KINDS} /><Field label="Date" name="date" type="date" defaultValue={me.today} required />
             <Field label="Subjects and maximum marks" name="subjects" placeholder="Maths:100, English:100" required /></div>
           <ClassChecks classes={classes} />
         </Form></div>}
+      {classes.length > 0 && <FinalCard me={me} classes={classes} onChange={onChange} />}
       {me.can.academics && classes.length > 0 && <SubjectTeachers classes={classes} />}
     </>
   );

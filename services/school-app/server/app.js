@@ -14,6 +14,7 @@ import { academicRoutes, parseScale } from "./academics.js";
 import { parentRoutes, inviteRoutes } from "./parents.js";
 import { notify } from "./notify.js";
 import { todayRoutes } from "./today.js";
+import { finalRoutes } from "./final.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -160,7 +161,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   }
 
   api.get("/me", async (req, res) => {
-    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale FROM schools WHERE id = $1", [req.user.school_id]);
+    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule FROM schools WHERE id = $1", [req.user.school_id]);
     res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: sender.mode, ask: Boolean(assistant), today: today() });
   });
 
@@ -188,6 +189,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
   todayRoutes(api, { db, accounts });
+  finalRoutes(api, { db });
   askRoutes(api, { db, accounts, assistant, limit });
 
   api.get("/students/:id", async (req, res) => {

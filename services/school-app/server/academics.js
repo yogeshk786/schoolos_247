@@ -1,5 +1,6 @@
 /* Homework, exams, marks and publishing results. Marks stay private until the exam is published. */
-import { ApiError, bad, text, whole, date, today } from "./util.js";
+import { ApiError, bad, text, whole, oneOf, date, today } from "./util.js";
+import { KINDS } from "./final.js";
 import { can, allowed, teaches, audit } from "./access.js";
 import { notify } from "./notify.js";
 
@@ -179,7 +180,7 @@ export function academicRoutes(api, { db }) {
     return out;
   };
   api.get("/exams", async (req, res) => {
-    const rows = await db.query("SELECT id, name, cls, section, date, published_at FROM exams WHERE school_id=$1 ORDER BY date DESC, id DESC", [req.user.school_id]);
+    const rows = await db.query("SELECT id, name, cls, section, date, kind, published_at FROM exams WHERE school_id=$1 ORDER BY date DESC, id DESC", [req.user.school_id]);
     res.json(await seen(db.query, req.user, rows));
   });
   api.get("/exams/pending", async (req, res) => res.json(await pendingMarks(db.query, req.user)));
@@ -220,6 +221,7 @@ export function academicRoutes(api, { db }) {
     if (!subjects.length || subjects.length > 20 || new Set(subjects.map((s) => s[0].toLowerCase())).size !== subjects.length) throw bad("List each subject once, for example Maths:100, English:50.");
     const name = text(b.name, "Exam name", { max: 80 });
     const on = date(b.date, "Exam date");
+    const kind = oneOf(b.kind || "", KINDS, "Exam type");
     const classes = targets(b);
     const created = await db.tx(async (q) => {
       // Locks the school row, so pressing twice cannot make the same exam twice.
@@ -227,7 +229,7 @@ export function academicRoutes(api, { db }) {
       let made = 0;
       for (const c of classes) {
         if (await one(q, "SELECT 1 FROM exams WHERE school_id=$1 AND lower(name)=lower($2) AND cls=$3 AND section=$4 AND date=$5", [req.user.school_id, name, c.cls, c.section, on])) continue;
-        const { id } = await one(q, "INSERT INTO exams (school_id, name, cls, section, date) VALUES ($1,$2,$3,$4,$5) RETURNING id", [req.user.school_id, name, c.cls, c.section, on]);
+        const { id } = await one(q, "INSERT INTO exams (school_id, name, cls, section, date, kind) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [req.user.school_id, name, c.cls, c.section, on, kind]);
         for (const [subject, max] of subjects) await q("INSERT INTO exam_subjects (school_id, exam_id, subject, max_marks) VALUES ($1,$2,$3,$4)", [req.user.school_id, id, subject, max]);
         await audit(q, req.user, "exam.created", "exam", id, { name, cls: c.cls, section: c.section });
         made++;

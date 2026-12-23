@@ -117,6 +117,8 @@ CREATE INDEX IF NOT EXISTS notifications_guardian ON notifications (guardian_id,
 /* Changes to tables that already exist. Each is safe to run again. */
 const UPGRADES = `
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS academic_year TEXT NOT NULL DEFAULT '';
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS result_rule TEXT NOT NULL DEFAULT '20,30,50,33';
+ALTER TABLE exams ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
 ALTER TABLE students ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT '';
 ALTER TABLE students ADD COLUMN IF NOT EXISTS emergency_phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE students ADD COLUMN IF NOT EXISTS dob TEXT NOT NULL DEFAULT '';
