@@ -211,7 +211,7 @@ export function Dues({ me }) {
         <label>Class<select value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{[...new Set(data.map((s) => s.cls))].sort(byClass).map((c) => <option key={c}>{c}</option>)}</select></label>
         <div className="wrap"><table className="cards"><tbody>
           <tr><th>Student</th><th>Class</th><th>Parent</th><th>Pending</th><th>Status</th><th></th></tr>
-          {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b></td><td data-label="Class">{s.cls}</td><td data-label="Parent">{s.parent}</td><td data-label="Pending">{rs(s.balance)}</td>
+          {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b></td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Pending">{rs(s.balance)}</td>
             <td>{s.daysLate > 0 ? <span className="tag red">{s.daysLate} days overdue</span> : <span className="tag amb">Due {nice(s.oldestDue)}</span>}</td>
             <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Record payment</button></td></tr>)}
         </tbody></table></div>

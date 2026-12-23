@@ -252,8 +252,11 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     for (const m of saved) await deliver(m);
     res.json({ queued: saved.length, mode: sender.mode });
   });
+  // A receipt still waiting to go out must not be sent once its payment is cancelled. The number is matched as the templates write it.
+  const NOT_CANCELLED = `NOT (m.kind='receipt' AND m.status<>'sent' AND EXISTS (SELECT 1 FROM payments p WHERE p.school_id=m.school_id AND p.student_id=m.student_id
+    AND p.cancelled_reason IS NOT NULL AND (strpos(m.body, 'no. ' || p.receipt_no || '.') > 0 OR strpos(m.body, 'नं. ' || p.receipt_no || '।') > 0)))`;
   api.get("/messages", can("message"), async (req, res) =>
-    res.json(await db.query("SELECT id, kind, recipient, phone, body, status, error, created_at FROM messages WHERE school_id=$1 ORDER BY (status='sent'), id DESC LIMIT 300", [req.user.school_id])));
+    res.json(await db.query(`SELECT m.id, m.kind, m.recipient, m.phone, m.body, m.status, m.error, m.created_at FROM messages m WHERE m.school_id=$1 AND ${NOT_CANCELLED} ORDER BY (m.status='sent'), m.id DESC LIMIT 300`, [req.user.school_id])));
   // Staff may mark only the receipts they hand out themselves.
   api.post("/messages/:id/sent", async (req, res) => {
     await db.query("UPDATE messages SET status='sent', error=NULL WHERE id=$1 AND school_id=$2 AND ($3 OR kind='receipt')",
@@ -261,7 +264,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     res.json({ ok: true });
   });
   api.post("/messages/:id/retry", can("message"), async (req, res) => {
-    const m = await one(db.query, "SELECT id, kind, phone, body FROM messages WHERE id=$1 AND school_id=$2 AND status='failed'", [whole(req.params.id, "Message", { min: 1 }), req.user.school_id]);
+    const m = await one(db.query, `SELECT m.id, m.kind, m.phone, m.body FROM messages m WHERE m.id=$1 AND m.school_id=$2 AND m.status='failed' AND ${NOT_CANCELLED}`, [whole(req.params.id, "Message", { min: 1 }), req.user.school_id]);
     if (!m) throw new ApiError(404, "Nothing to retry.");
     await deliver(m);
     res.json({ ok: true });

@@ -17,6 +17,7 @@ function Enquiry({ lead, me, people, onChange, onClose }) {
       <div className="mut">{lead.parent} · {lead.phone || "no phone"} · {lead.source}</div>
       {lead.note && <p>{lead.note}</p>}
       {lead.lost_reason && <p className="err">Not joining: {lead.lost_reason}</p>}
+      {lead.status === "admitted" && <p className="ok" role="status">Admitted. The child is now in Students.</p>}
       {lead.status !== "admitted" && (
         <>
           <Form button="Save" reset={false} onSubmit={async (f) => { await api(`/leads/${lead.id}`, { method: "PUT", body: f }); await changed(); return f.status === "admitted" ? "Admitted. The child is now in Students." : "Saved."; }}>
