@@ -1,6 +1,7 @@
 /* Fee structure, billing in instalments, waivers, extra charges and collection summaries. */
 import { ApiError, bad, text, whole, oneOf, date, today, token } from "./util.js";
 import { can, audit } from "./access.js";
+import { settle } from "./ledger.js";
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 
@@ -17,7 +18,7 @@ export function feeRoutes(api, { db }) {
   api.get("/plans", async (req, res) => res.json(await db.query("SELECT * FROM fee_plans WHERE school_id=$1 ORDER BY cls, name", [req.user.school_id])));
   api.post("/plans", can("fees"), async (req, res) => {
     const b = req.body;
-    const plan = [text(b.cls, "Class", { max: 12 }), text(b.name, "Fee name"), oneOf(b.frequency, ["monthly", "quarterly", "annual"], "Frequency"), whole(b.amount, "Amount", { min: 1 })];
+    const plan = [text(b.cls, "Class", { max: 12 }).replace(/^class\s*/i, ""), text(b.name, "Fee name"), oneOf(b.frequency, ["monthly", "quarterly", "annual"], "Frequency"), whole(b.amount, "Amount", { min: 1 })];
     await db.tx(async (q) => {
       await q(`INSERT INTO fee_plans (school_id, cls, name, frequency, amount) VALUES ($1,$2,$3,$4,$5)
                ON CONFLICT (school_id, cls, name) DO UPDATE SET frequency=excluded.frequency, amount=excluded.amount`, [req.user.school_id, ...plan]);
@@ -46,8 +47,8 @@ export function feeRoutes(api, { db }) {
       const plan = await one(q, "SELECT * FROM fee_plans WHERE id=$1 AND school_id=$2", [planId, req.user.school_id]);
       if (!plan) throw new ApiError(404, "Fee not found.");
       const key = `${plan.name.toLowerCase()}|${period.toLowerCase()}`;
-      const students = await q(`SELECT s.id, s.discount_percent FROM students s WHERE s.school_id=$1 AND s.cls=$2 AND s.active
-        AND NOT EXISTS (SELECT 1 FROM dues d WHERE d.student_id = s.id AND (d.key = $3 OR starts_with(d.key, $3 || '|')))`, [req.user.school_id, plan.cls, key]);
+      const students = await q(`SELECT s.id, s.discount_percent FROM students s WHERE s.school_id=$1 AND lower(s.cls)=lower($2) AND s.active
+        AND NOT EXISTS (SELECT 1 FROM dues d WHERE d.student_id = s.id AND (d.key = $3 OR starts_with(d.key, $3 || '|')))`, [req.user.school_id, plan.cls.replace(/^class\s*/i, ""), key]);
       const amounts = split(plan.amount, parts);
       for (const s of students) {
         const discounts = split(Math.floor((plan.amount * s.discount_percent) / 100), parts);
@@ -89,7 +90,11 @@ export function feeRoutes(api, { db }) {
       await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.user.school_id]);
       const due = await one(q, "SELECT * FROM dues WHERE id=$1 AND school_id=$2", [dueId, req.user.school_id]);
       if (!due) throw new ApiError(404, "Fee not found.");
-      if (amount > due.amount - due.discount - due.waived) throw bad("The waiver is larger than this fee.");
+      // Only what is still unpaid can be forgiven; money already paid would otherwise drop out of sight.
+      const dues = await q("SELECT * FROM dues WHERE student_id=$1 AND school_id=$2", [due.student_id, req.user.school_id]);
+      const payments = await q("SELECT * FROM payments WHERE student_id=$1 AND school_id=$2", [due.student_id, req.user.school_id]);
+      const { open } = settle(dues, payments).lines.find((l) => l.id === due.id);
+      if (amount > open) throw bad(`Only ₹${open} of this fee is unpaid.`);
       await q("UPDATE dues SET waived = waived + $1 WHERE id=$2", [amount, dueId]);
       await q("INSERT INTO adjustments (school_id, student_id, due_id, kind, amount, reason, created_by) VALUES ($1,$2,$3,'waiver',$4,$5,$6)",
         [req.user.school_id, due.student_id, dueId, amount, reason, req.user.id]);

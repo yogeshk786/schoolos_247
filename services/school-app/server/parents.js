@@ -66,7 +66,7 @@ export function parentRoutes({ db, limit, env }) {
   const accountsFor = (tel) => db.query(`SELECT p.guardian_id, p.password_hash, p.code_hash, p.code_tries, p.code_expires > now() AS code_live
     FROM parent_accounts p JOIN guardians g ON g.id = p.guardian_id WHERE g.phone = $1`, [tel]);
 
-  router.post("/activate", limit("activate", 10, 30), async (req, res) => {
+  router.post("/activate", limit("activate", 10, 30, { failuresOnly: true }), async (req, res) => {
     const tel = phone(req.body.phone, { required: true });
     const code = String(req.body.code || "").replace(/\s/g, "").toUpperCase();
     const hash = await hashPassword(req.body.password);
@@ -84,7 +84,7 @@ export function parentRoutes({ db, limit, env }) {
     res.json({ ok: true });
   });
 
-  router.post("/login", limit("parent-login", 10, 15), async (req, res) => {
+  router.post("/login", limit("parent-login", 10, 15, { failuresOnly: true }), async (req, res) => {
     const tel = phone(req.body.phone, { required: true });
     for (const a of await accountsFor(tel)) {
       if (a.password_hash && (await checkPassword(req.body.password, a.password_hash))) {

@@ -33,15 +33,18 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     }
     next();
   });
-  app.use(express.json({ limit: "2mb" }));
+  // The database cannot store the null character, so it is dropped from any text that arrives.
+  app.use(express.json({ limit: "2mb", reviver: (_key, v) => (typeof v === "string" ? v.replaceAll("\u0000", "") : v) }));
 
   const hits = new Map();
-  const limit = (name, max, minutes) => (req, res, next) => {
+  // With failuresOnly, a successful try is given back, so a whole school can share one connection.
+  const limit = (name, max, minutes, { failuresOnly = false } = {}) => (req, res, next) => {
     const key = `${name}:${req.ip}`;
     const now = Date.now();
     const entry = hits.get(key);
     if (!entry || entry.until < now) hits.set(key, { n: 1, until: now + minutes * 60000 });
     else if (++entry.n > max) return res.status(429).json({ error: "Too many tries. Please wait and try again." });
+    if (failuresOnly) { const counted = hits.get(key); res.on("finish", () => { if (res.statusCode < 400) counted.n--; }); }
     if (hits.size > 10000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
     next();
   };
@@ -85,7 +88,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     res.json({ ok: true });
   });
 
-  app.post("/api/login", limit("login", 10, 15), async (req, res) => {
+  app.post("/api/login", limit("login", 10, 15, { failuresOnly: true }), async (req, res) => {
     const user = await one(db.query, "SELECT id, password_hash FROM users WHERE email = $1 AND active", [String(req.body.email || "").trim().toLowerCase()]);
     if (!user || !(await checkPassword(req.body.password, user.password_hash))) throw new ApiError(401, "Wrong email or password.");
     await startSession(req, res, user.id);
@@ -345,6 +348,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   app.use((err, _req, res, _next) => {
     if (err instanceof ApiError) return res.status(err.status).json({ error: err.message });
     if (err.type === "entity.parse.failed" || err.type === "entity.too.large") return res.status(err.status).json({ error: "The request could not be read." });
+    // Two people saving the same thing at the same moment: the second one is told, not shown a crash.
+    if (err.code === "23505") return res.status(409).json({ error: "This was already saved. Refresh and check." });
     console.error(err);
     res.status(500).json({ error: "Something went wrong." });
   });

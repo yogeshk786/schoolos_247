@@ -5,7 +5,7 @@ import { api, useLoad, useAction, Loading, rs, classOf, waLink } from "./lib.jsx
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const Steps = ({ at }) => <div className="steps">{["1. Find student", "2. Amount", "3. Check and save"].map((s, i) => <span key={s} className={i === at ? "on" : ""}>{s}</span>)}</div>;
 
-export function CollectFee({ me }) {
+export function CollectFee() {
   const { data, error, reload } = useLoad("/students");
   const [search, setSearch] = useState("");
   const [student, setStudent] = useState(null);
@@ -32,13 +32,15 @@ export function CollectFee({ me }) {
 
   if (!student) {
     const q = search.trim().toLowerCase();
-    const found = data.filter((s) => s.balance > 0 && (!q || `${s.name} ${s.parent} ${s.phone} ${classOf(s)}`.toLowerCase().includes(q))).slice(0, 12);
+    const matches = data.filter((s) => s.balance > 0 && (!q || `${s.name} ${s.parent} ${s.phone} ${classOf(s)}`.toLowerCase().includes(q)));
+    const found = matches.slice(0, 12);
     return (
       <>
         <h2>Collect a fee</h2><Steps at={0} />
         <div className="card">
           <label className="big">Type the student's name, parent's name or phone number<input autoFocus value={search} onChange={(e) => setSearch(e.target.value)} /></label>
           {found.map((s) => <button className="pick" key={s.id} onClick={() => { setStudent(s); setAmount(String(s.balance)); }}><span><b>{s.name}</b><br /><span className="mut">Class {classOf(s)} · {s.parent}</span></span><b>{rs(s.balance)}</b></button>)}
+          {matches.length > found.length && <p className="mut">Showing {found.length} of {matches.length}. Type more of the name to find others.</p>}
           {!found.length && <p>{q ? "No student with a pending fee matches this." : "No student has a pending fee."}</p>}
         </div>
       </>
@@ -67,7 +69,7 @@ export function CollectFee({ me }) {
             {notice}
             <div className="row">
               <button className="btn" disabled={busy} onClick={() => run(async () => {
-                const r = await api(`/students/${student.id}/payments`, { method: "POST", body: { amount: value, mode, ref: mode === "Cash" ? "" : ref, date: me.today } });
+                const r = await api(`/students/${student.id}/payments`, { method: "POST", body: { amount: value, mode, ref: mode === "Cash" ? "" : ref } });
                 setSaved({ ...r, amount: value });
                 reload();
               })}>Yes, save payment</button>

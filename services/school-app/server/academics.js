@@ -23,7 +23,8 @@ export async function resultFor(q, schoolId, examId, studentId) {
   const rows = await q(`SELECT s.subject, s.max_marks, m.score, m.absent FROM exam_subjects s
     LEFT JOIN marks m ON m.exam_id = s.exam_id AND m.subject = s.subject AND m.student_id = $2
     WHERE s.exam_id = $1 AND s.school_id = $3 ORDER BY s.subject`, [examId, studentId, schoolId]);
-  const total = rows.reduce((t, r) => t + (r.score || 0), 0);
+  // Rounded, so 0.1 + 0.2 shows as 0.3.
+  const total = Math.round(rows.reduce((t, r) => t + (r.score || 0), 0) * 100) / 100;
   const max = rows.reduce((t, r) => t + r.max_marks, 0);
   const percent = max ? Math.round((total / max) * 1000) / 10 : 0;
   return { subjects: rows, total, max, percent, grade: scale.find((b) => percent >= b.min).name };
@@ -127,7 +128,8 @@ export function academicRoutes(api, { db }) {
         if (!students.has(m.student_id) || !max.has(m.subject)) throw bad("A student or subject does not belong to this exam.");
         const raw = String(m.score ?? "").trim().toUpperCase();
         const absent = raw === "AB";
-        const score = raw === "" || absent ? null : Number(raw);
+        // Plain numbers only: Number() would also read "0x10" as 16.
+        const score = raw === "" || absent ? null : /^(\d+(\.\d*)?|\.\d+)$/.test(raw) ? Number(raw) : NaN;
         if (score !== null && !(score >= 0 && score <= max.get(m.subject))) throw bad(`${students.get(m.student_id)}, ${m.subject}: marks must be from 0 to ${max.get(m.subject)}, or AB.`);
         const key = `${m.student_id}|${m.subject}`;
         const value = absent ? "AB" : score === null ? "" : String(score);

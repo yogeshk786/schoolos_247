@@ -1,11 +1,11 @@
 /* School notices. Parents read them on their statement page; sending one on WhatsApp still needs approval. */
-import { ApiError, text, whole, date, today } from "./util.js";
+import { ApiError, bad, text, whole, date, today } from "./util.js";
 import { can, audit } from "./access.js";
 import { notify } from "./notify.js";
 
 /* "5-A, 6" reaches section A of class 5 and all of class 6. Empty reaches everyone. */
 export const reaches = (audience, student) =>
-  !audience || audience.split(",").map((a) => a.trim().toUpperCase()).some((a) =>
+  !audience || audience.split(",").map((a) => a.trim().replace(/^class\s*/i, "").toUpperCase()).some((a) =>
     a === String(student.cls).toUpperCase() || a === `${student.cls}-${student.section}`.toUpperCase());
 
 export const current = async (q, schoolId) =>
@@ -17,12 +17,15 @@ export function noticeRoutes(api, { db }) {
   api.post("/notices", can("message"), async (req, res) => {
     const b = req.body;
     const title = text(b.title, "Title", { max: 120 });
+    if (b.expires_on && date(b.expires_on, "Show until") < today()) throw bad("That last day has already passed.");
     await db.tx(async (q) => {
       const rows = await q("INSERT INTO notices (school_id, title, body, audience, expires_on, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [
         req.user.school_id, title, text(b.body, "Notice", { max: 1000 }), text(b.audience, "Classes", { required: false, max: 200 }),
         b.expires_on ? date(b.expires_on, "Show until") : "", req.user.id]);
       const students = await q("SELECT id, cls, section FROM students WHERE school_id=$1 AND active", [req.user.school_id]);
-      await notify(q, req.user.school_id, students.filter((s) => reaches(b.audience, s)).map((s) => s.id), "notice", `Notice: ${title}`);
+      const reached = students.filter((s) => reaches(b.audience, s));
+      if (students.length && !reached.length) throw bad("No student is in those classes. Write them like 5-A, 6.");
+      await notify(q, req.user.school_id, reached.map((s) => s.id), "notice", `Notice: ${title}`);
       await audit(q, req.user, "notice.published", "notice", rows[0].id, { title });
     });
     res.json({ ok: true });

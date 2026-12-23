@@ -203,7 +203,7 @@ export function Dues({ me }) {
     <>
       <div className="row between"><h2>Who owes fees</h2>
         <div className="row">
-          <button className="btn alt" onClick={() => downloadCsv([["Student", "Class", "Parent", "Phone", "Pending", "Overdue", "Days late"], ...list.map((s) => [s.name, s.cls, s.parent, s.phone, s.balance, s.overdue, s.daysLate])])}>Download CSV</button>
+          <button className="btn alt" onClick={() => downloadCsv([["Student", "Class", "Parent", "Phone", "Pending", "Overdue", "Days late"], ...list.map((s) => [s.name, classOf(s), s.parent, s.phone, s.balance, s.overdue, s.daysLate])])}>Download CSV</button>
           {me.can.message && <button className="btn" disabled={!late.length} onClick={() => setRemind(true)}>Remind {late.length} overdue…</button>}
         </div></div>
       <div className="card">

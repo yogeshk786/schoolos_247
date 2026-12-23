@@ -20,7 +20,7 @@ const studentForm = (s = {}) => (
 );
 const studentBody = (f) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
 
-const COLUMNS = { name: /^(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
+const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(?!.*(phone|mobile|whatsapp|contact))(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
   phone: /(phone|mobile|whatsapp|contact)/i, dob: /^(dob|date of birth)/i, admission_no: /^(admission|adm)/i, discount_percent: /discount/i,
   opening_due: /(pending|balance|due amount|outstanding)/i, due_date: /^due ?date/i };
 

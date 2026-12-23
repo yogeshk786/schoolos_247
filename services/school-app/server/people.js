@@ -8,9 +8,16 @@ const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "di
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const className = (v) => text(v, "Class", { max: 12 }).replace(/^class\s*/i, "");
 const sectionName = (v) => text(v, "Section", { required: false, max: 8 }).toUpperCase();
+/* Spreadsheets in India often write 05/01/2027 and 1,500. */
+const indianDate = (v) => {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(String(v).trim());
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : v;
+};
+const plainAmount = (v) => (typeof v === "string" ? v.replace(/[₹,\s]|\/-$/g, "") : v);
 
 /* Checks one student's details. Fields left out keep the value they already have. */
 function studentFields(body, current = {}) {
+  if (body.dob && date(body.dob, "Date of birth") > today()) throw bad("Date of birth cannot be in the future.");
   const b = { ...current, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) };
   const status = b.status || (body.active === false ? "withdrawn" : "active");
   return {
@@ -33,8 +40,9 @@ async function findDuplicate(q, schoolId, f, exceptId = 0) {
     const hit = await one(q, "SELECT id, name FROM students WHERE school_id=$1 AND lower(admission_no)=lower($2) AND id<>$3", [schoolId, f.admission_no, exceptId]);
     if (hit) return { ...hit, by: "admission_no" };
   }
-  const hit = await one(q, "SELECT id, name FROM students WHERE school_id=$1 AND lower(name)=lower($2) AND cls=$3 AND phone=$4 AND id<>$5",
-    [schoolId, f.name, f.cls, f.phone, exceptId]);
+  // Without a phone number, only the same parent name makes it the same child.
+  const hit = await one(q, "SELECT id, name FROM students WHERE school_id=$1 AND lower(name)=lower($2) AND cls=$3 AND phone=$4 AND id<>$5 AND ($4 <> '' OR lower(parent)=lower($6))",
+    [schoolId, f.name, f.cls, f.phone, exceptId, f.parent]);
   return hit && { ...hit, by: "details" };
 }
 
@@ -110,10 +118,13 @@ export function peopleRoutes(api, { db, accounts }) {
       try {
         // Empty cells mean "no change" for a student who is already there.
         const filled = Object.fromEntries(Object.entries(r || {}).filter(([, v]) => v !== "" && v !== null));
+        if (filled.dob) filled.dob = indianDate(filled.dob);
+        if (filled.due_date) filled.due_date = indianDate(filled.due_date);
+        if (filled.opening_due !== undefined) filled.opening_due = plainAmount(filled.opening_due);
         const fields = studentFields(filled);
         const opening = filled.opening_due === undefined ? 0 : whole(filled.opening_due, "Pending fee");
         const due = filled.due_date ? date(filled.due_date, "Due date") : today();
-        for (const key of [fields.admission_no && `a:${fields.admission_no.toLowerCase()}`, `n:${fields.name.toLowerCase()}|${fields.cls}|${fields.phone}`].filter(Boolean)) {
+        for (const key of [fields.admission_no && `a:${fields.admission_no.toLowerCase()}`, `n:${fields.name.toLowerCase()}|${fields.cls}|${fields.phone || fields.parent.toLowerCase()}`].filter(Boolean)) {
           if (seen.has(key)) throw bad(`Same student as row ${seen.get(key)}.`);
           seen.set(key, i + 1);
         }

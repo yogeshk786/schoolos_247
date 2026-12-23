@@ -5,7 +5,9 @@ export async function api(path, { method = "GET", body } = {}) {
     method,
     headers: method === "GET" ? {} : { "Content-Type": "application/json" },
     body: method === "GET" ? undefined : JSON.stringify(body || {}),
-  });
+  }).catch(() => { throw new Error("No internet connection. Check it and try again."); });
+  // A sign-in that has run out: go back to the sign-in screen instead of leaving a dead page.
+  if (res.status === 401 && !/(login|\/me)$/.test(path)) location.reload();
   const data = await res.json().catch(() => null);
   if (!res.ok) throw Object.assign(new Error(data?.error || "Request failed."), { status: res.status });
   return data;
