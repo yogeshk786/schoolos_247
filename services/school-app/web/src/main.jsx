@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { api, useLoad, Form, Field, Loading, rs, nice } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
-import { Students, MyClasses, Admissions, Attendance, Messages, Settings, Activity } from "./school.jsx";
+import { Students, MyClasses, Messages, Settings, Activity } from "./school.jsx";
+import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
 
-const PAGES = { Dashboard, Students, "Fee structure": FeeStructure, "Pending fees": Dues, Admissions, Attendance, Messages, Activity, Settings };
+const PAGES = { Dashboard, Students, Admissions, Attendance, Leave, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
 const TEACHER_PAGES = { Attendance, "My classes": MyClasses };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
 const NEEDS = { Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
@@ -74,6 +75,7 @@ function Statement({ token }) {
       <div className="card"><h3>{d.student.name} · Class {d.student.cls}</h3><div className="num">{rs(d.balance)}</div><div className="mut">pending</div>
         {upi && <p className="noprint"><a className="btn" href={upi}>Pay with UPI</a><br /><span className="mut">Or pay to {d.school.upi_id}. The school confirms your payment with a receipt.</span></p>}</div>
       <div className="card"><h3>Fees</h3><table><tbody>{d.lines.map((l, i) => <tr key={i}><td>{l.title}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</td></tr>)}</tbody></table></div>
+      {d.notices.length > 0 && <div className="card"><h3>Notices</h3>{d.notices.map((n) => <div key={n.id}><b>{n.title}</b><div className="pre">{n.body}</div></div>)}</div>}
       <div className="card"><h3>Receipts</h3><table><tbody>{d.payments.map((p) => <tr key={p.receipt_no}><td>#{p.receipt_no}</td><td>{nice(p.date)}</td><td>{p.mode}</td><td>{rs(p.amount)}</td></tr>)}</tbody></table>{!d.payments.length && <p className="mut">No payments yet.</p>}</div>
       <p className="noprint"><button className="btn alt" onClick={() => window.print()}>Print or save as PDF</button></p>
     </div>

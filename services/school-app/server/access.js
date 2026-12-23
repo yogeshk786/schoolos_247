@@ -13,6 +13,7 @@ const PERMISSIONS = {
   message: ["owner", "principal"], // sending anything to parents
   import: ["owner", "principal"],
   audit: ["owner", "principal"],
+  leave: ["owner", "principal", "staff"], // approving or refusing leave
 };
 
 export const allowed = (role) => Object.fromEntries(Object.entries(PERMISSIONS).map(([k, roles]) => [k, roles.includes(role)]));

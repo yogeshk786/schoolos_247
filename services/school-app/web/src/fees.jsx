@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { STAGE } from "./daily.jsx";
+import { ACTIONS } from "./school.jsx";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
 
 export function Dashboard({ go }) {
@@ -14,7 +16,12 @@ export function Dashboard({ go }) {
         {card("Pending", rs(d.balance), `${rs(d.overdue)} overdue`)}
         {card("Collected today", rs(d.todayByMode.reduce((t, x) => t + x.total, 0)), d.todayByMode.map((x) => `${x.mode} ${rs(x.total)}`).join(" · ") || "No payments yet")}
       </div>
-      {d.newLeads > 0 && <div className="card row between"><span>{d.newLeads} new admission enquiries need a reply</span><button className="btn sm alt" onClick={() => go("Admissions")}>Follow up</button></div>}
+      <div className="grid">
+        {card("Present today", (d.attendance.present || 0) + (d.attendance.late || 0), `${d.attendance.absent || 0} absent · ${d.attendance.excused || 0} excused`)}
+        {card("Open enquiries", d.pipeline.reduce((t, x) => t + x.n, 0), d.pipeline.map((x) => `${STAGE[x.status]} ${x.n}`).join(" · ") || "None")}
+      </div>
+      {d.followUps > 0 && <div className="card row between"><span>{d.followUps} admission follow-up(s) due</span><button className="btn sm alt" onClick={() => go("Admissions")}>Follow up</button></div>}
+      {d.pendingLeave > 0 && <div className="card row between"><span>{d.pendingLeave} leave request(s) waiting</span><button className="btn sm alt" onClick={() => go("Leave")}>Review</button></div>}
       {d.students === 0 && <div className="card">Start by adding your students under <button className="btn sm alt" onClick={() => go("Students")}>Students</button></div>}
       <div className="card"><h3>How old is the pending fee?</h3><div className="wrap"><table><tbody>
         <tr><th>Not due yet</th><th>1–30 days</th><th>31–60 days</th><th>Over 60 days</th></tr>
@@ -24,18 +31,19 @@ export function Dashboard({ go }) {
         <tr><th>Class</th><th>Students</th><th>Billed</th><th>Collected</th><th>Pending</th></tr>
         {d.classes.map((c) => <tr key={c.cls}><td>{c.cls}</td><td>{c.students}</td><td>{rs(c.billed)}</td><td>{rs(c.paid)}</td><td><b>{rs(c.balance)}</b></td></tr>)}
       </tbody></table></div></div>
+      {d.recent.length > 0 && <div className="card"><h3>Recent activity</h3>{d.recent.map((e) => <div key={e.id}>{e.who}: {ACTIONS[e.action] || e.action} <span className="mut">{new Date(e.created_at).toLocaleString("en-IN")}</span></div>)}</div>}
     </>
   );
 }
 
 /* Nothing reaches a parent until the owner has seen the list and approved it. */
-export function Approval({ kind, ids, title, onClose }) {
+export function Approval({ kind, ids, title, extra, onClose }) {
   const { run, busy, notice } = useAction();
   const [preview, setPreview] = useState(null);
   const [skip, setSkip] = useState(new Set());
   const [result, setResult] = useState(null);
   // Loads once. The list is fixed for as long as this window is open.
-  useEffect(() => { run(async () => setPreview(await api("/messages/preview", { method: "POST", body: { kind, ids } }))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { run(async () => setPreview(await api("/messages/preview", { method: "POST", body: { kind, ids, ...extra } }))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = preview?.drafts.filter((x) => !skip.has(x.id)) || [];
   return (
     <Modal title={title} onClose={onClose}>
@@ -48,7 +56,7 @@ export function Approval({ kind, ids, title, onClose }) {
           {preview.noPhone.length > 0 && <p className="err">No phone number: {preview.noPhone.join(", ")}</p>}
           {preview.drafts[0] && <div className="card pre">{preview.drafts[0].body}</div>}
           <button className="btn" disabled={busy || !chosen.length} onClick={() => run(async () => {
-            const r = await api("/messages/approve", { method: "POST", body: { kind, ids: chosen.map((x) => x.id) } });
+            const r = await api("/messages/approve", { method: "POST", body: { kind, ids: chosen.map((x) => x.id), ...extra } });
             setResult(r.mode === "cloud" ? `${r.queued} message(s) passed to WhatsApp. Check Messages for any failures.` : `${r.queued} message(s) approved. Open Messages and send each one from your WhatsApp.`);
           })}>Approve {chosen.length} message(s)</button>
         </>
@@ -74,12 +82,24 @@ function Guardians({ studentId, list, reload }) {
   );
 }
 
+function History({ studentId }) {
+  const { data } = useLoad(`/students/${studentId}/attendance`);
+  if (!data?.days.length) return null;
+  const { present, late, absent, excused } = data.count;
+  return (
+    <details><summary>Attendance: {present + late} present ({late} late), {absent} absent, {excused} excused</summary>
+      <div className="scroll">{data.days.map((d) => <div key={d.date}>{nice(d.date)} · {d.status}{d.reason && <span className="mut"> (changed: {d.reason})</span>}</div>)}</div>
+    </details>
+  );
+}
+
 export function StudentAccount({ id, me, onClose }) {
   const { data: a, error, reload } = useLoad(`/students/${id}`);
   const { run, notice } = useAction();
   const [paid, setPaid] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [cancelling, setCancelling] = useState(null);
+  const [waiving, setWaiving] = useState(null);
   if (!a) return <Modal title="Student" onClose={onClose}><Loading error={error} /></Modal>;
   const s = a.student;
   if (receipt) {
@@ -99,9 +119,10 @@ export function StudentAccount({ id, me, onClose }) {
       <div className="mut">{s.parent} · {s.phone || "no phone"}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
       <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
       <Guardians studentId={id} list={a.guardians} reload={reload} />
+      <History studentId={id} />
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>
-        {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">Paid</span>}</td></tr>)}
+        {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">{l.net === 0 && l.waived ? "Waived" : "Paid"}</span>}{me.can.fees && l.open > 0 && <button className="btn sm alt" onClick={() => setWaiving(l)}>Waive</button>}</td></tr>)}
         {a.payments.map((p) => (
           <tr key={"p" + p.id}><td>Receipt #{p.receipt_no}{p.cancelled_reason && <span className="tag red"> cancelled: {p.cancelled_reason}</span>}</td><td>{nice(p.date)} · {p.mode}</td><td>{rs(p.amount)}</td>
             <td>{!p.cancelled_reason && <><button className="btn sm alt" onClick={() => setReceipt(p)}>Receipt</button>{me.can.fees && <button className="btn sm alt" onClick={() => setCancelling(p)}>Cancel</button>}</>}</td></tr>
@@ -112,6 +133,15 @@ export function StudentAccount({ id, me, onClose }) {
           <Field label="Why? (for example, cheque bounced)" name="reason" required />
         </Form>
       )}
+      {waiving && (
+        <Form key={waiving.id} button={`Waive on ${waiving.title}`} onSubmit={async (f) => { await api(`/dues/${waiving.id}/waive`, { method: "POST", body: { ...f, amount: Number(f.amount) } }); setWaiving(null); await reload(); }}>
+          <div className="form"><Field label="Amount to waive" name="amount" type="number" min="1" max={waiving.open} defaultValue={waiving.open} required /><Field label="Reason" name="reason" required /></div>
+        </Form>
+      )}
+      {me.can.fees && <details><summary className="mut">Add a one-off charge</summary>
+        <Form button="Add charge" onSubmit={async (f) => { await api(`/students/${id}/charges`, { method: "POST", body: { ...f, amount: Number(f.amount) } }); await reload(); return "Added."; }}>
+          <div className="form"><Field label="What for" name="title" required /><Field label="Amount" name="amount" type="number" min="1" required /><Field label="Due date" name="due_date" type="date" defaultValue={me.today} /></div>
+        </Form></details>}
       {paid && <div className="card">Saved as receipt #{paid.receiptNo}. {paid.message?.status === "ready" && <a className="btn sm" target="_blank" rel="noreferrer" href={waLink(paid.message.phone, paid.message.body)} onClick={() => run(() => api(`/messages/${paid.message.id}/sent`, { method: "POST" }))}>Send receipt on WhatsApp</a>}{paid.message?.status === "sent" && "Receipt sent on WhatsApp."}{paid.message?.status === "failed" && "WhatsApp could not send it. See Messages."}</div>}
       {notice}
       {a.balance > 0 && (
@@ -123,7 +153,7 @@ export function StudentAccount({ id, me, onClose }) {
           }}>
             <div className="form">
               <Field label="Amount" name="amount" type="number" min="1" max={a.balance} defaultValue={a.balance} required />
-              <Field label="Mode" name="mode" options={["UPI", "Cash", "Cheque"]} />
+              <Field label="Mode" name="mode" options={["UPI", "Cash", "Cheque", "Bank transfer", "Online"]} />
               <Field label="Date" name="date" type="date" defaultValue={me.today} max={me.today} />
               <Field label="Reference" name="ref" />
             </div>
@@ -198,7 +228,8 @@ export function FeeStructure({ me }) {
         <p className="mut">Adds {rs(billing.amount)} (less each student's discount) to every student in the class. A period is never billed twice.</p>
         <Form button="Bill students" reset={false} onSubmit={async (f) => `Billed ${(await api(`/plans/${billing.id}/generate`, { method: "POST", body: f })).billed} student(s).`}>
           <div className="form"><Field label="Period" name="period" placeholder={billing.frequency === "monthly" ? "Jan 2027" : billing.frequency === "quarterly" ? "Q4 2026-27" : "2027-28"} required />
-            <Field label="Due date" name="due_date" type="date" required /></div>
+            <Field label="Due date" name="due_date" type="date" required />
+            <Field label="Monthly instalments" name="instalments" type="number" min="1" max="12" defaultValue="1" /></div>
         </Form></Modal>}
     </>
   );

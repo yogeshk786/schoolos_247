@@ -1,0 +1,34 @@
+/* School notices. Parents read them on their statement page; sending one on WhatsApp still needs approval. */
+import { ApiError, text, whole, date, today } from "./util.js";
+import { can, audit } from "./access.js";
+
+/* "5-A, 6" reaches section A of class 5 and all of class 6. Empty reaches everyone. */
+export const reaches = (audience, student) =>
+  !audience || audience.split(",").map((a) => a.trim().toUpperCase()).some((a) =>
+    a === String(student.cls).toUpperCase() || a === `${student.cls}-${student.section}`.toUpperCase());
+
+export const current = async (q, schoolId) =>
+  q("SELECT id, title, body, audience, expires_on, created_at FROM notices WHERE school_id=$1 AND NOT withdrawn AND (expires_on = '' OR expires_on >= $2) ORDER BY id DESC LIMIT 50",
+    [schoolId, today()]);
+
+export function noticeRoutes(api, { db }) {
+  api.get("/notices", async (req, res) => res.json(await current(db.query, req.user.school_id)));
+  api.post("/notices", can("message"), async (req, res) => {
+    const b = req.body;
+    const title = text(b.title, "Title", { max: 120 });
+    await db.tx(async (q) => {
+      const rows = await q("INSERT INTO notices (school_id, title, body, audience, expires_on, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [
+        req.user.school_id, title, text(b.body, "Notice", { max: 1000 }), text(b.audience, "Classes", { required: false, max: 200 }),
+        b.expires_on ? date(b.expires_on, "Show until") : "", req.user.id]);
+      await audit(q, req.user, "notice.published", "notice", rows[0].id, { title });
+    });
+    res.json({ ok: true });
+  });
+  api.post("/notices/:id/withdraw", can("message"), async (req, res) => {
+    const id = whole(req.params.id, "Notice", { min: 1 });
+    const rows = await db.query("UPDATE notices SET withdrawn = TRUE WHERE id=$1 AND school_id=$2 RETURNING id", [id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Notice not found.");
+    await audit(db.query, req.user, "notice.withdrawn", "notice", id);
+    res.json({ ok: true });
+  });
+}

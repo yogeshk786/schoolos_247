@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { readSheet } from "read-excel-file/browser";
 import { api, useLoad, useAction, Form, Field, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
-import { StudentAccount, Approval } from "./fees.jsx";
+import { StudentAccount } from "./fees.jsx";
 
 const STUDENT_STATUS = [["active", "Studying here"], ["applicant", "Applicant"], ["transferred", "Transferred"], ["withdrawn", "Left"], ["alumni", "Passed out"]];
 
@@ -119,75 +119,6 @@ export function MyClasses() {
   );
 }
 
-const STATUS = { new: "New", contacted: "Contacted", visit: "Visit done", admitted: "Admitted", lost: "Not joining" };
-
-export function Admissions({ me }) {
-  const { data, error, reload } = useLoad("/leads");
-  const [follow, setFollow] = useState(null);
-  const { run, notice } = useAction();
-  if (!data) return <Loading error={error} />;
-  const form = `${location.origin}/enquiry/${me.school.slug}`;
-  return (
-    <>
-      <h2>Admissions</h2>
-      <div className="card"><h3>Your public enquiry form</h3><p className="mut">Share this link on WhatsApp, your website or a poster. Enquiries appear below.</p>
-        <a className="link" href={form} target="_blank" rel="noreferrer">{form}</a></div>
-      <div className="card">{notice}<div className="wrap"><table><tbody>
-        <tr><th>Child</th><th>Class</th><th>Parent</th><th>Source</th><th>Date</th><th>Status</th><th></th></tr>
-        {data.map((l) => <tr key={l.id}><td><b>{l.child}</b>{l.note && <div className="mut">{l.note}</div>}</td><td>{l.cls}</td><td>{l.parent}<div className="mut">{l.phone}</div></td><td>{l.source}</td><td>{nice(l.created)}</td>
-          <td><select value={l.status} disabled={l.status === "admitted"} onChange={(e) => run(async () => {
-            await api(`/leads/${l.id}`, { method: "PUT", body: { status: e.target.value } });
-            await reload();
-            if (e.target.value === "admitted") return "Admitted. The child is now in Students.";
-          })}>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-          <td>{me.can.message && l.phone && <button className="btn sm alt" onClick={() => setFollow(l.id)}>WhatsApp</button>}</td></tr>)}
-      </tbody></table></div>{!data.length && <p className="mut">No enquiries yet.</p>}</div>
-      <div className="card"><h3>Add a walk-in or phone enquiry</h3>
-        <Form button="Add enquiry" onSubmit={async (f) => { await api("/leads", { method: "POST", body: f }); await reload(); return "Added."; }}>
-          <div className="form"><Field label="Child's name" name="child" required /><Field label="Class" name="cls" required /><Field label="Parent's name" name="parent" required />
-            <Field label="Phone" name="phone" inputMode="tel" /><Field label="Source" name="source" options={["Walk-in", "Phone call", "Parent referral", "Other"]} /><Field label="Note" name="note" /></div>
-        </Form></div>
-      {follow && <Approval kind="enquiry" ids={[follow]} title="Follow up" onClose={() => setFollow(null)} />}
-    </>
-  );
-}
-
-export function Attendance({ me }) {
-  const students = useLoad("/students");
-  const marks = useLoad("/attendance");
-  const [cls, setCls] = useState("");
-  const [changes, setChanges] = useState({});
-  const [tell, setTell] = useState(null);
-  const { run, busy, notice } = useAction();
-  if (!students.data || !marks.data) return <Loading error={students.error || marks.error} />;
-  const active = students.data.filter((s) => s.active);
-  const classes = [...new Set(active.map(classOf))].sort(byClass);
-  const current = cls || classes[0];
-  const group = active.filter((s) => classOf(s) === current);
-  const saved = Object.fromEntries(marks.data.map((m) => [m.student_id, m.present]));
-  const present = (id) => changes[id] ?? saved[id] ?? true;
-  return (
-    <>
-      <h2>Attendance · {nice(me.today)}</h2>
-      <div className="card">
-        <div className="row">{classes.map((c) => <button key={c} className={`btn sm ${c === current ? "" : "alt"}`} onClick={() => setCls(c)}>Class {c}</button>)}</div>
-        {!classes.length && <p className="mut">No students to mark yet.</p>}
-        <p className="mut">Everyone starts as present. Tap only the absent students.</p>
-        <table><tbody>{group.map((s) => <tr key={s.id}><td>{s.name}</td><td><button className={`btn sm ${present(s.id) ? "alt" : ""}`} onClick={() => setChanges({ ...changes, [s.id]: !present(s.id) })}>{present(s.id) ? "Present" : "Absent"}</button></td></tr>)}</tbody></table>
-        {notice}
-        {group.length > 0 && <p><button className="btn" disabled={busy} onClick={() => run(async () => {
-          await api("/attendance", { method: "POST", body: { records: Object.fromEntries(group.map((s) => [s.id, present(s.id)])) } });
-          await marks.reload();
-          const absent = group.filter((s) => !present(s.id)).map((s) => s.id);
-          if (absent.length && me.can.message) setTell(absent);
-          return `Saved for Class ${current}. ${absent.length} absent.`;
-        })}>Save attendance</button></p>}
-      </div>
-      {tell && <Approval kind="absent" ids={tell} title="Tell parents of absent students" onClose={() => setTell(null)} />}
-    </>
-  );
-}
-
 export function Messages({ me }) {
   const { data, error, reload } = useLoad("/messages");
   const { run, notice } = useAction();
@@ -210,11 +141,13 @@ export function Messages({ me }) {
 }
 
 const ROLE = { owner: "Owner", principal: "Principal", staff: "Office staff", teacher: "Teacher" };
-const ACTIONS = { "student.created": "Added a student", "student.updated": "Changed a student", "students.imported": "Imported students", "guardian.added": "Added a guardian",
+export const ACTIONS = { "student.created": "Added a student", "student.updated": "Changed a student", "students.imported": "Imported students", "guardian.added": "Added a guardian",
   "guardian.verified": "Checked a guardian", "attendance.saved": "Saved attendance", "payment.recorded": "Recorded a payment", "payment.cancelled": "Cancelled a receipt",
   "messages.approved": "Approved messages", "fee.saved": "Saved a fee", "fee.removed": "Removed a fee", "fee.billed": "Billed a fee", "enquiry.updated": "Updated an enquiry",
   "school.updated": "Changed school details", "class.added": "Added a class", "user.added": "Added a login", "user.removed": "Removed a login",
-  "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report" };
+  "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report", "enquiry.added": "Added an enquiry", "attendance.corrected": "Corrected attendance",
+  "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
+  "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice" };
 
 export function Activity() {
   const { data, error } = useLoad("/audit");
@@ -276,6 +209,7 @@ export function Settings({ me, onChange }) {
           <div className="form"><Field label="School name" name="name" defaultValue={me.school.name} required /><Field label="Academic year" name="academic_year" defaultValue={me.school.academic_year} placeholder="2026-27" />
             <Field label="Office phone" name="phone" defaultValue={me.school.phone} />
             <Field label="Address" name="address" defaultValue={me.school.address} /><Field label="UPI ID for parents to pay" name="upi_id" defaultValue={me.school.upi_id} placeholder="school@bank" />
+            <Field label="Teachers must save attendance by" name="attendance_cutoff" type="time" defaultValue={me.school.attendance_cutoff} />
             <Field label="Message language" name="lang" defaultValue={me.school.lang} options={[["en", "English"], ["hi", "Hindi"]]} /></div>
         </Form></div>}
       {me.can.structure && <Structure />}

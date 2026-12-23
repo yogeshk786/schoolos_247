@@ -14,6 +14,10 @@ const T = {
     en: (v) => `Dear ${v.parent}, ${v.name} was marked absent on ${nice(v.date)}. Please let us know the reason.\n${v.school}`,
     hi: (v) => `${v.parent} जी, ${v.name} ${nice(v.date)} को स्कूल में अनुपस्थित रहे। कृपया कारण बताएं।\n${v.school}`,
   },
+  notice: {
+    en: (v) => `Dear ${v.parent},\n${v.title}\n${v.text}\n${v.school}`,
+    hi: (v) => `नमस्ते ${v.parent} जी,\n${v.title}\n${v.text}\n${v.school}`,
+  },
   enquiry: {
     en: (v) => `Hello ${v.parent}, thank you for your admission enquiry for ${v.name} (Class ${v.cls}). When would you like to visit the school?\n${v.school}`,
     hi: (v) => `नमस्ते ${v.parent} जी, ${v.name} (कक्षा ${v.cls}) के प्रवेश के लिए धन्यवाद। आप स्कूल कब देखने आ सकते हैं?\n${v.school}`,

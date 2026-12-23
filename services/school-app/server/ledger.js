@@ -5,7 +5,7 @@ export function settle(dues, payments, on = today()) {
   let money = payments.filter((p) => !p.cancelled_reason).reduce((sum, p) => sum + p.amount, 0);
   const paid = money;
   const lines = [...dues].sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id).map((d) => {
-    const net = d.amount - d.discount;
+    const net = d.amount - d.discount - (d.waived || 0);
     const covered = Math.min(net, money);
     money -= covered;
     return { ...d, net, open: net - covered };

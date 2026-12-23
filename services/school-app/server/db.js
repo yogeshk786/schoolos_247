@@ -66,6 +66,24 @@ CREATE TABLE IF NOT EXISTS audit_events (
   action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, detail TEXT NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS audit_school ON audit_events (school_id, id);
+CREATE TABLE IF NOT EXISTS lead_events (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), lead_id INTEGER NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id), kind TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS leave_requests (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  from_date TEXT NOT NULL, to_date TEXT NOT NULL, reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','clarify')),
+  decision_note TEXT NOT NULL DEFAULT '', created_by INTEGER REFERENCES users(id), decided_by INTEGER REFERENCES users(id),
+  decided_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS adjustments (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  due_id INTEGER NOT NULL REFERENCES dues(id), kind TEXT NOT NULL CHECK (kind IN ('waiver','charge')),
+  amount INTEGER NOT NULL CHECK (amount > 0), reason TEXT NOT NULL, created_by INTEGER REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS notices (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), title TEXT NOT NULL, body TEXT NOT NULL,
+  audience TEXT NOT NULL DEFAULT '', expires_on TEXT NOT NULL DEFAULT '', created_by INTEGER REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), withdrawn BOOLEAN NOT NULL DEFAULT FALSE);
 `;
 
 /* Changes to tables that already exist. Each is safe to run again. */
@@ -83,6 +101,24 @@ DO $$ BEGIN
     ALTER TABLE ${SCHEMA}.users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','principal','staff','teacher'));
   END IF;
 END $$;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS attendance_cutoff TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES ${SCHEMA}.users(id);
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS lost_reason TEXT NOT NULL DEFAULT '';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.leads'::regclass AND pg_get_constraintdef(oid) LIKE '%offered%') THEN
+    ALTER TABLE ${SCHEMA}.leads DROP CONSTRAINT IF EXISTS leads_status_check;
+    ALTER TABLE ${SCHEMA}.leads ADD CONSTRAINT leads_status_check
+      CHECK (status IN ('new','contacted','visit','applied','documents','offered','admitted','lost'));
+  END IF;
+END $$;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS status TEXT;
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN IF NOT EXISTS marked_by INTEGER REFERENCES ${SCHEMA}.users(id);
+UPDATE attendance SET status = CASE WHEN present THEN 'present' ELSE 'absent' END WHERE status IS NULL;
+ALTER TABLE attendance ALTER COLUMN status SET DEFAULT 'present';
+ALTER TABLE dues ADD COLUMN IF NOT EXISTS waived INTEGER NOT NULL DEFAULT 0;
 /* Students added before guardians were their own records. */
 DO $$ DECLARE s RECORD; g INTEGER; BEGIN
   FOR s IN SELECT * FROM students st WHERE NOT EXISTS (SELECT 1 FROM student_guardians l WHERE l.student_id = st.id) ORDER BY st.id LOOP
@@ -97,7 +133,8 @@ END $$;
 `;
 
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
-  "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events"];
+  "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
+  "lead_events", "leave_requests", "adjustments", "notices"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
