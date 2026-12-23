@@ -11,6 +11,13 @@ function useClasses() {
 const splitClass = (value) => { const [cls, section = ""] = value.split("-"); return { cls, section }; };
 const writes = (me) => me.user.role === "teacher" || me.can.academics;
 
+const ClassChecks = ({ classes }) => (
+  <fieldset className="checks"><legend>Classes</legend>
+    {classes.map((c) => <label key={c}><input type="checkbox" name={`class:${c}`} />{c}</label>)}
+  </fieldset>
+);
+const chosenClasses = (f, classes) => classes.filter((c) => f[`class:${c}`]).map(splitClass);
+
 export function Homework({ me }) {
   const { data, error, reload } = useLoad("/homework");
   const { classes, error: classError } = useClasses();
@@ -54,7 +61,7 @@ function MarkSheet({ id, me, onClose }) {
       <p className="mut">{published ? "Published. Parents can see these marks." : "Draft. Parents cannot see this yet. If a child was absent, press Ab."}</p>
       <div className="wrap"><table><tbody>
         <tr><th>Student</th>{d.subjects.map((s) => <th key={s.subject}>{s.subject} ({s.max_marks})</th>)}</tr>
-        {d.students.map((s) => <tr key={s.id}><td>{s.name}</td>{d.subjects.map((x) => { const key = `${s.id}|${x.subject}`; const absent = value(key).trim().toUpperCase() === "AB"; return <td key={x.subject}>
+        {d.students.map((s) => <tr key={s.id}><td>{s.name}</td>{d.subjects.map((x) => { if (!s.subjects.includes(x.subject)) return <td key={x.subject}>-</td>; const key = `${s.id}|${x.subject}`; const absent = value(key).trim().toUpperCase() === "AB"; return <td key={x.subject}>
           <input className="mark" inputMode="decimal" aria-label={`${s.name}, ${x.subject}`} value={value(key)} disabled={!editable} onChange={(e) => setChanges({ ...changes, [key]: e.target.value })} />{" "}
           <button type="button" className={`btn sm ${absent ? "" : "alt"}`} aria-label={`${s.name} absent for ${x.subject}`} aria-pressed={absent} disabled={!editable} onClick={() => setChanges({ ...changes, [key]: !absent ? "AB" : saved[key] === "AB" ? "" : saved[key] ?? "" })}>Ab</button></td>; })}</tr>)}
       </tbody></table></div>
@@ -102,6 +109,29 @@ function ReportCards({ id, onClose }) {
   );
 }
 
+/* Which teacher types, and is reminded about, each subject. */
+function SubjectTeachers({ classes }) {
+  const { data, error, reload } = useLoad("/subject-teachers");
+  const { run, busy, notice } = useAction();
+  if (!data) return <Loading error={error} />;
+  return (
+    <div className="card"><h3>Who teaches what</h3>
+      <p className="mut">Each teacher can then enter marks for their own subject, and reminders go to the right person.</p>
+      {!data.teachers.length ? <p>Add a teacher login in Settings first.</p> : (
+        <Form button="Save" onSubmit={async (f) => { await api("/subject-teachers", { method: "POST", body: { user_id: f.user_id, subject: f.subject, classes: chosenClasses(f, classes) } }); await reload(); return "Saved."; }}>
+          <div className="form"><Field label="Teacher" name="user_id" options={data.teachers.map((t) => [t.id, t.name])} /><Field label="Subject" name="subject" placeholder="Maths" required /></div>
+          <ClassChecks classes={classes} />
+        </Form>)}
+      {notice}
+      {data.list.length > 0 && <div className="wrap"><table><tbody>
+        <tr><th>Class</th><th>Subject</th><th>Teacher</th><th></th></tr>
+        {data.list.map((a) => <tr key={a.id}><td>{classOf(a)}</td><td>{a.subject}</td><td>{a.name}</td>
+          <td><button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/subject-teachers/${a.id}/remove`, { method: "POST" }); await reload(); })}>Remove</button></td></tr>)}
+      </tbody></table></div>}
+    </div>
+  );
+}
+
 export function Exams({ me, sub }) {
   const { data, error, reload } = useLoad("/exams");
   const { classes, error: classError } = useClasses();
@@ -119,10 +149,16 @@ export function Exams({ me, sub }) {
       {printing && <ReportCards id={printing} onClose={() => setPrinting(null)} />}
       {chosen && <MarkSheet key={chosen} id={chosen} me={me} onClose={() => { setChosen(null); reload(); }} />}
       {me.can.academics && classes.length > 0 && <div className="card"><h3>Create an exam</h3>
-        <Form button="Create exam" onSubmit={async (f) => { await api("/exams", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await reload(); return "Created."; }}>
-          <div className="form"><Field label="Exam name" name="name" placeholder="Half yearly" required /><Field label="Class" name="class" options={classes} /><Field label="Date" name="date" type="date" defaultValue={me.today} required />
+        <Form button="Create exam" onSubmit={async (f) => {
+          const r = await api("/exams", { method: "POST", body: { name: f.name, date: f.date, subjects: f.subjects, classes: chosenClasses(f, classes) } });
+          await reload();
+          return `Created for ${r.created} class(es).${r.skipped ? ` ${r.skipped} already had it.` : ""}`;
+        }}>
+          <div className="form"><Field label="Exam name" name="name" placeholder="Half yearly" required /><Field label="Date" name="date" type="date" defaultValue={me.today} required />
             <Field label="Subjects and maximum marks" name="subjects" placeholder="Maths:100, English:100" required /></div>
+          <ClassChecks classes={classes} />
         </Form></div>}
+      {me.can.academics && classes.length > 0 && <SubjectTeachers classes={classes} />}
     </>
   );
 }

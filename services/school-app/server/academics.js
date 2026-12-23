@@ -41,8 +41,31 @@ async function mayWrite(q, user, target) {
   if (user.role !== "teacher" || !(await teaches(q, user))(target)) throw new ApiError(403, "Only the class teacher or principal can do this.");
 }
 const visible = async (q, user, rows) => (user.role === "teacher" ? rows.filter(await teaches(q, user)) : rows);
+/* One class ({ cls, section }) or a list of them ({ classes }). */
+function targets(b) {
+  const list = Array.isArray(b.classes) ? b.classes : [b];
+  if (!list.length || list.length > 60) throw bad("Choose at least one class.");
+  const out = list.map((c) => ({ cls: className(c?.cls), section: sectionName(c?.section) }));
+  return [...new Map(out.map((c) => [`${c.cls}|${c.section}`, c])).values()];
+}
 const studentsOf = (q, schoolId, cls, section) =>
   q("SELECT id, name, cls, section FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [schoolId, cls, section]);
+
+/* Who teaches which subject. An empty section means every section of that class. */
+const assignments = (q, school) => q(`SELECT a.id, a.cls, a.section, a.subject, a.user_id, u.name FROM subject_teachers a JOIN users u ON u.id = a.user_id
+  WHERE a.school_id=$1 AND u.active ORDER BY a.cls, a.section, a.subject`, [school]);
+const assigned = (a, student, subject) => a.cls === student.cls && (!a.section || a.section === student.section) && a.subject.toLowerCase() === subject.toLowerCase();
+
+/*
+ * What one person may do with marks. A teacher gets every subject for the classes they are class teacher of,
+ * and otherwise only the subjects they are assigned to. Everyone else sees all of them.
+ */
+async function markRights(q, user) {
+  const list = await assignments(q, user.school_id);
+  const classTeacher = user.role === "teacher" ? await teaches(q, user) : () => true;
+  const mine = (student, subject) => user.role !== "teacher" || classTeacher(student) || list.some((a) => a.user_id === user.id && assigned(a, student, subject));
+  return { list, classTeacher, mine };
+}
 
 /*
  * Exams that have been held but not published: how many marks are still missing, in which subjects,
@@ -50,18 +73,26 @@ const studentsOf = (q, schoolId, cls, section) =>
  */
 export async function pendingMarks(q, user) {
   const school = user.school_id;
-  const held = await visible(q, user, await q("SELECT id, name, cls, section, date FROM exams WHERE school_id=$1 AND published_at IS NULL AND date <= $2 ORDER BY date, id LIMIT 30", [school, today()]));
+  const held = await q("SELECT id, name, cls, section, date FROM exams WHERE school_id=$1 AND published_at IS NULL AND date <= $2 ORDER BY date, id LIMIT 60", [school, today()]);
   if (!held.length) return [];
-  const teachers = await q("SELECT c.cls, c.section, u.name FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active ORDER BY u.name", [school]);
+  const rights = await markRights(q, user);
+  const classTeachers = await q("SELECT c.cls, c.section, u.name FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active ORDER BY u.name", [school]);
   const list = [];
   for (const exam of held) {
     const students = await studentsOf(q, school, exam.cls, exam.section);
-    if (!students.length) continue;
     const subjects = await q("SELECT subject FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [exam.id, school]);
+    if (!students.some((s) => subjects.some((x) => rights.mine(s, x.subject)))) continue;
     const entered = new Set((await q("SELECT student_id, subject FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, school])).map((m) => `${m.student_id}|${m.subject}`));
-    const gaps = subjects.map((x) => ({ subject: x.subject, n: students.filter((s) => !entered.has(`${s.id}|${x.subject}`)).length })).filter((g) => g.n);
-    list.push({ ...exam, missing: gaps.reduce((t, g) => t + g.n, 0), subjects: gaps.map((g) => g.subject),
-      teachers: [...new Set(teachers.filter((t) => t.cls === exam.cls && (!t.section || !exam.section || t.section === exam.section)).map((t) => t.name))] });
+    const gaps = subjects.map(({ subject }) => {
+      const left = students.filter((s) => rights.mine(s, subject) && !entered.has(`${s.id}|${subject}`));
+      // The subject teacher of each child still missing; if nobody is assigned, the class teacher.
+      const own = left.flatMap((s) => rights.list.filter((a) => assigned(a, s, subject)).map((a) => a.name));
+      const fallback = classTeachers.filter((t) => left.some((s) => t.cls === s.cls && (!t.section || t.section === s.section))).map((t) => t.name);
+      return { subject, n: left.length, teachers: [...new Set(own.length ? own : fallback)], assigned: own.length > 0 };
+    }).filter((g) => g.n);
+    // A teacher is only shown work that is theirs; the office also sees exams that are ready to publish.
+    if (!gaps.length && user.role === "teacher") continue;
+    list.push({ ...exam, gaps, missing: gaps.reduce((t, g) => t + g.n, 0), subjects: gaps.map((g) => g.subject), teachers: [...new Set(gaps.flatMap((g) => g.teachers))] });
   }
   return list;
 }
@@ -99,15 +130,57 @@ export function academicRoutes(api, { db }) {
     res.json({ ok: true });
   });
 
+  /* ---------- who teaches what ---------- */
+  api.get("/subject-teachers", can("academics"), async (req, res) => res.json({
+    list: await assignments(db.query, req.user.school_id),
+    teachers: await db.query("SELECT id, name FROM users WHERE school_id=$1 AND role='teacher' AND active ORDER BY name", [req.user.school_id]),
+  }));
+  /* classes: [{ cls, section }]. Giving a subject to someone else replaces the earlier teacher. */
+  api.post("/subject-teachers", can("academics"), async (req, res) => {
+    const school = req.user.school_id;
+    const userId = whole(req.body.user_id, "Teacher", { min: 1 });
+    const subject = text(req.body.subject, "Subject", { max: 60 });
+    const classes = targets(req.body);
+    await db.tx(async (q) => {
+      if (!(await one(q, "SELECT 1 FROM users WHERE id=$1 AND school_id=$2 AND role='teacher' AND active", [userId, school]))) throw new ApiError(404, "Teacher not found.");
+      for (const c of classes) {
+        await q("DELETE FROM subject_teachers WHERE school_id=$1 AND cls=$2 AND section=$3 AND lower(subject)=lower($4)", [school, c.cls, c.section, subject]);
+        await q("INSERT INTO subject_teachers (school_id, cls, section, subject, user_id) VALUES ($1,$2,$3,$4,$5)", [school, c.cls, c.section, subject, userId]);
+      }
+      await audit(q, req.user, "subjects.assigned", "user", userId, { subject, classes: classes.map((c) => c.cls + (c.section && `-${c.section}`)) });
+    });
+    res.json({ ok: true });
+  });
+  api.post("/subject-teachers/:id/remove", can("academics"), async (req, res) => {
+    const id = whole(req.params.id, "Subject teacher", { min: 1 });
+    const rows = await db.query("DELETE FROM subject_teachers WHERE id=$1 AND school_id=$2 RETURNING user_id, subject", [id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Not found.");
+    await audit(db.query, req.user, "subjects.removed", "user", rows[0].user_id, { subject: rows[0].subject });
+    res.json({ ok: true });
+  });
+
   /* ---------- exams and marks ---------- */
   const findExam = async (q, req, lock = "") => {
     const exam = await one(q, `SELECT * FROM exams WHERE id=$1 AND school_id=$2 ${lock}`, [whole(req.params.id, "Exam", { min: 1 }), req.user.school_id]);
-    if (!exam || !(await visible(q, req.user, [exam])).length) throw new ApiError(404, "Exam not found.");
+    if (!exam || !(await seen(q, req.user, [exam])).length) throw new ApiError(404, "Exam not found.");
     return exam;
+  };
+  /* The exams a person has something to do with. */
+  const seen = async (q, user, exams) => {
+    if (user.role !== "teacher") return exams;
+    const rights = await markRights(q, user);
+    const out = [];
+    for (const exam of exams) {
+      if (rights.classTeacher(exam)) { out.push(exam); continue; }
+      const students = await studentsOf(q, user.school_id, exam.cls, exam.section);
+      const subjects = await q("SELECT subject FROM exam_subjects WHERE exam_id=$1 AND school_id=$2", [exam.id, user.school_id]);
+      if (students.some((s) => subjects.some((x) => rights.mine(s, x.subject)))) out.push(exam);
+    }
+    return out;
   };
   api.get("/exams", async (req, res) => {
     const rows = await db.query("SELECT id, name, cls, section, date, published_at FROM exams WHERE school_id=$1 ORDER BY date DESC, id DESC", [req.user.school_id]);
-    res.json(await visible(db.query, req.user, rows));
+    res.json(await seen(db.query, req.user, rows));
   });
   api.get("/exams/pending", async (req, res) => res.json(await pendingMarks(db.query, req.user)));
   /* A printable report card for every student of a published exam. */
@@ -115,6 +188,7 @@ export function academicRoutes(api, { db }) {
     const exam = await findExam(db.query, req);
     if (!exam.published_at) throw bad("Publish the results first, then print the report cards.");
     const id = req.user.school_id;
+    const { classTeacher } = await markRights(db.query, req.user);
     const school = await one(db.query, "SELECT name, address, phone, academic_year, grade_scale FROM schools WHERE id=$1", [id]);
     const scale = parseScale(school.grade_scale);
     const students = await db.query("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [id, exam.cls, exam.section]);
@@ -125,7 +199,10 @@ export function academicRoutes(api, { db }) {
     const since = `${year}-04-01`;
     const attended = new Map((await db.query(`SELECT student_id, count(*)::int AS days, count(*) FILTER (WHERE present)::int AS present FROM attendance
       WHERE school_id=$1 AND date >= $2 AND date <= $3 GROUP BY student_id`, [id, since, exam.date])).map((a) => [a.student_id, a]));
-    const cards = students.filter((s) => subjects.some((x) => marks.has(`${s.id}|${x.subject}`))).map((s) => {
+    // Report cards are the class teacher's job, not a subject teacher's.
+    const mine = students.filter(classTeacher);
+    if (students.length && !mine.length) throw new ApiError(403, "Only the class teacher or principal can print report cards.");
+    const cards = mine.filter((s) => subjects.some((x) => marks.has(`${s.id}|${x.subject}`))).map((s) => {
       const rows = subjects.map((x) => ({ ...x, score: marks.get(`${s.id}|${x.subject}`)?.score ?? null, absent: Boolean(marks.get(`${s.id}|${x.subject}`)?.absent) }));
       const a = attended.get(s.id);
       return { ...s, ...summarise(rows, scale), attendance: a ? { present: a.present, days: a.days } : null };
@@ -133,7 +210,7 @@ export function academicRoutes(api, { db }) {
     const { grade_scale: _, ...header } = school;
     res.json({ school: header, exam, since, cards });
   });
-  /* subjects: "Maths:100, English:50" */
+  /* subjects: "Maths:100, English:50". One exam is made for each class chosen; a class that already has it is skipped. */
   api.post("/exams", can("academics"), async (req, res) => {
     const b = req.body;
     const subjects = String(b.subjects || "").split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
@@ -141,21 +218,38 @@ export function academicRoutes(api, { db }) {
       return [text(name, "Subject", { max: 60 }), whole(max, "Maximum marks", { min: 1, max: 1000 })];
     });
     if (!subjects.length || subjects.length > 20 || new Set(subjects.map((s) => s[0].toLowerCase())).size !== subjects.length) throw bad("List each subject once, for example Maths:100, English:50.");
-    await db.tx(async (q) => {
-      const { id } = await one(q, "INSERT INTO exams (school_id, name, cls, section, date) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-        [req.user.school_id, text(b.name, "Exam name", { max: 80 }), className(b.cls), sectionName(b.section), date(b.date, "Exam date")]);
-      for (const [subject, max] of subjects) await q("INSERT INTO exam_subjects (school_id, exam_id, subject, max_marks) VALUES ($1,$2,$3,$4)", [req.user.school_id, id, subject, max]);
-      await audit(q, req.user, "exam.created", "exam", id, { name: b.name, cls: b.cls });
+    const name = text(b.name, "Exam name", { max: 80 });
+    const on = date(b.date, "Exam date");
+    const classes = targets(b);
+    const created = await db.tx(async (q) => {
+      // Locks the school row, so pressing twice cannot make the same exam twice.
+      await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.user.school_id]);
+      let made = 0;
+      for (const c of classes) {
+        if (await one(q, "SELECT 1 FROM exams WHERE school_id=$1 AND lower(name)=lower($2) AND cls=$3 AND section=$4 AND date=$5", [req.user.school_id, name, c.cls, c.section, on])) continue;
+        const { id } = await one(q, "INSERT INTO exams (school_id, name, cls, section, date) VALUES ($1,$2,$3,$4,$5) RETURNING id", [req.user.school_id, name, c.cls, c.section, on]);
+        for (const [subject, max] of subjects) await q("INSERT INTO exam_subjects (school_id, exam_id, subject, max_marks) VALUES ($1,$2,$3,$4)", [req.user.school_id, id, subject, max]);
+        await audit(q, req.user, "exam.created", "exam", id, { name, cls: c.cls, section: c.section });
+        made++;
+      }
+      if (!made) throw new ApiError(409, "This exam already exists for those classes.");
+      return made;
     });
-    res.json({ ok: true });
+    res.json({ ok: true, created, skipped: classes.length - created });
   });
   api.get("/exams/:id", async (req, res) => {
     const exam = await findExam(db.query, req);
+    const rights = await markRights(db.query, req.user);
+    const all = await studentsOf(db.query, req.user.school_id, exam.cls, exam.section);
+    const every = await db.query("SELECT subject, max_marks FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [exam.id, req.user.school_id]);
+    // A subject teacher is sent only their own subjects and children.
+    const subjects = every.filter((x) => !all.length || all.some((s) => rights.mine(s, x.subject)));
+    const students = all.filter((s) => subjects.some((x) => rights.mine(s, x.subject)));
+    const marks = (await db.query("SELECT student_id, subject, score, absent FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, req.user.school_id]))
+      .filter((m) => { const s = all.find((x) => x.id === m.student_id); return req.user.role !== "teacher" || (s && rights.mine(s, m.subject)); });
     res.json({
-      exam,
-      subjects: await db.query("SELECT subject, max_marks FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [exam.id, req.user.school_id]),
-      students: (await studentsOf(db.query, req.user.school_id, exam.cls, exam.section)).map(({ id, name }) => ({ id, name })),
-      marks: await db.query("SELECT student_id, subject, score, absent FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, req.user.school_id]),
+      exam, subjects, marks,
+      students: students.map((s) => ({ id: s.id, name: s.name, subjects: subjects.filter((x) => rights.mine(s, x.subject)).map((x) => x.subject) })),
     });
   });
   /* marks: [{ student_id, subject, score }] where score is a number, "AB" for absent, or "" to clear. */
@@ -165,18 +259,22 @@ export function academicRoutes(api, { db }) {
     const reason = text(req.body.reason, "Reason", { required: false, max: 200 });
     const changed = await db.tx(async (q) => {
       const exam = await findExam(q, req, "FOR UPDATE");
-      await mayWrite(q, req.user, exam);
+      // Office staff only read. Which marks a teacher may type is checked mark by mark below.
+      if (req.user.role !== "teacher" && !allowed(req.user.role).academics) throw new ApiError(403, "Only a teacher or the principal can do this.");
+      const rights = await markRights(q, req.user);
       if (exam.published_at) {
         if (!allowed(req.user.role).academics) throw new ApiError(403, "Results are published. Ask the principal to change them.");
         if (!reason) throw new ApiError(409, "Results are published. Give a reason for the change.");
       }
       const max = new Map((await q("SELECT subject, max_marks FROM exam_subjects WHERE exam_id=$1 AND school_id=$2", [exam.id, req.user.school_id])).map((s) => [s.subject, s.max_marks]));
-      const students = new Map((await studentsOf(q, req.user.school_id, exam.cls, exam.section)).map((s) => [s.id, s.name]));
+      const roll = new Map((await studentsOf(q, req.user.school_id, exam.cls, exam.section)).map((s) => [s.id, s]));
+      const students = new Map([...roll.values()].map((s) => [s.id, s.name]));
       const before = new Map((await q("SELECT student_id, subject, score, absent FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, req.user.school_id]))
         .map((m) => [`${m.student_id}|${m.subject}`, m.absent ? "AB" : String(m.score)]));
       const changes = [];
       for (const m of list) {
         if (!students.has(m.student_id) || !max.has(m.subject)) throw bad("A student or subject does not belong to this exam.");
+        if (!rights.mine(roll.get(m.student_id), m.subject)) throw new ApiError(403, "You can enter marks only for your own subjects.");
         const raw = String(m.score ?? "").trim().toUpperCase();
         const absent = raw === "AB";
         // Plain numbers only: Number() would also read "0x10" as 16.

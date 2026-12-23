@@ -168,6 +168,9 @@ input.mark{width:70px}
 .todo:last-child{border:0}
 .todo>span:first-child{flex:1;min-width:200px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.checks{border:0;padding:0;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:6px}
+.checks legend{font-size:13px;font-weight:500;color:var(--mut);margin-bottom:6px;padding:0}
+.checks label{display:flex;gap:7px;align-items:center;margin:0;border:1px solid var(--line);border-radius:9px;padding:6px 11px;color:var(--ink);cursor:pointer}
 .report{border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
 .report-head{text-align:center;margin-bottom:12px}.report-head h2{margin:0 0 2px}
 .report table{margin-bottom:12px}.report td,.report th{white-space:normal;padding:6px 8px}

@@ -55,3 +55,54 @@ test("pending marks are chased, and report cards come only after publishing", as
   await other("/signup", { school: "Other", name: "O", email: "o@example.test", password: "test-password-4" });
   assert.equal((await other(`/exams/${exam}/report-cards`)).status, 404);
 });
+
+test("subject teachers type and are chased for their own subject; one exam covers many classes", async (t) => {
+  const db = await openDb();
+  const server = createApp({ db, env: {} }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(async () => { server.close(); await db.close(); });
+  const client = () => {
+    let cookie = "";
+    return async (path, body, method = body ? "POST" : "GET") => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method, headers: { cookie, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+      cookie = res.headers.get("set-cookie")?.split(";")[0] || cookie;
+      return { status: res.status, body: await res.json() };
+    };
+  };
+  const owner = client();
+  await owner("/signup", { school: "Subject School", name: "Owner", email: "sub@example.test", password: "test-password-1" });
+  const add = async (name, cls, section) => (await owner("/students", { name, cls, section, parent: `${name} parent` })).body.id;
+  const [a, b, c] = [await add("Asha", "5", "A"), await add("Bina", "5", "B"), await add("Chetan", "6", "")];
+  for (const [name, classes, n] of [["Mrs Rao", "5-B", 2], ["Mr Sen", "6", 3], ["Ms Das", "6", 4]]) {
+    await owner("/users", { name, email: `t${n}@example.test`, role: "teacher", classes, password: `test-password-${n}` });
+  }
+  const signIn = async (n) => { const who = client(); await who("/login", { email: `t${n}@example.test`, password: `test-password-${n}` }); return who; };
+  const rao = await signIn(2);
+  const ids = Object.fromEntries((await owner("/subject-teachers")).body.teachers.map((x) => [x.name, x.id]));
+
+  const exam = { name: "Term 2", date: "2026-10-01", subjects: "Maths:50, English:50", classes: [{ cls: "5" }, { cls: "6" }] };
+  assert.equal((await owner("/exams", exam)).body.created, 2);
+  assert.equal((await owner("/exams", exam)).status, 409, "not twice");
+  const five = (await owner("/exams")).body.find((e) => e.cls === "5").id;
+
+  // Mrs Rao teaches Maths to all of class 5, while being class teacher of 5-B only.
+  assert.equal((await rao("/subject-teachers", { user_id: ids["Mrs Rao"], subject: "Maths", cls: "5" })).status, 403);
+  await owner("/subject-teachers", { user_id: ids["Mr Sen"], subject: "Maths", cls: "5" });
+  await owner("/subject-teachers", { user_id: ids["Mrs Rao"], subject: "maths", classes: [{ cls: "5" }] });
+  assert.deepEqual((await owner("/subject-teachers")).body.list.map((x) => x.name), ["Mrs Rao"], "the newer teacher replaces the earlier one");
+
+  const gaps = (await owner("/today")).body.exams.find((e) => e.id === five).gaps;
+  assert.deepEqual(gaps.map((g) => [g.subject, g.n, g.teachers]), [["English", 2, ["Mrs Rao"]], ["Maths", 2, ["Mrs Rao"]]]);
+
+  const sheet = (await rao(`/exams/${five}`)).body;
+  assert.deepEqual(sheet.students.map((s) => [s.name, s.subjects]), [["Asha", ["Maths"]], ["Bina", ["English", "Maths"]]]);
+  const put = (student_id, subject) => rao(`/exams/${five}/marks`, { marks: [{ student_id, subject, score: "30" }] }, "PUT");
+  assert.equal((await put(a, "Maths")).status, 200);
+  assert.equal((await put(a, "English")).status, 403, "not her subject for 5-A");
+  assert.equal((await put(b, "English")).status, 200, "her own class");
+  assert.equal((await put(c, "Maths")).status, 400, "not in this exam");
+
+  const das = await signIn(4);
+  assert.equal((await das(`/exams/${five}`)).status, 404, "nothing to do with class 5");
+  assert.equal((await das("/subject-teachers")).status, 403);
+});

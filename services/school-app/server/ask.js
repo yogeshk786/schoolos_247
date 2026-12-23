@@ -65,7 +65,7 @@ async function run(name, input, { db, accounts, user, proposals }) {
     const t = await todayList(db, accounts, user);
     return { overdue_students: t.overdue.count, overdue_amount: t.overdue.amount, absent_today: t.absent.count, classes_without_attendance: t.unmarked,
       leave_requests: t.leave.map(({ name: n, from_date, to_date }) => ({ name: n, from_date, to_date })), admission_calls_due: t.calls.map(({ child, parent }) => ({ child, parent })),
-      unpublished_exams: t.exams.map((e) => ({ exam: e.name, class: cls(e), marks_missing: e.missing, subjects: e.subjects, class_teachers: e.teachers })) };
+      unpublished_exams: t.exams.map((e) => ({ exam: e.name, class: cls(e), marks_missing: e.missing, missing_by_subject: e.gaps.map((g) => ({ subject: g.subject, marks: g.n, teachers: g.teachers })) })) };
   }
   if (name === "money_received") {
     return db.query("SELECT mode, sum(amount)::int AS total, count(*)::int AS receipts FROM payments WHERE school_id=$1 AND date >= $2 AND date <= $3 AND cancelled_reason IS NULL GROUP BY mode",

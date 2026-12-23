@@ -65,10 +65,10 @@ const Todo = ({ text, children }) => <div className="row todo"><span>{text}</spa
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export const marksText = (e) => (e.missing
-  ? `${e.name}, Class ${classOf(e)}: ${plural(e.missing, "mark")} still to enter (${e.subjects.slice(0, 4).join(", ")}${e.subjects.length > 4 ? "…" : ""}).`
+  ? `${e.name}, Class ${classOf(e)}: ${plural(e.missing, "mark")} still to enter (${e.gaps.map((g) => `${g.subject} ${g.n}${g.teachers.length ? `, ${g.teachers.join(" and ")}` : ""}`).join("; ")}).`
   : `${e.name}, Class ${classOf(e)}: all marks are in. Ready to publish.`);
 /* Staff phone numbers are not kept, so WhatsApp opens with the message and the sender picks the teacher. */
-const nudge = (e) => `https://wa.me/?text=${encodeURIComponent(`Please enter the marks for ${e.name}, Class ${classOf(e)}. Still missing: ${e.subjects.join(", ")}.`)}`;
+const nudge = (e, teacher) => `https://wa.me/?text=${encodeURIComponent(`${teacher}, please enter the marks for ${e.name}, Class ${classOf(e)}. Still missing: ${e.gaps.filter((g) => g.teachers.includes(teacher)).map((g) => g.subject).join(", ")}.`)}`;
 
 export function Today({ list, me, go }) {
   const { data: t, error, reload } = list;
@@ -94,8 +94,8 @@ export function Today({ list, me, go }) {
         <button className="btn alt" disabled={busy} onClick={() => decide(l.id, "rejected")}>Refuse</button></Todo>)}
       {t.calls.length > 0 && <Todo text={`Call back about admission: ${t.calls.slice(0, 4).map((c) => `${c.parent} (${c.child})`).join(", ")}${t.calls.length > 4 ? "…" : ""}.`}>
         <button className="btn alt" onClick={() => go("Admissions")}>Open</button></Todo>}
-      {t.exams.map((e) => <Todo key={e.id} text={`${marksText(e)}${e.missing && e.teachers.length ? ` Class teacher: ${e.teachers.join(", ")}.` : ""}`}>
-        {e.missing > 0 && <a className="btn" target="_blank" rel="noreferrer" href={nudge(e)}>Remind on WhatsApp</a>}
+      {t.exams.map((e) => <Todo key={e.id} text={marksText(e)}>
+        {e.teachers.map((name) => <a className="btn" key={name} target="_blank" rel="noreferrer" href={nudge(e, name)}>Remind {name}</a>)}
         <button className={e.missing ? "btn alt" : "btn"} onClick={() => go("Exams", String(e.id))}>{e.missing ? "Open" : "Check and publish"}</button></Todo>)}
       {Boolean(nothing) && <p>Nothing is waiting. All done.</p>}
       {me.whatsapp === "link" && me.can.message && <p className="mut">Approved messages wait in <button className="btn sm alt" onClick={() => go("Messages")}>Messages</button> for you to send on WhatsApp.</p>}

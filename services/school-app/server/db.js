@@ -104,6 +104,9 @@ CREATE TABLE IF NOT EXISTS marks (
   school_id INTEGER NOT NULL REFERENCES schools(id), exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
   student_id INTEGER NOT NULL REFERENCES students(id), subject TEXT NOT NULL, score DOUBLE PRECISION,
   absent BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (exam_id, student_id, subject));
+CREATE TABLE IF NOT EXISTS subject_teachers (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, UNIQUE (school_id, cls, section, subject));
 CREATE TABLE IF NOT EXISTS notifications (
   id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
   student_id INTEGER NOT NULL REFERENCES students(id), kind TEXT NOT NULL, title TEXT NOT NULL,
@@ -165,7 +168,7 @@ END $$;
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
-  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications"];
+  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
