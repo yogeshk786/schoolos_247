@@ -67,3 +67,14 @@ provider other than Meta needs its own version of that file. These variables app
 
 Online payment gateway (parents get a UPI button and the school records the payment), password reset by email,
 exams, parent and teacher apps, and AI features.
+
+## Roles
+
+| Role | Can do |
+|---|---|
+| Owner | Everything, including fees and staff logins |
+| Principal | Daily work, plus import, messages to parents, classes and the activity log |
+| Office staff | Students, payments received, enquiries, attendance |
+| Teacher | Own classes only: student names and attendance. No fees or phone numbers |
+
+The server enforces this in `server/access.js`. A new route is closed to teachers until listed there.

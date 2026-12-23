@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, waLink } from "./lib.jsx";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
 
 export function Dashboard({ go }) {
   const { data: d, error } = useLoad("/dashboard");
@@ -57,6 +57,23 @@ export function Approval({ kind, ids, title, onClose }) {
   );
 }
 
+/* A guardian counts as checked only after someone at the school has confirmed it. */
+function Guardians({ studentId, list, reload }) {
+  const { run, notice } = useAction();
+  return (
+    <div className="card"><h3>Guardians</h3>
+      {list.map((g) => <div className="row between" key={g.id}><span>{g.name}{g.relation && ` (${g.relation})`} · {g.phone || "no phone"}</span>
+        {g.verified_at ? <span className="tag">Checked</span>
+          : <button className="btn sm alt" onClick={() => run(async () => { await api(`/students/${studentId}/guardians/${g.id}/verify`, { method: "POST" }); await reload(); })}>Mark as checked</button>}</div>)}
+      {notice}
+      <details><summary className="mut">Add another guardian</summary>
+        <Form button="Add guardian" onSubmit={async (f) => { await api(`/students/${studentId}/guardians`, { method: "POST", body: f }); await reload(); return "Added."; }}>
+          <div className="form"><Field label="Name" name="name" required /><Field label="Phone" name="phone" inputMode="tel" required /><Field label="Relation" name="relation" placeholder="Father" /></div>
+        </Form></details>
+    </div>
+  );
+}
+
 export function StudentAccount({ id, me, onClose }) {
   const { data: a, error, reload } = useLoad(`/students/${id}`);
   const { run, notice } = useAction();
@@ -78,15 +95,16 @@ export function StudentAccount({ id, me, onClose }) {
     );
   }
   return (
-    <Modal title={`${s.name} · Class ${s.cls}`} onClose={onClose}>
+    <Modal title={`${s.name} · Class ${classOf(s)}`} onClose={onClose}>
       <div className="mut">{s.parent} · {s.phone || "no phone"}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
       <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
+      <Guardians studentId={id} list={a.guardians} reload={reload} />
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>
         {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">Paid</span>}</td></tr>)}
         {a.payments.map((p) => (
           <tr key={"p" + p.id}><td>Receipt #{p.receipt_no}{p.cancelled_reason && <span className="tag red"> cancelled: {p.cancelled_reason}</span>}</td><td>{nice(p.date)} · {p.mode}</td><td>{rs(p.amount)}</td>
-            <td>{!p.cancelled_reason && <><button className="btn sm alt" onClick={() => setReceipt(p)}>Receipt</button>{me.user.role === "owner" && <button className="btn sm alt" onClick={() => setCancelling(p)}>Cancel</button>}</>}</td></tr>
+            <td>{!p.cancelled_reason && <><button className="btn sm alt" onClick={() => setReceipt(p)}>Receipt</button>{me.can.fees && <button className="btn sm alt" onClick={() => setCancelling(p)}>Cancel</button>}</>}</td></tr>
         ))}
       </tbody></table></div>
       {cancelling && (
@@ -123,6 +141,7 @@ function downloadCsv(rows) {
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" }));
   a.download = "pending-fees.csv";
   a.click();
+  api("/exports", { method: "POST", body: { report: "Pending fees CSV" } }).catch(() => {});
   URL.revokeObjectURL(a.href);
 }
 
@@ -139,7 +158,7 @@ export function Dues({ me }) {
       <div className="row between"><h2>Who owes fees</h2>
         <div className="row">
           <button className="btn alt" onClick={() => downloadCsv([["Student", "Class", "Parent", "Phone", "Pending", "Overdue", "Days late"], ...list.map((s) => [s.name, s.cls, s.parent, s.phone, s.balance, s.overdue, s.daysLate])])}>Download CSV</button>
-          {me.user.role === "owner" && <button className="btn" disabled={!late.length} onClick={() => setRemind(true)}>Remind {late.length} overdue…</button>}
+          {me.can.message && <button className="btn" disabled={!late.length} onClick={() => setRemind(true)}>Remind {late.length} overdue…</button>}
         </div></div>
       <div className="card">
         <label>Class<select value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{[...new Set(data.map((s) => s.cls))].sort(byClass).map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -160,7 +179,7 @@ export function Dues({ me }) {
 export function FeeStructure({ me }) {
   const { data, error, reload } = useLoad("/plans");
   const [billing, setBilling] = useState(null);
-  const owner = me.user.role === "owner";
+  const owner = me.can.fees;
   if (!data) return <Loading error={error} />;
   return (
     <>

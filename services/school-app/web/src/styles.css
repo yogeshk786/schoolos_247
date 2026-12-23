@@ -46,4 +46,6 @@ label input,label select,label textarea{color:var(--ink);margin-top:2px}
 .link{word-break:break-all;font-size:13px}
 a.btn{text-decoration:none;display:inline-block}
 .hide{position:absolute;left:-9999px}
+td.detail{white-space:normal;min-width:220px;font-size:12px;color:var(--mut)}
+summary{cursor:pointer;margin:6px 0}
 @media print{header,nav,.noprint{display:none!important}.modal{position:static;background:none;padding:0}.modal>div{max-height:none}body:has(.modal) main>:not(.modal){display:none}}

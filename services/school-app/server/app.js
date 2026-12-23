@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { ApiError, bad, text, whole, oneOf, date, phone, token, sha, today, isDate, hashPassword, checkPassword } from "./util.js";
 import { compose } from "./templates.js";
 import { settle } from "./ledger.js";
+import { allowed, can, teacherGate, teaches, audit } from "./access.js";
+import { peopleRoutes, createStudent } from "./people.js";
 
 const MODES = ["Cash", "UPI", "Cheque"];
 const STATUSES = ["new", "contacted", "visit", "admitted", "lost"];
@@ -136,7 +138,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     if (!req.user) throw new ApiError(401, "Please sign in.");
     next();
   });
-  const owner = (req, _res, next) => next(req.user.role === "owner" ? undefined : new ApiError(403, "Only the owner can do this."));
+  api.use(teacherGate);
 
   /* Loads a whole school's accounts in three queries. */
   async function accounts(schoolId) {
@@ -151,116 +153,50 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   }
 
   api.get("/me", async (req, res) => {
-    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id FROM schools WHERE id = $1", [req.user.school_id]);
-    res.json({ user: req.user, school, whatsapp: sender.mode, today: today() });
+    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year FROM schools WHERE id = $1", [req.user.school_id]);
+    res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: sender.mode, today: today() });
   });
 
-  api.put("/school", owner, async (req, res) => {
+  api.put("/school", can("setup"), async (req, res) => {
     const b = req.body;
     const upi = text(b.upi_id, "UPI ID", { required: false });
     if (upi && !/^[\w.-]+@[\w.-]+$/.test(upi)) throw bad("UPI ID looks like name@bank.");
-    await db.query("UPDATE schools SET name=$1, lang=$2, phone=$3, address=$4, upi_id=$5 WHERE id=$6", [
+    await db.query("UPDATE schools SET name=$1, lang=$2, phone=$3, address=$4, upi_id=$5, academic_year=$6 WHERE id=$7", [
       text(b.name, "School name"), oneOf(b.lang, ["en", "hi"], "Language"), text(b.phone, "Phone", { required: false, max: 20 }),
-      text(b.address, "Address", { required: false, max: 300 }), upi, req.user.school_id]);
+      text(b.address, "Address", { required: false, max: 300 }), upi, text(b.academic_year, "Academic year", { required: false, max: 20 }), req.user.school_id]);
+    await audit(db.query, req.user, "school.updated", "school", req.user.school_id);
     res.json({ ok: true });
   });
 
-  api.get("/users", owner, async (req, res) =>
-    res.json(await db.query("SELECT id, name, email, role, active FROM users WHERE school_id = $1 ORDER BY id", [req.user.school_id])));
-  api.post("/users", owner, async (req, res) => {
-    const email = text(req.body.email, "Email").toLowerCase();
-    if (await one(db.query, "SELECT 1 FROM users WHERE email = $1", [email])) throw new ApiError(409, "That email already has an account.");
-    await db.query("INSERT INTO users (school_id, name, email, role, password_hash) VALUES ($1,$2,$3,'staff',$4)",
-      [req.user.school_id, text(req.body.name, "Name"), email, await hashPassword(req.body.password)]);
-    res.json({ ok: true });
-  });
-  api.post("/users/:id/disable", owner, async (req, res) => {
-    const id = whole(req.params.id, "User", { min: 1 });
-    await db.query("UPDATE users SET active = FALSE WHERE id = $1 AND school_id = $2 AND role = 'staff'", [id, req.user.school_id]);
-    res.json({ ok: true });
-  });
+  peopleRoutes(api, { db, accounts });
 
-  /* ---------- students ---------- */
-  function studentFields(b) {
-    return [text(b.name, "Student name"), text(b.cls, "Class", { max: 12 }).replace(/^class\s*/i, ""), text(b.parent, "Parent name"),
-      phone(b.phone), text(b.admission_no, "Admission number", { required: false, max: 30 }),
-      whole(b.discount_percent || 0, "Discount %", { max: 100 })];
-  }
-  const insertStudent = async (q, schoolId, fields) =>
-    (await one(q, `INSERT INTO students (school_id, name, cls, parent, phone, admission_no, discount_percent, share_token)
-                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [schoolId, ...fields, token()])).id;
-
-  api.get("/students", async (req, res) => res.json(await accounts(req.user.school_id)));
   api.get("/students/:id", async (req, res) => {
     const a = await account(db.query, req.user.school_id, whole(req.params.id, "Student", { min: 1 }));
     const messages = await db.query("SELECT id, kind, body, status, created_at FROM messages WHERE student_id = $1 AND school_id = $2 ORDER BY id DESC LIMIT 20",
       [a.student.id, req.user.school_id]);
-    res.json({ ...a, messages, statement: link(req, `/s/${a.student.share_token}`) });
-  });
-  api.post("/students", async (req, res) => res.json({ id: await insertStudent(db.query, req.user.school_id, studentFields(req.body)) }));
-  api.put("/students/:id", async (req, res) => {
-    const rows = await db.query(
-      `UPDATE students SET name=$1, cls=$2, parent=$3, phone=$4, admission_no=$5, discount_percent=$6, active=$7
-       WHERE id=$8 AND school_id=$9 RETURNING id`,
-      [...studentFields(req.body), req.body.active !== false, whole(req.params.id, "Student", { min: 1 }), req.user.school_id]);
-    if (!rows.length) throw new ApiError(404, "Student not found.");
-    res.json({ ok: true });
-  });
-
-  /* Import adds students, and updates one already there with the same name, class and phone. All rows or none. */
-  api.post("/students/import", owner, async (req, res) => {
-    const rows = req.body.rows;
-    if (!Array.isArray(rows) || !rows.length || rows.length > 3000) throw bad("Send between 1 and 3000 rows.");
-    const problems = [];
-    const parsed = rows.map((r, i) => {
-      try {
-        const opening = r.opening_due === undefined || r.opening_due === "" ? 0 : whole(r.opening_due, "Pending fee");
-        const due = r.due_date ? date(r.due_date, "Due date") : today();
-        return { fields: studentFields({ ...r, phone: r.phone, discount_percent: r.discount_percent }), opening, due };
-      } catch (err) {
-        problems.push(`Row ${i + 1}: ${err.message}`);
-      }
-    });
-    if (problems.length) throw bad(problems.slice(0, 5).join(" ") + " Nothing was imported.");
-    const sid_ = req.user.school_id;
-    const result = await db.tx(async (q) => {
-      let added = 0, updated = 0;
-      for (const { fields, opening, due } of parsed) {
-        const [name, cls, parent, tel, adm, discount] = fields;
-        let id = (await one(q, "SELECT id FROM students WHERE school_id=$1 AND lower(name)=lower($2) AND cls=$3 AND phone=$4", [sid_, name, cls, tel]))?.id;
-        if (id) {
-          updated++;
-          await q("UPDATE students SET parent=$1, admission_no=$2, discount_percent=$3 WHERE id=$4", [parent, adm, discount, id]);
-        } else {
-          added++;
-          id = await insertStudent(q, sid_, fields);
-        }
-        if (opening > 0) {
-          await q(`INSERT INTO dues (school_id, student_id, key, title, amount, due_date) VALUES ($1,$2,'opening','Pending from before',$3,$4)
-                   ON CONFLICT (student_id, key) DO NOTHING`, [sid_, id, opening, due]);
-        }
-      }
-      return { added, updated };
-    });
-    res.json(result);
+    const guardians = await db.query(`SELECT g.id, g.name, g.phone, l.relation, l.is_primary, l.verified_at FROM student_guardians l
+      JOIN guardians g ON g.id = l.guardian_id WHERE l.student_id = $1 AND l.school_id = $2 ORDER BY l.is_primary DESC, g.id`, [a.student.id, req.user.school_id]);
+    res.json({ ...a, guardians, messages, statement: link(req, `/s/${a.student.share_token}`) });
   });
 
   /* ---------- fee structure and dues ---------- */
   api.get("/plans", async (req, res) => res.json(await db.query("SELECT * FROM fee_plans WHERE school_id=$1 ORDER BY cls, name", [req.user.school_id])));
-  api.post("/plans", owner, async (req, res) => {
+  api.post("/plans", can("fees"), async (req, res) => {
     const b = req.body;
     await db.query(`INSERT INTO fee_plans (school_id, cls, name, frequency, amount) VALUES ($1,$2,$3,$4,$5)
                     ON CONFLICT (school_id, cls, name) DO UPDATE SET frequency=excluded.frequency, amount=excluded.amount`,
       [req.user.school_id, text(b.cls, "Class", { max: 12 }), text(b.name, "Fee name"), oneOf(b.frequency, ["monthly", "quarterly", "annual"], "Frequency"),
         whole(b.amount, "Amount", { min: 1 })]);
+    await audit(db.query, req.user, "fee.saved", "fee_plan", null, { cls: b.cls, name: b.name, amount: b.amount });
     res.json({ ok: true });
   });
-  api.delete("/plans/:id", owner, async (req, res) => {
+  api.delete("/plans/:id", can("fees"), async (req, res) => {
     await db.query("DELETE FROM fee_plans WHERE id=$1 AND school_id=$2", [whole(req.params.id, "Fee", { min: 1 }), req.user.school_id]);
+    await audit(db.query, req.user, "fee.removed", "fee_plan", Number(req.params.id));
     res.json({ ok: true });
   });
   /* Bills one period of a fee to every active student in its class. Running it twice bills nobody twice. */
-  api.post("/plans/:id/generate", owner, async (req, res) => {
+  api.post("/plans/:id/generate", can("fees"), async (req, res) => {
     const plan = await one(db.query, "SELECT * FROM fee_plans WHERE id=$1 AND school_id=$2", [whole(req.params.id, "Fee", { min: 1 }), req.user.school_id]);
     if (!plan) throw new ApiError(404, "Fee not found.");
     const period = text(req.body.period, "Period", { max: 30 });
@@ -270,6 +206,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
        SELECT school_id, id, $1, $2, $3, $4::int, ($4::int * discount_percent) / 100, $5 FROM students WHERE school_id=$6 AND cls=$7 AND active
        ON CONFLICT (student_id, key) DO NOTHING RETURNING id`,
       [plan.id, `${plan.name.toLowerCase()}|${period.toLowerCase()}`, `${plan.name} · ${period}`, plan.amount, due, plan.school_id, plan.cls]);
+    await audit(db.query, req.user, "fee.billed", "fee_plan", plan.id, { period, billed: rows.length });
     res.json({ billed: rows.length });
   });
 
@@ -307,29 +244,30 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
         school: school.name, link: link(req, `/s/${s.share_token}`) }) }));
   }
 
-  api.post("/messages/preview", owner, async (req, res) => {
+  api.post("/messages/preview", can("message"), async (req, res) => {
     const list = await drafts(req, req.body.kind, req.body.ids);
     res.json({ drafts: list.filter((d) => d.phone).map(({ id, label, body }) => ({ id, label, body })), noPhone: list.filter((d) => !d.phone).map((d) => d.label) });
   });
-  api.post("/messages/approve", owner, async (req, res) => {
+  api.post("/messages/approve", can("message"), async (req, res) => {
     const list = (await drafts(req, req.body.kind, req.body.ids)).filter((d) => d.phone);
     const saved = await db.tx(async (q) => {
       const out = [];
       for (const d of list) out.push(await saveMessage(q, req.user, d));
+      await audit(q, req.user, "messages.approved", "message", null, { kind: req.body.kind, count: out.length });
       return out;
     });
     for (const m of saved) await deliver(m);
     res.json({ queued: saved.length, mode: sender.mode });
   });
-  api.get("/messages", owner, async (req, res) =>
+  api.get("/messages", can("message"), async (req, res) =>
     res.json(await db.query("SELECT id, kind, recipient, phone, body, status, error, created_at FROM messages WHERE school_id=$1 ORDER BY (status='sent'), id DESC LIMIT 300", [req.user.school_id])));
   // Staff may mark only the receipts they hand out themselves.
   api.post("/messages/:id/sent", async (req, res) => {
     await db.query("UPDATE messages SET status='sent', error=NULL WHERE id=$1 AND school_id=$2 AND ($3 OR kind='receipt')",
-      [whole(req.params.id, "Message", { min: 1 }), req.user.school_id, req.user.role === "owner"]);
+      [whole(req.params.id, "Message", { min: 1 }), req.user.school_id, allowed(req.user.role).message]);
     res.json({ ok: true });
   });
-  api.post("/messages/:id/retry", owner, async (req, res) => {
+  api.post("/messages/:id/retry", can("message"), async (req, res) => {
     const m = await one(db.query, "SELECT id, kind, phone, body FROM messages WHERE id=$1 AND school_id=$2 AND status='failed'", [whole(req.params.id, "Message", { min: 1 }), req.user.school_id]);
     if (!m) throw new ApiError(404, "Nothing to retry.");
     await deliver(m);
@@ -354,6 +292,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
                               VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, receipt_no`,
         [req.user.school_id, studentId, school.receipt_last, amount, mode, ref, paidOn, req.user.id]);
       const s = before.student;
+      await audit(q, req.user, "payment.recorded", "student", studentId, { receipt: p.receipt_no, amount, mode });
       // A receipt confirms money the school has just taken, so it needs no separate approval.
       const message = s.phone ? await saveMessage(q, req.user, { studentId, kind: "receipt", recipient: s.parent, phone: s.phone,
         body: compose("receipt", school.lang, { parent: s.parent, name: s.name, amount, mode, no: p.receipt_no, balance: before.balance - amount,
@@ -365,10 +304,11 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     res.json({ paymentId: result.paymentId, receiptNo: result.receiptNo, message: result.message && { ...result.message, status } });
   });
   /* A bounced cheque or a mistake: the receipt stays on record but no longer counts. */
-  api.post("/payments/:id/cancel", owner, async (req, res) => {
+  api.post("/payments/:id/cancel", can("fees"), async (req, res) => {
     const rows = await db.query("UPDATE payments SET cancelled_reason=$1 WHERE id=$2 AND school_id=$3 AND cancelled_reason IS NULL RETURNING id",
       [text(req.body.reason, "Reason", { max: 200 }), whole(req.params.id, "Payment", { min: 1 }), req.user.school_id]);
     if (!rows.length) throw new ApiError(404, "Payment not found.");
+    await audit(db.query, req.user, "payment.cancelled", "payment", rows[0].id, { reason: req.body.reason });
     res.json({ ok: true });
   });
 
@@ -389,7 +329,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       if (!lead) throw new ApiError(404, "Enquiry not found.");
       if (lead.status === "admitted") throw new ApiError(409, "This child is already admitted.");
       await q("UPDATE leads SET status=$1, note=$2 WHERE id=$3", [status, req.body.note === undefined ? lead.note : text(req.body.note, "Note", { required: false, max: 500 }), id]);
-      if (status === "admitted") await insertStudent(q, lead.school_id, [lead.child, lead.cls, lead.parent, lead.phone, "", 0]);
+      if (status === "admitted") await createStudent(q, req.user, { name: lead.child, cls: lead.cls, parent: lead.parent, phone: lead.phone });
+      await audit(q, req.user, "enquiry.updated", "lead", id, { status: [lead.status, status] });
     });
     res.json({ ok: true });
   });
@@ -397,19 +338,24 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   /* ---------- attendance ---------- */
   api.get("/attendance", async (req, res) => {
     const on = isDate(req.query.date) ? req.query.date : today();
-    res.json(await db.query("SELECT student_id, present FROM attendance WHERE school_id=$1 AND date=$2", [req.user.school_id, on]));
+    let rows = await db.query(`SELECT a.student_id, a.present, s.cls, s.section FROM attendance a JOIN students s ON s.id = a.student_id
+      WHERE a.school_id=$1 AND a.date=$2`, [req.user.school_id, on]);
+    if (req.user.role === "teacher") rows = rows.filter(await teaches(db.query, req.user));
+    res.json(rows.map(({ student_id, present }) => ({ student_id, present })));
   });
   api.post("/attendance", async (req, res) => {
     const records = Object.entries(req.body.records || {});
     if (!records.length || records.length > 500 || records.some(([, v]) => typeof v !== "boolean")) throw bad("Mark the students first.");
     const ids = records.map(([id]) => whole(id, "Student", { min: 1 }));
-    const mine = await db.query("SELECT id FROM students WHERE school_id=$1 AND id = ANY($2::int[])", [req.user.school_id, ids]);
+    let mine = await db.query("SELECT id, cls, section FROM students WHERE school_id=$1 AND id = ANY($2::int[])", [req.user.school_id, ids]);
+    if (req.user.role === "teacher") mine = mine.filter(await teaches(db.query, req.user));
     if (mine.length !== ids.length) throw new ApiError(404, "Student not found.");
     await db.tx(async (q) => {
       for (const [id, present] of records) {
         await q(`INSERT INTO attendance (school_id, student_id, date, present) VALUES ($1,$2,$3,$4)
                  ON CONFLICT (student_id, date) DO UPDATE SET present = excluded.present`, [req.user.school_id, Number(id), today(), present]);
       }
+      await audit(q, req.user, "attendance.saved", "attendance", null, { date: today(), marked: records.length, absent: records.filter(([, v]) => !v).map(([id]) => Number(id)) });
     });
     res.json({ ok: true });
   });

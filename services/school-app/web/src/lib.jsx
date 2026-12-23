@@ -82,5 +82,6 @@ export const Modal = ({ title, onClose, children }) => (
 export const Loading = ({ error }) => <p className={error ? "err" : "mut"}>{error || "Loading…"}</p>;
 export const rs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 export const nice = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+export const classOf = (s) => s.cls + (s.section ? `-${s.section}` : "");
 export const byClass = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 export const waLink = (phone, body) => `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;

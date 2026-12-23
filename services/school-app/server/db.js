@@ -46,9 +46,58 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS attendance (
   school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
   date TEXT NOT NULL, present BOOLEAN NOT NULL, PRIMARY KEY (student_id, date));
+CREATE TABLE IF NOT EXISTS classes (
+  school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (school_id, cls, section));
+CREATE TABLE IF NOT EXISTS subjects (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, UNIQUE (school_id, name));
+CREATE TABLE IF NOT EXISTS teacher_classes (
+  school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, cls, section));
+CREATE TABLE IF NOT EXISTS guardians (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS guardians_phone ON guardians (school_id, phone);
+CREATE TABLE IF NOT EXISTS student_guardians (
+  school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  guardian_id INTEGER NOT NULL REFERENCES guardians(id), relation TEXT NOT NULL DEFAULT '', is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+  verified_at TIMESTAMPTZ, verified_by INTEGER REFERENCES users(id), PRIMARY KEY (student_id, guardian_id));
+CREATE TABLE IF NOT EXISTS audit_events (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL, entity TEXT NOT NULL, entity_id INTEGER, detail TEXT NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS audit_school ON audit_events (school_id, id);
 `;
 
-const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance"];
+/* Changes to tables that already exist. Each is safe to run again. */
+const UPGRADES = `
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS academic_year TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS emergency_phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS dob TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS status TEXT;
+UPDATE students SET status = CASE WHEN active THEN 'active' ELSE 'withdrawn' END WHERE status IS NULL;
+ALTER TABLE students ALTER COLUMN status SET DEFAULT 'active';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.users'::regclass AND pg_get_constraintdef(oid) LIKE '%teacher%') THEN
+    ALTER TABLE ${SCHEMA}.users DROP CONSTRAINT IF EXISTS users_role_check;
+    ALTER TABLE ${SCHEMA}.users ADD CONSTRAINT users_role_check CHECK (role IN ('owner','principal','staff','teacher'));
+  END IF;
+END $$;
+/* Students added before guardians were their own records. */
+DO $$ DECLARE s RECORD; g INTEGER; BEGIN
+  FOR s IN SELECT * FROM students st WHERE NOT EXISTS (SELECT 1 FROM student_guardians l WHERE l.student_id = st.id) ORDER BY st.id LOOP
+    g := NULL;
+    IF s.phone <> '' THEN
+      SELECT id INTO g FROM guardians WHERE school_id = s.school_id AND phone = s.phone AND lower(name) = lower(s.parent) LIMIT 1;
+    END IF;
+    IF g IS NULL THEN INSERT INTO guardians (school_id, name, phone) VALUES (s.school_id, s.parent, s.phone) RETURNING id INTO g; END IF;
+    INSERT INTO student_guardians (school_id, student_id, guardian_id, is_primary) VALUES (s.school_id, s.id, g, TRUE);
+  END LOOP;
+END $$;
+`;
+
+const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
+  "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
@@ -59,6 +108,7 @@ SELECT pg_advisory_xact_lock(247);
 CREATE SCHEMA IF NOT EXISTS ${SCHEMA};
 SET LOCAL search_path TO ${SCHEMA};
 ${TABLES}
+${UPGRADES}
 ${TABLE_NAMES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join("\n")}
 `;
 

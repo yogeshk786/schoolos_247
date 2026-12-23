@@ -3,10 +3,12 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { api, useLoad, Form, Field, Loading, rs, nice } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
-import { Students, Admissions, Attendance, Messages, Settings } from "./school.jsx";
+import { Students, MyClasses, Admissions, Attendance, Messages, Settings, Activity } from "./school.jsx";
 
-const PAGES = { Dashboard, Students, "Fee structure": FeeStructure, "Pending fees": Dues, Admissions, Attendance, Messages, Settings };
-const OWNER_ONLY = ["Messages", "Settings"];
+const PAGES = { Dashboard, Students, "Fee structure": FeeStructure, "Pending fees": Dues, Admissions, Attendance, Messages, Activity, Settings };
+const TEACHER_PAGES = { Attendance, "My classes": MyClasses };
+/* Pages that need a permission. The server checks it too; this only hides what would be refused. */
+const NEEDS = { Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
 
 function SignIn({ onDone }) {
   const [creating, setCreating] = useState(false);
@@ -31,12 +33,14 @@ function App() {
   useEffect(() => { load(); }, [load]);
   if (me === undefined) return <p className="narrow mut">Loading…</p>;
   if (me === null) return <SignIn onDone={load} />;
-  const names = Object.keys(PAGES).filter((n) => me.user.role === "owner" || !OWNER_ONLY.includes(n));
-  const Page = PAGES[page];
+  const pages = me.user.role === "teacher" ? TEACHER_PAGES : PAGES;
+  const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));
+  const current = names.includes(page) ? page : names[0];
+  const Page = pages[current];
   return (
     <>
       <header><div><b>School247</b> · {me.school.name}</div><div className="row">{me.user.name}<button className="btn sm alt" onClick={async () => { await api("/logout", { method: "POST" }); setPage("Dashboard"); setMe(null); }}>Sign out</button></div></header>
-      <nav>{names.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => setPage(n)}>{n}</button>)}</nav>
+      <nav>{names.map((n) => <button key={n} className={n === current ? "on" : ""} onClick={() => setPage(n)}>{n}</button>)}</nav>
       <main><Page me={me} go={setPage} onChange={load} /></main>
     </>
   );
