@@ -13,11 +13,13 @@ import { noticeRoutes, reaches, current } from "./notices.js";
 import { academicRoutes, parseScale } from "./academics.js";
 import { parentRoutes, inviteRoutes } from "./parents.js";
 import { notify } from "./notify.js";
+import { todayRoutes } from "./today.js";
+import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const SESSION_DAYS = 14;
 
-export function createApp({ db, sender = { mode: "link" }, env = process.env, distDir }) {
+export function createApp({ db, sender = { mode: "link" }, env = process.env, distDir, assistant = createAssistant(env) }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", Number(env.TRUST_PROXY || 0));
@@ -159,7 +161,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   api.get("/me", async (req, res) => {
     const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale FROM schools WHERE id = $1", [req.user.school_id]);
-    res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: sender.mode, today: today() });
+    res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: sender.mode, ask: Boolean(assistant), today: today() });
   });
 
   api.put("/school", can("setup"), async (req, res) => {
@@ -185,6 +187,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   noticeRoutes(api, { db });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
+  todayRoutes(api, { db, accounts });
+  askRoutes(api, { db, accounts, assistant, limit });
 
   api.get("/students/:id", async (req, res) => {
     const a = await account(db.query, req.user.school_id, whole(req.params.id, "Student", { min: 1 }));

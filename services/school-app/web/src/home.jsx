@@ -1,5 +1,6 @@
 /* The first screen: what do you want to do, and what is waiting. Written for someone who does not use computers much. */
-import { useLoad, Loading, rs, classOf, byClass } from "./lib.jsx";
+import { useLoad, Loading, classOf, byClass } from "./lib.jsx";
+import { Ask, Today } from "./assistant.jsx";
 import { Icon } from "./shell.jsx";
 
 const Tile = ({ icon, title, text, onClick }) => (
@@ -39,35 +40,21 @@ function TeacherHome({ me, go }) {
 }
 
 function OfficeHome({ me, go }) {
-  const { data: d, error } = useLoad("/dashboard");
-  if (!d) return <Loading error={error} />;
-  const today = d.todayByMode.reduce((t, x) => t + x.total, 0);
-  const marked = Object.values(d.attendance).reduce((t, n) => t + n, 0);
+  const tile = (icon, title, text, ...to) => <Tile icon={icon} title={title} text={text} onClick={() => go(...to)} />;
+  const list = useLoad("/today");
   return (
     <>
       <h2>{hello()}, {me.user.name}</h2>
-      <h3>What do you want to do?</h3>
+      <Ask me={me} onDone={list.reload} />
+      <Today list={list} me={me} go={go} />
+      <h3>Or do it yourself</h3>
       <div className="grid">
-        <Tile icon="money" title="Collect a fee" text="Find the student and take payment" onClick={() => go("Collect fee")} />
-        <Tile icon="Students" title="Add a student" text={me.can.import ? "One student, or an Excel list" : "Write down the child's details"} onClick={() => go("Students", "add")} />
-        <Tile icon="Pending fees" title="Who has not paid?" text="See the list of pending fees" onClick={() => go("Pending fees")} />
-        <Tile icon="Admissions" title="New admission enquiry" text="Note down a parent who asked" onClick={() => go("Admissions")} />
-        <Tile icon="Attendance" title="Attendance" text="See or correct today's marks" onClick={() => go("Attendance")} />
-        {me.can.message && <Tile icon="Notices" title="Send a notice" text="Holiday, meeting or event" onClick={() => go("Notices")} />}
-      </div>
-      <div className="two">
-        <div className="card alerts"><h3>Waiting for you</h3>
-          {d.students === 0 && <Todo text="There are no students yet." button="Add students" onClick={() => go("Students")} />}
-          {d.pendingLeave > 0 && <Todo text={`${d.pendingLeave} leave request(s) need an answer.`} button="Answer" onClick={() => go("Leave")} />}
-          {d.followUps > 0 && <Todo text={`${d.followUps} admission parent(s) to call today.`} button="See them" onClick={() => go("Admissions")} />}
-          {d.overdue > 0 && <Todo text={`${rs(d.overdue)} of fees is late.`} button="See who" onClick={() => go("Pending fees")} />}
-          {!d.students || d.pendingLeave || d.followUps || d.overdue ? null : <p>Nothing is waiting. All done.</p>}
-        </div>
-        <div className="card"><h3>Today so far</h3>
-          <p>Money received: <b>{rs(today)}</b></p>
-          <p>{marked ? <>Present: <b>{(d.attendance.present || 0) + (d.attendance.late || 0)}</b> · Absent: <b>{d.attendance.absent || 0}</b></> : "Attendance has not been taken yet."}</p>
-          <button className="btn alt" onClick={() => go("Dashboard")}>See all numbers</button>
-        </div>
+        {tile("money", "Collect a fee", "Find the student and take payment", "Collect fee")}
+        {tile("Students", "Add a student", me.can.import ? "One student, or an Excel list" : "Write down the child's details", "Students", "add")}
+        {tile("Pending fees", "Who has not paid?", "See the list of pending fees", "Pending fees")}
+        {tile("Admissions", "New admission enquiry", "Note down a parent who asked", "Admissions")}
+        {tile("Attendance", "Attendance", "See or correct today's marks", "Attendance")}
+        {tile("Dashboard", "All numbers", "Fees, attendance and admissions", "Dashboard")}
       </div>
     </>
   );

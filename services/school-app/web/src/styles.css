@@ -159,5 +159,13 @@ input.mark{width:70px}
   table.cards td[data-label]::before{content:attr(data-label) ": ";color:var(--mut)}
   table.cards td:last-child{padding-top:8px}
 }
+.ask textarea{font-size:17px;resize:vertical}
+.ask .said{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.ask .said p{margin:4px 0;white-space:pre-wrap}
+.proposal{border:2px solid var(--g);border-radius:12px;padding:12px;margin:10px 0}
+.proposal p{white-space:pre-wrap;margin:0 0 10px}
+.todo{justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line)}
+.todo:last-child{border:0}
+.todo>span:first-child{flex:1;min-width:200px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{body{overflow:visible!important}header,nav,.side,.top,.noprint{display:none!important}.shell{display:block}body{background:#fff}.modal{position:static;background:none;padding:0}.modal>div{max-height:none;box-shadow:none}body:has(.modal) main>:not(.modal){display:none}}
