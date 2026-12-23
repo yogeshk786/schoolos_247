@@ -106,3 +106,59 @@ test("subject teachers type and are chased for their own subject; one exam cover
   assert.equal((await das(`/exams/${five}`)).status, 404, "nothing to do with class 5");
   assert.equal((await das("/subject-teachers")).status, 403);
 });
+
+test("date sheet: one per class or shared, no two papers at once, then hall tickets and the parent view", async (t) => {
+  const db = await openDb();
+  const server = createApp({ db, env: {} }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(async () => { server.close(); await db.close(); });
+  const client = () => {
+    let cookie = "";
+    return async (path, body, method = body ? "POST" : "GET") => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method, headers: { cookie, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+      cookie = res.headers.get("set-cookie")?.split(";")[0] || cookie;
+      return { status: res.status, body: await res.json() };
+    };
+  };
+  const owner = client();
+  await owner("/signup", { school: "Sheet School", name: "Owner", email: "sheet@example.test", password: "test-password-1" });
+  const kid = (await owner("/students", { name: "Asha", cls: "5", parent: "Mr P", phone: "5000000301" })).body.id;
+  await owner("/students", { name: "Chetan", cls: "6", parent: "Mr Q" });
+  await owner("/exams", { name: "Annual", date: "2099-03-01", subjects: "Maths:100, English:100", classes: [{ cls: "5" }, { cls: "6" }] });
+  const [five, six] = (await owner("/exams")).body.sort((x, y) => x.cls.localeCompare(y.cls)).map((e) => e.id);
+  assert.equal((await owner(`/exams/${five}/hall-tickets`)).status, 400, "no date sheet yet");
+
+  const save = (papers, all = true, id = five) => owner(`/exams/${id}/schedule`, { papers, all }, "PUT");
+  const paper = (subject, date, start = "", end = "") => ({ subject, date, start, end });
+  assert.equal((await save([paper("Maths", "2099-03-02"), paper("English", "2099-03-02")])).status, 400, "same day needs times");
+  assert.equal((await save([paper("Maths", "2099-03-02", "09:00", "12:00"), paper("English", "2099-03-02", "11:00", "13:00")])).status, 400, "overlap");
+  assert.equal((await save([paper("Maths", "2099-03-02", "12:00", "09:00")])).status, 400);
+  assert.equal((await owner(`/exams/${five}/schedule`)).body.papers.every((p) => !p.paper_date), true, "a refused sheet saves nothing");
+  const good = [paper("Maths", "2099-03-02", "09:00", "12:00"), paper("English", "2099-03-03", "09:00", "12:00")];
+  assert.equal((await save(good)).body.classes, 2);
+  assert.equal((await save(good)).body.classes, 0, "nothing changed");
+  assert.equal((await save([paper("Maths", "2099-03-05", "09:00", "12:00")], false, six)).body.classes, 1, "one class can differ");
+  assert.equal((await owner(`/exams/${five}/schedule`)).body.papers[0].paper_date, "2099-03-02");
+  assert.deepEqual((await owner("/exams")).body.map((e) => e.scheduled), [2, 2]);
+
+  const tickets = (await owner(`/exams/${five}/hall-tickets`)).body;
+  assert.deepEqual([tickets.students.map((s) => s.name), tickets.papers.map((p) => p.subject)], [["Asha"], ["Maths", "English"]]);
+
+  // The parent of a class 5 child sees class 5's sheet only, and is told about it.
+  const g = (await owner(`/students/${kid}`)).body.guardians[0];
+  await owner(`/students/${kid}/guardians/${g.id}/verify`, {});
+  const code = (await owner(`/students/${kid}/guardians/${g.id}/invite`, {})).body.code;
+  const parent = client();
+  await parent("/parent/activate", { phone: "5000000301", code, password: "test-parent-1" });
+  const seen = (await parent(`/parent/children/${kid}`)).body.datesheet;
+  assert.deepEqual(seen.map((e) => [e.name, e.papers.map((p) => p.paper_date)]), [["Annual", ["2099-03-02", "2099-03-03"]]]);
+  await save([paper("English", "2099-03-04", "09:00", "12:00")], false);
+  assert.match((await parent("/parent/me")).body.notifications[0].title, /date sheet/);
+
+  await owner("/users", { name: "T", email: "t@example.test", role: "teacher", classes: "6", password: "test-password-2" });
+  const teacher = client();
+  await teacher("/login", { email: "t@example.test", password: "test-password-2" });
+  assert.equal((await teacher(`/exams/${six}/schedule`, { papers: good, all: false }, "PUT")).status, 403);
+  assert.equal((await teacher(`/exams/${six}/hall-tickets`)).status, 200);
+  assert.equal((await teacher(`/exams/${five}/hall-tickets`)).status, 404);
+});

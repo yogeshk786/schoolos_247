@@ -141,8 +141,13 @@ export function parentRoutes({ db, limit, env }) {
     const results = [];
     for (const e of exams) results.push({ name: e.name, date: e.date, ...(await resultFor(db.query, sid, e.id, c.id)) });
     const fees = await req.app.locals.account(db.query, sid, c.id);
+    // Papers still to come, for this child's class.
+    const papers = await db.query(`SELECT e.id, e.name, s.subject, s.paper_date, s.start_time, s.end_time FROM exams e JOIN exam_subjects s ON s.exam_id = e.id
+      WHERE e.school_id=$1 AND e.cls=$2 AND (e.section='' OR e.section=$3) AND s.paper_date >= $4 ORDER BY s.paper_date, s.start_time, s.subject`, [sid, c.cls, c.section, today()]);
+    const datesheet = [...new Set(papers.map((p) => p.id))].map((id) => ({ name: papers.find((p) => p.id === id).name,
+      papers: papers.filter((p) => p.id === id).map(({ subject, paper_date, start_time, end_time }) => ({ subject, paper_date, start_time, end_time })) }));
     res.json({
-      attendance: days, homework, results,
+      attendance: days, homework, results, datesheet,
       fees: {
         balance: fees.balance,
         lines: fees.lines.map((l) => ({ title: l.title, net: l.net, open: l.open, due_date: l.due_date })),

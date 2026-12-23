@@ -179,5 +179,6 @@ input.mark{width:70px}
 @media print{
   :root,:root[data-theme=dark]{--card:#fff;--bg:#fff;--ink:#000;--mut:#333;--line:#bbb;--g2:#fff}
   .modal{display:block}.modal>div{overflow:visible;width:100%;border:0;padding:0}
-  .modal>div>.row.between{display:none}.report{break-inside:avoid;break-after:page;border:0;padding:0}.report:last-child{break-after:auto}}
+  .modal>div>.row.between{display:none}.report{break-inside:avoid;break-after:page;border:0;padding:0}.report:last-child{break-after:auto}
+  .report.ticket{break-after:auto;border:1px solid #999;padding:14px;margin-bottom:16px}.ticket .signs{margin-top:34px}}
 @media print{body{overflow:visible!important}header,nav,.side,.top,.noprint{display:none!important}.shell{display:block}body{background:#fff}.modal{position:static;background:none;padding:0}.modal>div{max-height:none;box-shadow:none}body:has(.modal) main>:not(.modal){display:none}}

@@ -159,6 +159,9 @@ export function useShown(list, resetKey) {
 export const Loading = ({ error }) => (error ? <p className="err">{error}</p> : <div className="loading"><Water /></div>);
 export const rs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 export const nice = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
+export const dayOf = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
+const clock = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+export const timeOf = (p) => (p.start_time ? clock(p.start_time) + (p.end_time ? ` to ${clock(p.end_time)}` : "") : "");
 export const classOf = (s) => s.cls + (s.section ? `-${s.section}` : "");
 export const byClass = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 export const waLink = (phone, body) => `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;

@@ -1,6 +1,6 @@
 /* Homework, exams and marks for staff and teachers. */
 import { useState } from "react";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, byClass, classOf } from "./lib.jsx";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf } from "./lib.jsx";
 
 /* The classes this person can write for: a teacher's own, or every class with students. */
 function useClasses() {
@@ -132,6 +132,76 @@ function SubjectTeachers({ classes }) {
   );
 }
 
+const Papers = ({ papers }) => (
+  <table><tbody>
+    <tr><th>Subject</th><th>Date</th><th>Time</th></tr>
+    {papers.map((p) => <tr key={p.subject}><td>{p.subject}</td><td>{dayOf(p.paper_date)}</td><td>{timeOf(p)}</td></tr>)}
+  </tbody></table>
+);
+
+/* When each paper is held. The owner or principal fills it in; everyone else reads and prints it. */
+function DateSheet({ id, me, onClose, onSaved }) {
+  const { data: d, error, reload } = useLoad(`/exams/${id}/schedule`);
+  const [edits, setEdits] = useState({});
+  const [all, setAll] = useState(true);
+  const { run, busy, notice } = useAction();
+  if (!d) return <Modal title="Date sheet" onClose={onClose}><Loading error={error} /></Modal>;
+  const value = (p, k) => edits[p.subject]?.[k] ?? p[k];
+  const set = (p, k, v) => setEdits({ ...edits, [p.subject]: { ...edits[p.subject], [k]: v } });
+  const sundays = d.papers.filter((p) => value(p, "paper_date") && new Date(value(p, "paper_date") + "T00:00").getDay() === 0).map((p) => p.subject);
+  const set_ = d.papers.filter((p) => p.paper_date);
+  return (
+    <Modal title={`Date sheet · ${d.exam.name}`} onClose={onClose}>
+      {me.can.academics && <div className="noprint">
+        <div className="wrap"><table><tbody>
+          <tr><th>Subject</th><th>Date</th><th>From</th><th>To</th></tr>
+          {d.papers.map((p) => <tr key={p.subject}><td>{p.subject}</td>
+            <td><input type="date" aria-label={`${p.subject} date`} value={value(p, "paper_date")} onChange={(e) => set(p, "paper_date", e.target.value)} /></td>
+            <td><input type="time" aria-label={`${p.subject} start time`} value={value(p, "start_time")} onChange={(e) => set(p, "start_time", e.target.value)} /></td>
+            <td><input type="time" aria-label={`${p.subject} end time`} value={value(p, "end_time")} onChange={(e) => set(p, "end_time", e.target.value)} /></td></tr>)}
+        </tbody></table></div>
+        {sundays.length > 0 && <p className="err">On a Sunday: {sundays.join(", ")}.</p>}
+        {d.group.length > 1 && <label className="row"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Use the same dates for all {d.group.length} classes: {d.group.map(classOf).join(", ")}</label>}
+        {notice}
+        <p><button className="btn" disabled={busy} onClick={() => run(async () => {
+          const papers = d.papers.map((p) => ({ subject: p.subject, date: value(p, "paper_date"), start: value(p, "start_time"), end: value(p, "end_time") }));
+          const r = await api(`/exams/${id}/schedule`, { method: "PUT", body: { papers, all: all && d.group.length > 1 } });
+          await reload(); setEdits({}); await onSaved();
+          return r.classes ? `Saved for ${r.classes} class(es). Parents with the app are told.` : "Nothing changed.";
+        })}>Save date sheet</button></p>
+      </div>}
+      {set_.length > 0 ? <>
+        <section className="report"><div className="report-head"><h2>{d.exam.name}</h2><b>Date sheet · Class {classOf(d.exam)}</b></div><Papers papers={set_} /></section>
+        <p className="noprint"><button className="btn alt" onClick={() => window.print()}>Print date sheet</button></p>
+      </> : <p className="mut">No dates have been set yet.</p>}
+    </Modal>
+  );
+}
+
+function HallTickets({ id, onClose }) {
+  const { data: d, error } = useLoad(`/exams/${id}/hall-tickets`);
+  return (
+    <Modal title="Hall tickets" onClose={onClose}>
+      {!d ? <Loading error={error} /> : (
+        <>
+          <p className="noprint row"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button><span className="mut">{d.students.length} hall ticket(s).</span></p>
+          {d.students.map((s) => (
+            <section className="report ticket" key={s.id}>
+              <div className="report-head"><h2>{d.school.name}</h2><b>Hall ticket · {d.exam.name}</b></div>
+              <table><tbody>
+                <tr><th>Student</th><td>{s.name}</td><th>Class</th><td>{classOf(s)}</td></tr>
+                <tr><th>Parent</th><td>{s.parent}</td><th>Admission no.</th><td>{s.admission_no || "-"}</td></tr>
+              </tbody></table>
+              <Papers papers={d.papers} />
+              <div className="signs"><span>Class teacher</span><span>Principal</span></div>
+            </section>
+          ))}
+        </>
+      )}
+    </Modal>
+  );
+}
+
 const KINDS = [["unit", "Unit test"], ["half", "Half-yearly"], ["annual", "Annual"], ["other", "Other (not counted)"]];
 const mark = (n) => (n === null ? "-" : n);
 
@@ -201,6 +271,8 @@ export function Exams({ me, sub, onChange }) {
   const { classes, error: classError } = useClasses();
   const [chosen, setChosen] = useState(Number(sub) || null);
   const [printing, setPrinting] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [tickets, setTickets] = useState(null);
   if (!data || !classes) return <Loading error={error || classError} />;
   return (
     <>
@@ -211,8 +283,11 @@ export function Exams({ me, sub, onChange }) {
           ? <select aria-label={`Type of ${e.name}, class ${classOf(e)}`} value={e.kind} onChange={async (ev) => { await api(`/exams/${e.id}/kind`, { method: "PUT", body: { kind: ev.target.value } }); await reload(); }}>
             <option value="">Choose type</option>{KINDS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           : KINDS.find(([k]) => k === e.kind)?.[1] || "-"}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
-          <td><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
+          <td><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
+            {e.scheduled > 0 && <><button className="btn sm alt" onClick={() => setTickets(e.id)}>Hall tickets</button>{" "}</>}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
       </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>
+      {sheet && <DateSheet id={sheet} me={me} onClose={() => setSheet(null)} onSaved={reload} />}
+      {tickets && <HallTickets id={tickets} onClose={() => setTickets(null)} />}
       {printing && <ReportCards id={printing} onClose={() => setPrinting(null)} />}
       {chosen && <MarkSheet key={chosen} id={chosen} me={me} onClose={() => { setChosen(null); reload(); }} />}
       {me.can.academics && classes.length > 0 && <div className="card"><h3>Create an exam</h3>

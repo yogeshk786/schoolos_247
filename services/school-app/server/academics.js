@@ -180,7 +180,9 @@ export function academicRoutes(api, { db }) {
     return out;
   };
   api.get("/exams", async (req, res) => {
-    const rows = await db.query("SELECT id, name, cls, section, date, kind, published_at FROM exams WHERE school_id=$1 ORDER BY date DESC, id DESC", [req.user.school_id]);
+    const rows = await db.query(`SELECT e.id, e.name, e.cls, e.section, e.date, e.kind, e.published_at,
+      (SELECT count(*)::int FROM exam_subjects s WHERE s.exam_id = e.id AND s.paper_date <> '') AS scheduled
+      FROM exams e WHERE e.school_id=$1 ORDER BY e.date DESC, e.id DESC`, [req.user.school_id]);
     res.json(await seen(db.query, req.user, rows));
   });
   api.get("/exams/pending", async (req, res) => res.json(await pendingMarks(db.query, req.user)));
@@ -211,6 +213,74 @@ export function academicRoutes(api, { db }) {
     const { grade_scale: _, ...header } = school;
     res.json({ school: header, exam, since, cards });
   });
+  /* ---------- date sheet: when each paper is held ---------- */
+  const papersOf = (q, school, examId) => q(`SELECT subject, max_marks, paper_date, start_time, end_time FROM exam_subjects
+    WHERE exam_id=$1 AND school_id=$2 ORDER BY (paper_date = ''), paper_date, start_time, subject`, [examId, school]);
+  /* The same exam made for other classes: same name and date. */
+  const groupOf = (q, exam) => q("SELECT id, name, cls, section FROM exams WHERE school_id=$1 AND lower(name)=lower($2) AND date=$3 ORDER BY cls, section, id", [exam.school_id, exam.name, exam.date]);
+  const clock = (v, label) => {
+    const t = text(v, label, { required: false, max: 5 });
+    if (t && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw bad(`${label} looks like 09:30.`);
+    return t;
+  };
+  api.get("/exams/:id/schedule", async (req, res) => {
+    const exam = await findExam(db.query, req);
+    res.json({ exam, group: (await groupOf(db.query, exam)).map(({ id, cls, section }) => ({ id, cls, section })), papers: await papersOf(db.query, req.user.school_id, exam.id) });
+  });
+  /* papers: [{ subject, date, start, end }]. With all, the same dates go to every class that has this exam. */
+  api.put("/exams/:id/schedule", can("academics"), async (req, res) => {
+    const list = req.body.papers;
+    if (!Array.isArray(list) || !list.length || list.length > 40) throw bad("Give a date for at least one paper.");
+    const papers = list.map((p) => {
+      const subject = text(p?.subject, "Subject", { max: 60 });
+      const day = p.date ? date(p.date, `${subject} date`) : "";
+      const start = clock(p.start, `${subject} start time`);
+      const end = clock(p.end, `${subject} end time`);
+      if (!day && (start || end)) throw bad(`Choose a date for ${subject}.`);
+      if (start && end && end <= start) throw bad(`${subject} must end after it starts.`);
+      if (end && !start) throw bad(`Give a start time for ${subject}.`);
+      return { subject, day, start, end };
+    });
+    const school = req.user.school_id;
+    const classes = await db.tx(async (q) => {
+      const exam = await findExam(q, req, "FOR UPDATE");
+      let done = 0;
+      for (const target of req.body.all ? await groupOf(q, exam) : [exam]) {
+        let changed = 0;
+        for (const p of papers) {
+          changed += (await q(`UPDATE exam_subjects SET paper_date=$1, start_time=$2, end_time=$3 WHERE exam_id=$4 AND school_id=$5 AND lower(subject)=lower($6)
+            AND (paper_date <> $1 OR start_time <> $2 OR end_time <> $3) RETURNING subject`, [p.day, p.start, p.end, target.id, school, p.subject])).length;
+        }
+        // One class cannot sit two papers at once.
+        const set = (await papersOf(q, school, target.id)).filter((p) => p.paper_date);
+        for (const [i, a] of set.entries()) for (const b of set.slice(i + 1)) {
+          if (a.paper_date !== b.paper_date) continue;
+          if (!a.start_time || !b.start_time) throw bad(`${a.subject} and ${b.subject} are on the same day. Give both a time.`);
+          if (a.start_time < (b.end_time || "24:00") && b.start_time < (a.end_time || "24:00")) throw bad(`Class ${target.cls}${target.section && `-${target.section}`}: ${a.subject} and ${b.subject} are at the same time.`);
+        }
+        if (!changed) continue;
+        done++;
+        const students = await studentsOf(q, school, target.cls, target.section);
+        await notify(q, school, students.map((s) => s.id), "exam", `${target.name}: the date sheet is out`);
+        await audit(q, req.user, "exam.scheduled", "exam", target.id, { papers: set.length });
+      }
+      return done;
+    });
+    res.json({ ok: true, classes });
+  });
+  /* A hall ticket for every student of the class, once the date sheet is made. */
+  api.get("/exams/:id/hall-tickets", async (req, res) => {
+    const exam = await findExam(db.query, req);
+    const school = req.user.school_id;
+    const { classTeacher } = await markRights(db.query, req.user);
+    const papers = (await papersOf(db.query, school, exam.id)).filter((p) => p.paper_date);
+    if (!papers.length) throw bad("Make the date sheet first.");
+    const all = await db.query("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [school, exam.cls, exam.section]);
+    const students = all.filter(classTeacher);
+    if (all.length && !students.length) throw new ApiError(403, "Only the class teacher or principal can print hall tickets.");
+    res.json({ school: await one(db.query, "SELECT name, address, phone FROM schools WHERE id=$1", [school]), exam, papers, students });
+  });
+
   /* subjects: "Maths:100, English:50". One exam is made for each class chosen; a class that already has it is skipped. */
   api.post("/exams", can("academics"), async (req, res) => {
     const b = req.body;

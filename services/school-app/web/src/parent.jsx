@@ -1,6 +1,6 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, useRoute, Form, Field, Loading, Logo, Splash, rs, nice, classOf } from "./lib.jsx";
+import { api, useRoute, Form, Field, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
@@ -27,7 +27,8 @@ const Home = ({ d, go }) => {
       {tile("Attendance", "Attendance", d.attendance.length ? `${Math.round((present / d.attendance.length) * 100)}%` : "–", `${present} of ${d.attendance.length} days`, "Attendance")}
       {tile("money", "Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : "All paid", "Fees")}
       {tile("Homework", "Homework", d.homework.length, d.homework[0]?.title || "Nothing yet", "Homework")}
-      {tile("Exams", "Results", d.results.length, d.results[0]?.name || "Nothing published", "Results")}
+      {tile("Exams", d.datesheet.length ? "Exams coming" : "Results", d.datesheet.length ? d.datesheet[0].papers.length : d.results.length,
+        d.datesheet.length ? `${d.datesheet[0].name}: first paper ${dayOf(d.datesheet[0].papers[0].paper_date)}` : d.results[0]?.name || "Nothing published", "Results")}
     </div>
   );
 };
@@ -47,6 +48,8 @@ function Fees({ d, school, child }) {
 
 const Results = ({ d }) => (
   <>
+    {d.datesheet.map((e) => <div className="card" key={e.name}><h3>{e.name}: date sheet</h3>
+      {e.papers.map((p) => <div className="item" key={p.subject}><b>{p.subject}</b><div>{dayOf(p.paper_date)}{timeOf(p) && ` · ${timeOf(p)}`}</div></div>)}</div>)}
     {d.results.map((r) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag">Grade {r.grade}</span></div>
       <div className="mut">{nice(r.date)} · {r.total} of {r.max} ({r.percent}%)</div>
       <table><tbody>{r.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.absent ? "Absent" : s.score ?? "–"} / {s.max_marks}</td></tr>)}</tbody></table></div>)}
