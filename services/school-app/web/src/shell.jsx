@@ -32,7 +32,7 @@ const GROUPS = [["Start", ["Home", "Collect fee", "Dashboard"]], ["People", ["St
 /* One plain line on each page saying what to do there. */
 const HELP = {
   "Collect fee": "Find the student, type the amount the parent gave, choose how they paid, then save.",
-  Students: "Press Open to see a student's fees and parents. Add new students at the bottom of this page.",
+  Students: "Press Open to see a student's fees and parents. Use the buttons at the top to add students.",
   Admissions: "Parents who asked about admission. Note each call so nobody is forgotten.",
   Attendance: "Everyone starts as Present. Tap Absent for children who did not come, then press Save attendance.",
   Leave: "Requests from parents. Press Approve or Refuse.",

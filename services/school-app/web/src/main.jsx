@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
-import { api, useLoad, Form, Field, Loading, rs, nice } from "./lib.jsx";
+import { api, useLoad, useRoute, Form, Field, Loading, rs, nice } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
 import { Students, MyClasses, Messages, Settings, Activity } from "./school.jsx";
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
@@ -39,7 +39,7 @@ function SignIn({ onDone }) {
 
 function App() {
   const [me, setMe] = useState(undefined);
-  const [page, setPage] = useState("Home");
+  const { page, sub, go } = useRoute();
   const load = useCallback(() => api("/me").then(setMe).catch(() => setMe(null)), []);
   useEffect(() => { load(); }, [load]);
   if (me === undefined) return <p className="narrow mut">Loading…</p>;
@@ -48,8 +48,8 @@ function App() {
   const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));
   const current = names.includes(page) ? page : names[0];
   const Page = pages[current];
-  const signOut = async () => { await api("/logout", { method: "POST" }); setPage("Home"); setMe(null); };
-  return <Shell me={me} names={names} current={current} go={setPage} onSignOut={signOut}><Page key={current} me={me} go={setPage} onChange={load} /></Shell>;
+  const signOut = async () => { await api("/logout", { method: "POST" }); go("Home"); setMe(null); };
+  return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></Shell>;
 }
 
 /* Public: the admission enquiry form. */

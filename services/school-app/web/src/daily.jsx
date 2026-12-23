@@ -98,7 +98,7 @@ const MARK = { present: "Present", absent: "Absent", late: "Late", excused: "Exc
 export function Attendance({ me }) {
   const teacher = me.user.role === "teacher";
   const [day, setDay] = useState(me.today);
-  const students = useLoad("/students");
+  const students = useLoad("/students?view=names");
   const marks = useLoad(`/attendance?view=full&date=${day}`);
   const [cls, setCls] = useState("");
   const [changes, setChanges] = useState({});
@@ -119,13 +119,16 @@ export function Attendance({ me }) {
       <h2>Attendance · {nice(day)}</h2>
       <div className="card">
         {!teacher && <label>Date<input type="date" value={day} max={me.today} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setChanges({}); } }} /></label>}
-        <div className="row">{classes.map((c) => <button key={c} className={`btn sm ${c === current ? "" : "alt"}`} onClick={() => setCls(c)}>Class {c}</button>)}</div>
+        {classes.length > 6
+          ? <label>Class<select value={current} onChange={(e) => setCls(e.target.value)}>{classes.map((c) => <option key={c} value={c}>Class {c}</option>)}</select></label>
+          : <div className="row">{classes.map((c) => <button key={c} className={`btn sm ${c === current ? "" : "alt"}`} onClick={() => setCls(c)}>Class {c}</button>)}</div>}
         {!classes.length && <p className="mut">No students to mark yet.</p>}
         <p className="mut">{done ? "Already saved. Changing a mark needs a reason." : "Everyone starts as present. Change only the others."}</p>
-        {group.length > 0 && <p><b>{group.filter((s) => mark(s.id) === "present").length}</b> present · <b>{group.filter((s) => mark(s.id) === "absent").length}</b> absent · {group.length} in class</p>}
         {group.map((s) => <div className="row between item" key={s.id}><span><b>{s.name}</b>{marks.data.onLeave.includes(s.id) && <span className="tag amb"> on leave</span>}</span>
           <span className="seg" role="group" aria-label={`Attendance for ${s.name}`}>{Object.entries(MARK).map(([k, v]) =>
             <button type="button" key={k} className={mark(s.id) === k ? `on ${k}` : ""} aria-pressed={mark(s.id) === k} onClick={() => setChanges({ ...changes, [s.id]: k })}>{v}</button>)}</span></div>)}
+        <div className="savebar">
+        {group.length > 0 && <p><b>{group.filter((s) => mark(s.id) === "present").length}</b> present · <b>{group.filter((s) => mark(s.id) === "absent").length}</b> absent · {group.length} in class</p>}
         {correcting && <label>Why is it being changed?<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
         {notice}
         {group.length > 0 && <p><button className="btn" disabled={busy || (correcting && !reason.trim())} onClick={() => run(async () => {
@@ -136,6 +139,7 @@ export function Attendance({ me }) {
           if (absent.length && me.can.message && day === me.today) setTell(absent);
           return `Saved for Class ${current}. ${absent.length} absent.`;
         })}>Save attendance</button></p>}
+        </div>
       </div>
       {tell && <Approval kind="absent" ids={tell} title="Tell parents of absent students" onClose={() => setTell(null)} />}
     </>
@@ -146,7 +150,7 @@ const LEAVE = { pending: "Waiting", approved: "Approved", rejected: "Refused", c
 
 export function Leave({ me }) {
   const { data, error, reload } = useLoad("/leave");
-  const students = useLoad("/students");
+  const students = useLoad("/students?view=names");
   const [note, setNote] = useState({});
   const { run, busy, notice } = useAction();
   if (!data || !students.data) return <Loading error={error || students.error} />;
@@ -178,7 +182,7 @@ export function Leave({ me }) {
 
 export function Notices({ me }) {
   const { data, error, reload } = useLoad("/notices");
-  const students = useLoad("/students");
+  const students = useLoad("/students?view=names");
   const [send, setSend] = useState(null);
   const { run, notice } = useAction();
   if (!data || !students.data) return <Loading error={error || students.error} />;

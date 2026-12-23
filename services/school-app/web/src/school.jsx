@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { readSheet } from "read-excel-file/browser";
-import { api, useLoad, useAction, Form, Field, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
+import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
 import { StudentAccount } from "./fees.jsx";
 
 const STUDENT_STATUS = [["active", "Studying here"], ["applicant", "Applicant"], ["transferred", "Transferred"], ["withdrawn", "Left"], ["alumni", "Passed out"]];
@@ -50,7 +50,7 @@ function Import({ onDone }) {
     setPreview({ rows, ...(await api("/students/import", { method: "POST", body: { rows, dryRun: true } })) });
   };
   return (
-    <div className="card"><h3>Import from Excel</h3>
+    <div>
       <p className="mut">Headings in the first row: Student name, Class, Parent name. Optional: Section, Phone, Emergency phone, Date of birth (YYYY-MM-DD), Admission no, Discount, Pending fee, Due date.</p>
       <label>Excel file (.xlsx)<input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; if (file) { setPreview(null); run(async () => check(await readSheet(file))); } }} /></label>
       <label>Or copy the cells in Excel and paste them here<textarea rows="4" value={paste} onChange={(e) => { setPaste(e.target.value); setPreview(null); }} /></label>
@@ -73,32 +73,42 @@ function Import({ onDone }) {
   );
 }
 
-export function Students({ me }) {
+export function Students({ me, sub }) {
   const { data, error, reload } = useLoad("/students");
   const [open, setOpen] = useState(null);
   const [edit, setEdit] = useState(null);
   const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(sub === "add");
+  const [importing, setImporting] = useState(false);
+  const list = (data || []).filter((s) => `${s.name} ${s.parent} ${classOf(s)} ${s.phone} ${s.admission_no}`.toLowerCase().includes(query.toLowerCase()));
+  const [shown, more] = useShown(list, query);
   if (!data) return <Loading error={error} />;
-  const list = data.filter((s) => `${s.name} ${s.parent} ${classOf(s)} ${s.phone} ${s.admission_no}`.toLowerCase().includes(query.toLowerCase()));
+  const stopAdding = () => { setAdding(false); history.replaceState(null, "", "#/Students"); };
   return (
     <>
-      <h2>Students ({data.length})</h2>
+      <div className="row between"><h2>Students ({data.length})</h2>
+        <div className="row">
+          <button className="btn" onClick={() => setAdding(true)}>Add a student</button>
+          {me.can.import && <button className="btn alt" onClick={() => setImporting(true)}>Import from Excel</button>}
+        </div></div>
       <div className="card">
         <label>Search<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-        <div className="wrap"><table><tbody>
+        <div className="wrap"><table className="cards"><tbody>
           <tr><th>Name</th><th>Class</th><th>Parent</th><th>Phone</th><th>Pending</th><th></th></tr>
-          {list.map((s) => <tr key={s.id}><td><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}</td><td>{classOf(s)}</td><td>{s.parent}</td><td>{s.phone}</td><td>{rs(s.balance)}</td>
+          {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}</td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{rs(s.balance)}</td>
             <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Open</button> <button className="btn sm alt" onClick={() => setEdit(s)}>Edit</button></td></tr>)}
         </tbody></table></div>
+        {more}
+        {!list.length && <p className="mut">{data.length ? "No student matches this." : "No students yet. Press Add a student."}</p>}
       </div>
-      {edit && <div className="card"><div className="row between"><h3>Edit {edit.name}</h3><button className="btn sm alt" onClick={() => setEdit(null)}>Close</button></div>
+      {edit && <Modal title={`Edit ${edit.name}`} onClose={() => setEdit(null)}>
         <Form key={edit.id} button="Save changes" reset={false} onSubmit={async (f) => { await api(`/students/${edit.id}`, { method: "PUT", body: studentBody(f) }); await reload(); return "Saved."; }}>
           {studentForm(edit)}
           <Field label="Status" name="status" options={STUDENT_STATUS} defaultValue={edit.status} />
-        </Form></div>}
-      <div className="card"><h3>Add a student</h3>
-        <Form button="Add student" onSubmit={async (f) => { await api("/students", { method: "POST", body: studentBody(f) }); await reload(); return "Added."; }}>{studentForm()}</Form></div>
-      {me.can.import && <Import onDone={reload} />}
+        </Form></Modal>}
+      {adding && <Modal title="Add a student" onClose={stopAdding}>
+        <Form button="Add student" onSubmit={async (f) => { await api("/students", { method: "POST", body: studentBody(f) }); await reload(); return "Added."; }}>{studentForm()}</Form></Modal>}
+      {importing && <Modal title="Import from Excel" onClose={() => setImporting(false)}><Import onDone={reload} /></Modal>}
       {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); reload(); }} />}
     </>
   );

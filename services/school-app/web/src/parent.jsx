@@ -1,6 +1,6 @@
 /* What a parent sees, designed for a phone. */
-import { useCallback, useEffect, useState } from "react";
-import { api, useAction, Form, Field, Loading, rs, nice, classOf } from "./lib.jsx";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, useRoute, Form, Field, Loading, rs, nice, classOf } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
@@ -86,23 +86,23 @@ function Child({ child, me, page, go }) {
 
 export function Parent() {
   const [me, setMe] = useState(undefined);
-  const [page, setPage] = useState("Home");
+  const route = useRoute();
+  const page = PAGES.includes(route.page) ? route.page : "Home";
+  const go = route.go;
   const [childId, setChildId] = useState(null);
-  const { run } = useAction();
   const load = useCallback(() => api("/parent/me").then(setMe).catch(() => setMe(null)), []);
   useEffect(() => { load(); }, [load]);
+  const last = useRef(page);
+  useEffect(() => { if (last.current === "Alerts" && page !== "Alerts") load(); last.current = page; }, [page, load]);
+  const signedIn = Boolean(me);
+  useEffect(() => { if (signedIn && page === "Alerts") api("/parent/notifications/read", { method: "POST" }).catch(() => {}); }, [signedIn, page]);
   if (me === undefined) return <p className="narrow mut">Loading…</p>;
   if (me === null) return <SignIn onDone={load} />;
   const child = me.children.find((c) => c.id === childId) || me.children[0];
   const unread = me.notifications.filter((n) => !n.read_at).length;
-  const go = (name) => {
-    setPage(name);
-    if (name === "Alerts" && unread) run(async () => { await api("/parent/notifications/read", { method: "POST" }); });
-    else if (page === "Alerts") load();
-  };
   return (
     <>
-      <header><div className="row"><span className="avatar">{initials(me.school.name)}</span><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); setPage("Home"); }}>Sign out</button></div></header>
+      <header><div className="row"><span className="avatar">{initials(me.school.name)}</span><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); go("Home"); }}>Sign out</button></div></header>
       <nav>{PAGES.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => go(n)}>{n}{n === "Alerts" && unread > 0 && ` (${unread})`}</button>)}</nav>
       <main>
         {me.children.length > 1 && <div className="row">{me.children.map((c) => <button key={c.id} className={`btn sm ${c.id === child.id ? "" : "alt"}`} onClick={() => setChildId(c.id)}>{c.name}</button>)}</div>}

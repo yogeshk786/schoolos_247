@@ -72,14 +72,75 @@ export const Field = ({ label, name, options, ...rest }) => (
   </label>
 );
 
-export const Modal = ({ title, onClose, children }) => (
-  <div className="modal" role="dialog" aria-label={title}>
-    <div>
-      <div className="row between"><h3>{title}</h3><button className="btn sm alt noprint" onClick={onClose}>Close</button></div>
-      {children}
+/* Open pop-ups, newest last, so Escape and Tab only act on the one in front. */
+const openModals = [];
+
+export function Modal({ title, onClose, children }) {
+  const box = useRef(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const own = box.current;
+    const before = document.activeElement;
+    openModals.push(own);
+    document.body.style.overflow = "hidden";
+    own.focus();
+    const key = (e) => {
+      if (openModals.at(-1) !== own) return;
+      if (e.key === "Escape") { e.preventDefault(); close.current(); }
+      if (e.key !== "Tab") return;
+      const stops = [...own.querySelectorAll("a[href],button,input,select,textarea,summary")].filter((el) => !el.disabled && el.offsetParent);
+      const edge = e.shiftKey ? stops[0] : stops.at(-1);
+      if (!own.contains(document.activeElement) || document.activeElement === edge || (e.shiftKey && document.activeElement === own)) {
+        e.preventDefault();
+        (e.shiftKey ? stops.at(-1) : stops[0])?.focus();
+      }
+    };
+    addEventListener("keydown", key);
+    return () => {
+      removeEventListener("keydown", key);
+      openModals.splice(openModals.indexOf(own), 1);
+      if (!openModals.length) document.body.style.overflow = "";
+      before?.focus?.();
+    };
+  }, []);
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={box} tabIndex="-1">
+        <div className="row between"><h3>{title}</h3><button className="btn sm alt noprint" onClick={onClose}>Close</button></div>
+        {children}
+      </div>
     </div>
-  </div>
-);
+  );
+}
+
+/* The screen is kept in the address (#/Students), so refresh, Back and bookmarks work. */
+const readRoute = () => {
+  try {
+    const [page = "", sub = ""] = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+    return { page, sub };
+  } catch { return { page: "", sub: "" }; }
+};
+export function useRoute() {
+  const [route, setRoute] = useState(readRoute);
+  useEffect(() => {
+    const changed = () => { setRoute(readRoute()); scrollTo(0, 0); };
+    addEventListener("hashchange", changed);
+    return () => removeEventListener("hashchange", changed);
+  }, []);
+  const go = useCallback((page, sub) => { location.hash = "/" + [page, sub].filter(Boolean).map(encodeURIComponent).join("/"); }, []);
+  return { ...route, go };
+}
+
+/* Long lists are drawn 50 rows at a time. Searching still looks through all of them. */
+export function useShown(list, resetKey) {
+  const [limit, setLimit] = useState(50);
+  useEffect(() => { setLimit(50); }, [resetKey]);
+  const more = list.length > limit && (
+    <p className="row"><span className="mut">Showing {limit} of {list.length}.</span><button className="btn sm alt" onClick={() => setLimit(limit + 50)}>Show 50 more</button></p>
+  );
+  return [list.slice(0, limit), more];
+}
 
 export const Loading = ({ error }) => <p className={error ? "err" : "mut"}>{error || "Loading…"}</p>;
 export const rs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");

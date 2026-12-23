@@ -6,7 +6,7 @@ const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const Steps = ({ at }) => <div className="steps">{["1. Find student", "2. Amount", "3. Check and save"].map((s, i) => <span key={s} className={i === at ? "on" : ""}>{s}</span>)}</div>;
 
 export function CollectFee() {
-  const { data, error, reload } = useLoad("/students");
+  const { data, error, reload } = useLoad("/students?view=owing");
   const [search, setSearch] = useState("");
   const [student, setStudent] = useState(null);
   const [amount, setAmount] = useState("");

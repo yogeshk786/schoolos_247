@@ -49,7 +49,7 @@ function OfficeHome({ me, go }) {
       <h3>What do you want to do?</h3>
       <div className="grid">
         <Tile icon="money" title="Collect a fee" text="Find the student and take payment" onClick={() => go("Collect fee")} />
-        <Tile icon="Students" title="Add a student" text={me.can.import ? "One student, or an Excel list" : "Write down the child's details"} onClick={() => go("Students")} />
+        <Tile icon="Students" title="Add a student" text={me.can.import ? "One student, or an Excel list" : "Write down the child's details"} onClick={() => go("Students", "add")} />
         <Tile icon="Pending fees" title="Who has not paid?" text="See the list of pending fees" onClick={() => go("Pending fees")} />
         <Tile icon="Admissions" title="New admission enquiry" text="Note down a parent who asked" onClick={() => go("Admissions")} />
         <Tile icon="Attendance" title="Attendance" text="See or correct today's marks" onClick={() => go("Attendance")} />

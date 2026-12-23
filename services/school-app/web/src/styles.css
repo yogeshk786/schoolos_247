@@ -129,5 +129,18 @@ input.mark{width:70px}
   .auth{display:block}.hero{display:none}
   .two{grid-template-columns:1fr}
 }
+.savebar{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-top:10px}
+.savebar p{margin:0 0 10px}
+.modal .card{box-shadow:none}
+@media (max-width:600px){
+  nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px 8px}
+  nav button{padding:7px 2px;font-size:13px}
+  table.cards,table.cards tbody{display:block}
+  table.cards tr:first-child{display:none}
+  table.cards tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
+  table.cards td{display:block;border:0;padding:2px 0;white-space:normal}
+  table.cards td[data-label]::before{content:attr(data-label) ": ";color:var(--mut)}
+  table.cards td:last-child{padding-top:8px}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media print{header,nav,.side,.top,.noprint{display:none!important}.shell{display:block}body{background:#fff}.modal{position:static;background:none;padding:0}.modal>div{max-height:none;box-shadow:none}body:has(.modal) main>:not(.modal){display:none}}
+@media print{body{overflow:visible!important}header,nav,.side,.top,.noprint{display:none!important}.shell{display:block}body{background:#fff}.modal{position:static;background:none;padding:0}.modal>div{max-height:none;box-shadow:none}body:has(.modal) main>:not(.modal){display:none}}

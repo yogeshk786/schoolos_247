@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { STAGE } from "./daily.jsx";
 import { ACTIONS } from "./school.jsx";
 import { Icon } from "./shell.jsx";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
+import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
 
 const Meter = ({ label, value, share }) => (
   <div className="meter" title={`${label}: ${value}`}>
@@ -192,12 +192,13 @@ function downloadCsv(rows) {
 }
 
 export function Dues({ me }) {
-  const { data, error, reload } = useLoad("/students");
+  const { data, error, reload } = useLoad("/students?view=owing");
   const [open, setOpen] = useState(null);
   const [remind, setRemind] = useState(false);
   const [cls, setCls] = useState("");
+  const list = (data || []).filter((s) => s.balance > 0 && (!cls || s.cls === cls)).sort((a, b) => b.daysLate - a.daysLate);
+  const [shown, more] = useShown(list, cls);
   if (!data) return <Loading error={error} />;
-  const list = data.filter((s) => s.balance > 0 && (!cls || s.cls === cls)).sort((a, b) => b.daysLate - a.daysLate);
   const late = list.filter((s) => s.overdue > 0 && s.active);
   return (
     <>
@@ -208,12 +209,13 @@ export function Dues({ me }) {
         </div></div>
       <div className="card">
         <label>Class<select value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{[...new Set(data.map((s) => s.cls))].sort(byClass).map((c) => <option key={c}>{c}</option>)}</select></label>
-        <div className="wrap"><table><tbody>
+        <div className="wrap"><table className="cards"><tbody>
           <tr><th>Student</th><th>Class</th><th>Parent</th><th>Pending</th><th>Status</th><th></th></tr>
-          {list.map((s) => <tr key={s.id}><td><b>{s.name}</b></td><td>{s.cls}</td><td>{s.parent}</td><td>{rs(s.balance)}</td>
+          {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b></td><td data-label="Class">{s.cls}</td><td data-label="Parent">{s.parent}</td><td data-label="Pending">{rs(s.balance)}</td>
             <td>{s.daysLate > 0 ? <span className="tag red">{s.daysLate} days overdue</span> : <span className="tag amb">Due {nice(s.oldestDue)}</span>}</td>
             <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Record payment</button></td></tr>)}
         </tbody></table></div>
+        {more}
         {!list.length && <p className="mut">No pending fees.</p>}
       </div>
       {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); reload(); }} />}

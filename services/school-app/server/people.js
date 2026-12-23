@@ -92,7 +92,14 @@ async function updateStudent(q, user, id, body) {
 export function peopleRoutes(api, { db, accounts }) {
   /* ---------- students ---------- */
   api.get("/students", async (req, res) => {
-    if (req.user.role !== "teacher") return res.json(await accounts(req.user.school_id));
+    if (req.user.role !== "teacher") {
+      // Screens that only need names, or only who owes money, ask for just that.
+      if (req.query.view === "names") return res.json(await db.query("SELECT id, name, cls, section, active FROM students WHERE school_id=$1 ORDER BY cls, name, id", [req.user.school_id]));
+      const list = await accounts(req.user.school_id);
+      if (req.query.view !== "owing") return res.json(list);
+      const keep = ["id", "name", "cls", "section", "parent", "phone", "active", "balance", "overdue", "daysLate", "oldestDue"];
+      return res.json(list.filter((s) => s.balance > 0).map((s) => Object.fromEntries(keep.map((k) => [k, s[k]]))));
+    }
     // Teachers get their own classes only, with no fee or contact details.
     const mine = await teaches(db.query, req.user);
     const rows = await db.query("SELECT id, name, cls, section, parent, admission_no, status, active FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [req.user.school_id]);
