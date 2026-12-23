@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
-import { api, useLoad, useRoute, Form, Field, Loading, rs, nice } from "./lib.jsx";
+import { api, useLoad, useRoute, Form, Field, Loading, Logo, Splash, rs, nice } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
 import { Students, MyClasses, Messages, Settings, Activity } from "./school.jsx";
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
@@ -20,7 +20,7 @@ function SignIn({ onDone }) {
   const [creating, setCreating] = useState(false);
   return (
     <div className="auth">
-    <div className="hero"><span className="logo">S2</span><h1>Run your school from one place.</h1>
+    <div className="hero"><Logo /><h1>Run your school from one place.</h1>
       <ul><li>Admissions, attendance and leave</li><li>Fees, receipts and reminders</li><li>Homework, exams and parent access</li></ul></div>
     <div className="narrow"><h2>School247</h2><div className="card">
       <h3>{creating ? "Register your school" : "Sign in"}</h3>
@@ -42,7 +42,7 @@ function App() {
   const { page, sub, go } = useRoute();
   const load = useCallback(() => api("/me").then(setMe).catch(() => setMe(null)), []);
   useEffect(() => { load(); }, [load]);
-  if (me === undefined) return <p className="narrow mut">Loading…</p>;
+  if (me === undefined) return <Splash />;
   if (me === null) return <SignIn onDone={load} />;
   const pages = me.user.role === "teacher" ? TEACHER_PAGES : PAGES;
   const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));

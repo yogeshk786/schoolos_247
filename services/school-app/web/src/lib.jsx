@@ -1,4 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import logo from "./logo.png";
+
+export const Logo = () => <img className="brandmark" src={logo} alt="" />;
+
+/* The logo filling with blue from the bottom up, like water. Shown while anything is loading or saving. */
+export function Water({ size = 72, label = "Loading…" }) {
+  return (
+    <span className="water" role="status" style={{ "--s": `${size}px` }}>
+      <span className="water-mark"><img src={logo} alt="" /><img className="fill" src={logo} alt="" /></span>
+      <span className="hide">{label}</span>
+    </span>
+  );
+}
+export const Splash = () => <div className="loading full"><Water size={96} /></div>;
 
 export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch((import.meta.env.VITE_API_BASE || "/api") + path, {
@@ -40,7 +54,7 @@ export function useAction() {
       setBusy(false);
     }
   };
-  const notice = <>{error && <p className="err" role="alert">{error}</p>}{done && <p className="ok" role="status">{done}</p>}</>;
+  const notice = <>{busy && <Water size={36} label="Please wait…" />}{error && <p className="err" role="alert">{error}</p>}{done && <p className="ok" role="status">{done}</p>}</>;
   return { run, busy, notice };
 }
 
@@ -142,7 +156,7 @@ export function useShown(list, resetKey) {
   return [list.slice(0, limit), more];
 }
 
-export const Loading = ({ error }) => <p className={error ? "err" : "mut"}>{error || "Loading…"}</p>;
+export const Loading = ({ error }) => (error ? <p className="err">{error}</p> : <div className="loading"><Water /></div>);
 export const rs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 export const nice = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 export const classOf = (s) => s.cls + (s.section ? `-${s.section}` : "");

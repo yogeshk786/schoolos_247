@@ -1,5 +1,6 @@
 /* The frame around the staff app: sidebar, top bar, quick jump (Ctrl+K) and light or dark colours. */
 import { useEffect, useState } from "react";
+import { Logo } from "./lib.jsx";
 
 const ICONS = {
   Home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
@@ -94,7 +95,7 @@ export function Shell({ me, names, current, go, onSignOut, children }) {
   return (
     <div className="shell">
       <aside className={`side ${menu ? "open" : ""}`}>
-        <div className="brand"><span className="logo">S2</span>School247</div>
+        <div className="brand"><Logo />School247</div>
         {GROUPS.map(([title, pages]) => {
           const shown = pages.filter((n) => names.includes(n));
           return shown.length > 0 && <div key={title}><div className="group">{title}</div>

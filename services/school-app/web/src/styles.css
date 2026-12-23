@@ -16,7 +16,24 @@ a{color:var(--g)}
 .shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 .side{background:var(--side);color:var(--side-ink);padding:14px 12px;position:sticky;top:0;height:100vh;overflow:auto}
 .brand{display:flex;gap:10px;align-items:center;color:#fff;font-weight:700;font-size:17px;padding:4px 8px 10px}
-.logo{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#23a97d,#0f6b50);color:#fff;font-size:13px;flex:none}
+.brandmark{width:34px;height:34px;object-fit:contain;flex:none}
+.hero .brandmark{width:72px;height:72px;padding:7px;border-radius:18px;background:#fff}
+.loading{display:flex;justify-content:center;padding:28px 0}
+.loading.full{min-height:100vh;align-items:center;padding:0}
+.water{display:inline-flex;vertical-align:middle}
+.water-mark{position:relative;width:var(--s);height:var(--s)}
+.water-mark img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.water-mark img:first-child{filter:grayscale(1);opacity:.22}
+.water-mark .fill{
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 200' preserveAspectRatio='none'%3E%3Cpath d='M0 8C25 0 25 0 50 8S75 16 100 8V200H0Z'/%3E%3C/svg%3E") repeat-x;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 200' preserveAspectRatio='none'%3E%3Cpath d='M0 8C25 0 25 0 50 8S75 16 100 8V200H0Z'/%3E%3C/svg%3E") repeat-x;
+  -webkit-mask-size:var(--s) calc(var(--s) * 2);mask-size:var(--s) calc(var(--s) * 2);
+  animation:water 1.3s ease-in-out infinite}
+@keyframes water{
+  0%{-webkit-mask-position:0 var(--s);mask-position:0 var(--s)}
+  85%{-webkit-mask-position:calc(var(--s) * 1.7) calc(var(--s) * -.2);mask-position:calc(var(--s) * 1.7) calc(var(--s) * -.2)}
+  100%{-webkit-mask-position:calc(var(--s) * 2) calc(var(--s) * -.2);mask-position:calc(var(--s) * 2) calc(var(--s) * -.2)}}
+@media (prefers-reduced-motion:reduce){.water-mark .fill{animation:none;-webkit-mask:none;mask:none}}
 .group{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.6;margin:14px 8px 4px}
 .side button{display:flex;gap:10px;align-items:center;width:100%;border:0;background:none;color:inherit;text-align:left;padding:8px 10px;border-radius:8px}
 .side button:hover{background:#ffffff0f;color:#fff}

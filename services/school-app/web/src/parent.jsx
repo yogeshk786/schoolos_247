@@ -1,12 +1,12 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, useRoute, Form, Field, Loading, rs, nice, classOf } from "./lib.jsx";
+import { api, useRoute, Form, Field, Loading, Logo, Splash, rs, nice, classOf } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
   const [first, setFirst] = useState(false);
   return (
-    <div className="narrow"><div className="row"><span className="logo">S2</span><h2 style={{ margin: 0 }}>School247 for parents</h2></div><br /><div className="card">
+    <div className="narrow"><div className="row"><Logo /><h2 style={{ margin: 0 }}>School247 for parents</h2></div><br /><div className="card">
       <h3>{first ? "Set up your login" : "Sign in"}</h3>
       <Form key={String(first)} reset={false} button={first ? "Create login" : "Sign in"} onSubmit={async (f) => { await api(`/parent/${first ? "activate" : "login"}`, { method: "POST", body: f }); await onDone(); }}>
         <Field label="Your mobile number" name="phone" inputMode="tel" autoComplete="username" required />
@@ -96,7 +96,7 @@ export function Parent() {
   useEffect(() => { if (last.current === "Alerts" && page !== "Alerts") load(); last.current = page; }, [page, load]);
   const signedIn = Boolean(me);
   useEffect(() => { if (signedIn && page === "Alerts") api("/parent/notifications/read", { method: "POST" }).catch(() => {}); }, [signedIn, page]);
-  if (me === undefined) return <p className="narrow mut">Loading…</p>;
+  if (me === undefined) return <Splash />;
   if (me === null) return <SignIn onDone={load} />;
   const child = me.children.find((c) => c.id === childId) || me.children[0];
   const unread = me.notifications.filter((n) => !n.read_at).length;
