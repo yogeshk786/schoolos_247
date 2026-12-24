@@ -45,6 +45,7 @@ svg.ico{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .icon-btn:hover{border-color:var(--g);color:var(--g)}
 kbd{font:11px ui-monospace,monospace;border:1px solid var(--line);border-radius:5px;padding:1px 5px}
 .avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--g2);color:var(--g-strong);font-weight:700;flex:none}
+.me-btn{display:flex;gap:10px;align-items:center;border:0;background:none;padding:2px;border-radius:10px;text-align:left}.me-btn:hover .avatar{outline:2px solid var(--g)}
 .who{line-height:1.2}.who small{display:block;color:var(--mut);text-transform:capitalize}
 .burger,.shade{display:none}
 main{max-width:1240px;width:100%;margin:0 auto;padding:22px 24px 48px}

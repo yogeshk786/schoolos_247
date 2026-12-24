@@ -158,7 +158,7 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report", "enquiry.added": "Added an enquiry", "attendance.corrected": "Corrected attendance",
   "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
   "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice", "parent.invited": "Gave a parent a login code", "parent.access_removed": "Stopped a parent's access",
-  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet" };
+  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login" };
 
 export function Activity() {
   const { data, error } = useLoad("/audit");
@@ -191,9 +191,10 @@ function Structure() {
   );
 }
 
-function Staff() {
+function Staff({ me }) {
   const users = useLoad("/users");
-  const { run, notice } = useAction();
+  const { run, busy, notice } = useAction();
+  const [given, setGiven] = useState(null);
   const [role, setRole] = useState("teacher");
   return (
     <div className="card"><h3>Staff logins</h3>
@@ -202,7 +203,13 @@ function Staff() {
       <div className="wrap"><table><tbody>{users.data?.map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{ROLE[u.role]}{!u.active && " (removed)"}</td>
         <td>{u.role === "teacher" && u.active && <Form button="Save classes" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/classes`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
           <input aria-label={`Classes for ${u.name}`} name="classes" defaultValue={u.classes} placeholder="5-A, 6" /></Form>}</td>
-        <td>{u.role !== "owner" && u.active && <button className="btn sm alt" onClick={() => run(async () => { await api(`/users/${u.id}/disable`, { method: "POST" }); await users.reload(); })}>Remove</button>}</td></tr>)}</tbody></table></div>
+        <td>{u.active && u.id !== me.user.id && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { setGiven({ name: u.name, ...(await api(`/users/${u.id}/reset-password`, { method: "POST" })) }); })}>New password</button>}{" "}
+          {u.role !== "owner" && u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/disable`, { method: "POST" }); await users.reload(); })}>Remove</button>}
+          {!u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/enable`, { method: "POST" }); await users.reload(); })}>Restore</button>}</td></tr>)}</tbody></table></div>
+      {given && <Modal title={`New password for ${given.name}`} onClose={() => setGiven(null)}>
+        <p>Temporary password:</p><p className="num" style={{ userSelect: "all" }}>{given.password}</p>
+        <p>Tell {given.name} in person or by phone. They will be asked to choose their own password when they sign in.</p>
+        <p className="mut">It is shown only this once. Their old password no longer works, and they have been signed out everywhere.</p></Modal>}
       <Form button="Add login" onSubmit={async (f) => { await api("/users", { method: "POST", body: f }); await users.reload(); return "Added."; }}>
         <div className="form"><Field label="Name" name="name" required /><Field label="Email" name="email" type="email" required /><Field label="Password (8+ characters)" name="password" type="password" minLength="8" autoComplete="new-password" required />
           <Field label="Role" name="role" value={role} onChange={(e) => setRole(e.target.value)} options={["teacher", "staff", "principal"].map((r) => [r, ROLE[r]])} />
@@ -225,7 +232,7 @@ export function Settings({ me, onChange }) {
             <Field label="Message language" name="lang" defaultValue={me.school.lang} options={[["en", "English"], ["hi", "Hindi"]]} /></div>
         </Form></div>}
       {me.can.structure && <Structure />}
-      {me.can.setup && <Staff />}
+      {me.can.setup && <Staff me={me} />}
     </>
   );
 }

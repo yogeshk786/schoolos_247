@@ -141,12 +141,29 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   const api = express.Router();
   api.use(async (req, _res, next) => {
     req.user = await one(db.query,
-      `SELECT u.id, u.name, u.email, u.role, u.school_id FROM sessions s JOIN users u ON u.id = s.user_id
+      `SELECT u.id, u.name, u.email, u.role, u.school_id, u.must_change FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, [sha(sid(req))]);
     if (!req.user) throw new ApiError(401, "Please sign in.");
+    // Someone given a temporary password can do nothing else until they choose their own.
+    if (req.user.must_change && !["GET /me", "POST /me/password"].includes(`${req.method} ${req.path}`)) throw new ApiError(403, "Choose a new password first.");
     next();
   });
   api.use(teacherGate);
+
+  api.post("/me/password", limit("password", 8, 15, { failuresOnly: true }), async (req, res) => {
+    const { password_hash: stored } = await one(db.query, "SELECT password_hash FROM users WHERE id=$1", [req.user.id]);
+    // 400, not 401: the session is fine, only the typed password is wrong.
+    if (!(await checkPassword(req.body.current, stored))) throw bad("Your current password is wrong.");
+    if (req.body.password === req.body.current) throw bad("Choose a password different from the old one.");
+    const hash = await hashPassword(req.body.password);
+    await db.tx(async (q) => {
+      await q("UPDATE users SET password_hash=$1, must_change=FALSE WHERE id=$2", [hash, req.user.id]);
+      // Anyone else signed in as this person is signed out.
+      await q("DELETE FROM sessions WHERE user_id=$1 AND token_hash <> $2", [req.user.id, sha(sid(req))]);
+      await audit(q, req.user, "password.changed", "user", req.user.id);
+    });
+    res.json({ ok: true });
+  });
 
   /* Loads a whole school's accounts in three queries. */
   async function accounts(schoolId) {

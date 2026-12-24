@@ -24,7 +24,7 @@ export const can = (permission) => (req, _res, next) =>
   next(PERMISSIONS[permission].includes(req.user.role) ? undefined : new ApiError(403, "You do not have permission to do this."));
 
 /* Teachers are refused everything that is not listed here, so a new route is closed to them until someone opens it. */
-const TEACHER_ROUTES = [/^GET \/me$/, /^GET \/students$/, /^GET \/attendance$/, /^POST \/attendance$/, /^GET \/homework$/, /^POST \/homework$/,
+const TEACHER_ROUTES = [/^GET \/me$/, /^POST \/me\/password$/, /^GET \/students$/, /^GET \/attendance$/, /^POST \/attendance$/, /^GET \/homework$/, /^POST \/homework$/,
   /^POST \/homework\/\d+\/withdraw$/, /^GET \/exams$/, /^GET \/final$/, /^GET \/exams\/pending$/, /^GET \/exams\/\d+\/report-cards$/, /^GET \/exams\/\d+\/schedule$/, /^GET \/exams\/\d+\/hall-tickets$/, /^GET \/exams\/\d+$/, /^PUT \/exams\/\d+\/marks$/];
 export const teacherGate = (req, _res, next) =>
   next(req.user.role !== "teacher" || TEACHER_ROUTES.some((r) => r.test(`${req.method} ${req.path.replace(/\/+$/, "")}`))

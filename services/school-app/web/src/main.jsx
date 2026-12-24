@@ -10,6 +10,7 @@ import { Parent } from "./parent.jsx";
 import { Home } from "./home.jsx";
 import { CollectFee } from "./collect.jsx";
 import { Shell, useTheme } from "./shell.jsx";
+import { PasswordForm } from "./password.jsx";
 
 const PAGES = { Home, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
 const TEACHER_PAGES = { Home, Attendance, Homework, Exams, "My classes": MyClasses };
@@ -44,11 +45,16 @@ function App() {
   useEffect(() => { load(); }, [load]);
   if (me === undefined) return <Splash />;
   if (me === null) return <SignIn onDone={load} />;
+  const signOut = async () => { await api("/logout", { method: "POST" }); go("Home"); setMe(null); };
+  if (me.user.must_change) return (
+    <div className="narrow"><h2>Choose your own password</h2>
+      <div className="card"><p>Hello {me.user.name}. You were given a temporary password. Choose your own now; nobody else will know it.</p><PasswordForm given onDone={load} /></div>
+      <button className="btn alt" onClick={signOut}>Sign out</button></div>
+  );
   const pages = me.user.role === "teacher" ? TEACHER_PAGES : PAGES;
   const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));
   const current = names.includes(page) ? page : names[0];
   const Page = pages[current];
-  const signOut = async () => { await api("/logout", { method: "POST" }); go("Home"); setMe(null); };
   return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></Shell>;
 }
 

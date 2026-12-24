@@ -1,5 +1,5 @@
 /* Students, their families, the school's structure, staff logins and the activity log. */
-import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassword } from "./util.js";
+import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassword, tempPassword } from "./util.js";
 import { ROLES, can, teaches, audit } from "./access.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
@@ -275,9 +275,31 @@ export function peopleRoutes(api, { db, accounts }) {
     const id = whole(req.params.id, "User", { min: 1 });
     await db.tx(async (q) => {
       const rows = await q("UPDATE users SET active = FALSE WHERE id=$1 AND school_id=$2 AND role <> 'owner' RETURNING id", [id, req.user.school_id]);
-      if (rows.length) await audit(q, req.user, "user.removed", "user", id);
+      if (rows.length) { await q("DELETE FROM sessions WHERE user_id=$1", [id]); await audit(q, req.user, "user.removed", "user", id); }
     });
     res.json({ ok: true });
+  });
+
+  api.post("/users/:id/enable", can("setup"), async (req, res) => {
+    const id = whole(req.params.id, "User", { min: 1 });
+    const rows = await db.query("UPDATE users SET active = TRUE WHERE id=$1 AND school_id=$2 AND NOT active RETURNING id", [id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Login not found.");
+    await audit(db.query, req.user, "user.restored", "user", id);
+    res.json({ ok: true });
+  });
+  /* The owner gives someone a temporary password. It is returned once and never stored in readable form. */
+  api.post("/users/:id/reset-password", can("setup"), async (req, res) => {
+    const id = whole(req.params.id, "User", { min: 1 });
+    if (id === req.user.id) throw bad("Change your own password from your name at the top of the screen.");
+    const password = tempPassword();
+    const hash = await hashPassword(password);
+    await db.tx(async (q) => {
+      const rows = await q("UPDATE users SET password_hash=$1, must_change=TRUE WHERE id=$2 AND school_id=$3 AND active RETURNING id", [hash, id, req.user.school_id]);
+      if (!rows.length) throw new ApiError(404, "Login not found.");
+      await q("DELETE FROM sessions WHERE user_id=$1", [id]);
+      await audit(q, req.user, "password.reset", "user", id);
+    });
+    res.json({ password });
   });
 
   /* ---------- activity log ---------- */

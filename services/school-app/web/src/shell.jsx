@@ -1,6 +1,7 @@
 /* The frame around the staff app: sidebar, top bar, quick jump (Ctrl+K) and light or dark colours. */
 import { useEffect, useState } from "react";
-import { Logo } from "./lib.jsx";
+import { Logo, Modal } from "./lib.jsx";
+import { PasswordForm } from "./password.jsx";
 
 const ICONS = {
   Home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
@@ -82,6 +83,7 @@ function Jump({ names, go, onClose }) {
 export function Shell({ me, names, current, go, onSignOut, children }) {
   const [menu, setMenu] = useState(false);
   const [jump, setJump] = useState(false);
+  const [account, setAccount] = useState(false);
   const toggleTheme = useTheme();
   useEffect(() => {
     const key = (e) => {
@@ -109,12 +111,16 @@ export function Shell({ me, names, current, go, onSignOut, children }) {
           <span className="school">{me.school.name}</span>
           <button className="icon-btn" onClick={() => setJump(true)}><Icon name="search" /><span className="wide">Jump to…</span><kbd className="wide">Ctrl K</kbd></button>
           <button className="icon-btn" aria-label="Switch light or dark" onClick={toggleTheme}><Icon name="moon" /></button>
-          <span className="avatar">{initials(me.user.name)}</span>
-          <span className="who">{me.user.name}<small>{me.user.role}</small></span>
+          <button className="me-btn" aria-label={`${me.user.name}: change my password`} title="Change my password" onClick={() => setAccount(true)}>
+            <span className="avatar">{initials(me.user.name)}</span>
+            <span className="who">{me.user.name}<small>{me.user.role}</small></span>
+          </button>
           <button className="btn sm alt" onClick={onSignOut}>Sign out</button>
         </div>
         <main>{HELP[current] && <p className="help noprint">{HELP[current]}</p>}{children}</main>
       </div>
+      {account && <Modal title="Change my password" onClose={() => setAccount(false)}>
+        <p className="mut">{me.user.name} · {me.user.email}</p><PasswordForm /></Modal>}
       {jump && <Jump names={names} go={open} onClose={() => setJump(false)} />}
     </div>
   );

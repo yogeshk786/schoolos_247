@@ -1,4 +1,4 @@
-import { randomBytes, createHash, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, createHash, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 export class ApiError extends Error {
@@ -46,6 +46,8 @@ export function phone(value, { required = false } = {}) {
   return d;
 }
 
+/* A password to read out to someone: no letters or digits that look alike. */
+export const tempPassword = () => Array.from({ length: 10 }, () => "abcdefghjkmnpqrstuvwxyz23456789"[randomInt(31)]).join("");
 export const token = () => randomBytes(18).toString("base64url");
 export const sha = (s) => createHash("sha256").update(s).digest("hex");
 
