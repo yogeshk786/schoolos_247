@@ -321,6 +321,9 @@ export function academicRoutes(api, { db }) {
       .filter((m) => { const s = all.find((x) => x.id === m.student_id); return req.user.role !== "teacher" || (s && rights.mine(s, m.subject)); });
     res.json({
       exam, subjects, marks,
+      // Totals and grades are shown only to someone who sees every subject of every child.
+      full: subjects.length === every.length && students.length === all.length && students.every((s) => every.every((x) => rights.mine(s, x.subject))),
+      scale: parseScale((await one(db.query, "SELECT grade_scale FROM schools WHERE id=$1", [req.user.school_id])).grade_scale),
       students: students.map((s) => ({ id: s.id, name: s.name, subjects: subjects.filter((x) => rights.mine(s, x.subject)).map((x) => x.subject) })),
     });
   });

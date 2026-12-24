@@ -1,5 +1,6 @@
 /* Homework, exams and marks for staff and teachers. */
 import { useState } from "react";
+import { ReportCard } from "./report.jsx";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf } from "./lib.jsx";
 
 /* The classes this person can write for: a teacher's own, or every class with students. */
@@ -54,16 +55,25 @@ function MarkSheet({ id, me, onClose }) {
   const saved = Object.fromEntries(d.marks.map((m) => [`${m.student_id}|${m.subject}`, m.absent ? "AB" : String(m.score)]));
   const value = (key) => changes[key] ?? saved[key] ?? "";
   const changed = Object.entries(changes).filter(([key, v]) => v.trim().toUpperCase() !== (saved[key] ?? ""));
+  // Worked out as the marks are typed, once every subject of a child has a mark or Ab.
+  const sum = (s) => {
+    const typed = d.subjects.map((x) => value(`${s.id}|${x.subject}`).trim().toUpperCase());
+    if (typed.some((v) => v !== "AB" && !/^(\d+(\.\d*)?|\.\d+)$/.test(v))) return null;
+    const total = Math.round(typed.reduce((t, v) => t + (v === "AB" ? 0 : Number(v)), 0) * 100) / 100;
+    const percent = Math.round((total / d.subjects.reduce((t, x) => t + x.max_marks, 0)) * 1000) / 10;
+    return { total, percent, grade: d.scale.find((b) => percent >= b.min).name };
+  };
   const save = () => api(`/exams/${id}/marks`, { method: "PUT", body: { reason, marks: changed.map(([key, score]) => { const [student, subject] = key.split("|"); return { student_id: Number(student), subject, score }; }) } });
   return (
     <div className="card">
       <div className="row between"><h3>{d.exam.name} · Class {classOf(d.exam)}</h3><button className="btn sm alt" onClick={onClose}>Close</button></div>
       <p className="mut">{published ? "Published. Parents can see these marks." : "Draft. Parents cannot see this yet. If a child was absent, press Ab."}</p>
       <div className="wrap"><table><tbody>
-        <tr><th>Student</th>{d.subjects.map((s) => <th key={s.subject}>{s.subject} ({s.max_marks})</th>)}</tr>
+        <tr><th>Student</th>{d.subjects.map((s) => <th key={s.subject}>{s.subject} ({s.max_marks})</th>)}{d.full && <><th>Total</th><th>%</th><th>Grade</th></>}</tr>
         {d.students.map((s) => <tr key={s.id}><td>{s.name}</td>{d.subjects.map((x) => { if (!s.subjects.includes(x.subject)) return <td key={x.subject}>-</td>; const key = `${s.id}|${x.subject}`; const absent = value(key).trim().toUpperCase() === "AB"; return <td key={x.subject}>
           <input className="mark" inputMode="decimal" aria-label={`${s.name}, ${x.subject}`} value={value(key)} disabled={!editable} onChange={(e) => setChanges({ ...changes, [key]: e.target.value })} />{" "}
-          <button type="button" className={`btn sm ${absent ? "" : "alt"}`} aria-label={`${s.name} absent for ${x.subject}`} aria-pressed={absent} disabled={!editable} onClick={() => setChanges({ ...changes, [key]: !absent ? "AB" : saved[key] === "AB" ? "" : saved[key] ?? "" })}>Ab</button></td>; })}</tr>)}
+          <button type="button" className={`btn sm ${absent ? "" : "alt"}`} aria-label={`${s.name} absent for ${x.subject}`} aria-pressed={absent} disabled={!editable} onClick={() => setChanges({ ...changes, [key]: !absent ? "AB" : saved[key] === "AB" ? "" : saved[key] ?? "" })}>Ab</button></td>; })}
+          {d.full && (() => { const t = sum(s); return <><td><b>{t ? t.total : "-"}</b></td><td>{t ? `${t.percent}%` : "-"}</td><td>{t ? <span className="tag">{t.grade}</span> : "-"}</td></>; })()}</tr>)}
       </tbody></table></div>
       {published && changed.length > 0 && <label>Why are published marks being changed?<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
       {notice}
@@ -84,23 +94,7 @@ function ReportCards({ id, onClose }) {
         <>
           <p className="noprint row"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button><span className="mut">{d.cards.length} report card(s), one on each page.</span></p>
           {d.cards.map((c) => (
-            <section className="report" key={c.id}>
-              <div className="report-head"><h2>{d.school.name}</h2><div>{[d.school.address, d.school.phone].filter(Boolean).join(" · ")}</div>
-                <b>Report card · {d.exam.name}{d.school.academic_year && ` · ${d.school.academic_year}`}</b></div>
-              <table><tbody>
-                <tr><th>Student</th><td>{c.name}</td><th>Class</th><td>{classOf(c)}</td></tr>
-                <tr><th>Parent</th><td>{c.parent}</td><th>Admission no.</th><td>{c.admission_no || "-"}</td></tr>
-              </tbody></table>
-              <table><tbody>
-                <tr><th>Subject</th><th>Maximum</th><th>Marks</th></tr>
-                {c.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.max_marks}</td><td>{s.absent ? "Absent" : s.score ?? "-"}</td></tr>)}
-                <tr><td><b>Total</b></td><td><b>{c.max}</b></td><td><b>{c.total}</b></td></tr>
-              </tbody></table>
-              <p>Percentage: <b>{c.percent}%</b> · Grade: <b>{c.grade}</b></p>
-              <p>Attendance since {nice(d.since)}: {c.attendance ? <b>{c.attendance.present} of {c.attendance.days} days</b> : "not recorded"}</p>
-              <p className="remarks">Remarks:</p>
-              <div className="signs"><span>Class teacher</span><span>Principal</span><span>Parent</span></div>
-            </section>
+            <ReportCard key={c.id} school={d.school} exam={d.exam} since={d.since} c={c} />
           ))}
           {!d.cards.length && <p className="mut">No marks were entered for this exam.</p>}
         </>
@@ -283,7 +277,7 @@ export function Exams({ me, sub, onChange }) {
           ? <select aria-label={`Type of ${e.name}, class ${classOf(e)}`} value={e.kind} onChange={async (ev) => { await api(`/exams/${e.id}/kind`, { method: "PUT", body: { kind: ev.target.value } }); await reload(); }}>
             <option value="">Choose type</option>{KINDS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           : KINDS.find(([k]) => k === e.kind)?.[1] || "-"}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
-          <td><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
+          <td className="acts"><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
             {e.scheduled > 0 && <><button className="btn sm alt" onClick={() => setTickets(e.id)}>Hall tickets</button>{" "}</>}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
       </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>
       {sheet && <DateSheet id={sheet} me={me} onClose={() => setSheet(null)} onSaved={reload} />}

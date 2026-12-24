@@ -8,6 +8,7 @@ import { ApiError, bad, text, whole, date, phone, token, sha, today, daysBetween
 import { can, audit } from "./access.js";
 import { current, reaches } from "./notices.js";
 import { resultFor } from "./academics.js";
+import { yearOf } from "./final.js";
 
 const SESSION_DAYS = 30;
 const CODE_DAYS = 7;
@@ -107,7 +108,7 @@ export function parentRoutes({ db, limit, env }) {
     next();
   });
 
-  const children = (p) => db.query(`SELECT s.id, s.name, s.cls, s.section, s.discount_percent FROM student_guardians l JOIN students s ON s.id = l.student_id
+  const children = (p) => db.query(`SELECT s.id, s.name, s.cls, s.section, s.discount_percent, s.parent, s.admission_no FROM student_guardians l JOIN students s ON s.id = l.student_id
     WHERE l.guardian_id=$1 AND l.school_id=$2 AND l.verified_at IS NOT NULL ORDER BY s.name`, [p.id, p.school_id]);
   /* Guessing another student's number gets the same answer as a number that does not exist. */
   async function child(req) {
@@ -139,7 +140,12 @@ export function parentRoutes({ db, limit, env }) {
     const exams = await db.query(`SELECT DISTINCT e.id, e.name, e.date FROM exams e JOIN marks m ON m.exam_id = e.id
       WHERE e.school_id=$1 AND m.student_id=$2 AND e.published_at IS NOT NULL ORDER BY e.date DESC`, [sid, c.id]);
     const results = [];
-    for (const e of exams) results.push({ name: e.name, date: e.date, ...(await resultFor(db.query, sid, e.id, c.id)) });
+    for (const e of exams) {
+      // The same attendance line as the school's printed report card: from April to the exam.
+      const since = `${yearOf(e.date)}-04-01`;
+      const a = await one(db.query, "SELECT count(*)::int AS days, count(*) FILTER (WHERE present)::int AS present FROM attendance WHERE school_id=$1 AND student_id=$2 AND date >= $3 AND date <= $4", [sid, c.id, since, e.date]);
+      results.push({ name: e.name, date: e.date, since, attendance: a.days ? a : null, ...(await resultFor(db.query, sid, e.id, c.id)) });
+    }
     const fees = await req.app.locals.account(db.query, sid, c.id);
     // Papers still to come, for this child's class.
     const papers = await db.query(`SELECT e.id, e.name, s.subject, s.paper_date, s.start_time, s.end_time FROM exams e JOIN exam_subjects s ON s.exam_id = e.id
@@ -147,7 +153,7 @@ export function parentRoutes({ db, limit, env }) {
     const datesheet = [...new Set(papers.map((p) => p.id))].map((id) => ({ name: papers.find((p) => p.id === id).name,
       papers: papers.filter((p) => p.id === id).map(({ subject, paper_date, start_time, end_time }) => ({ subject, paper_date, start_time, end_time })) }));
     res.json({
-      attendance: days, homework, results, datesheet,
+      attendance: days, homework, results, datesheet, student: { parent: c.parent, admission_no: c.admission_no },
       fees: {
         balance: fees.balance,
         lines: fees.lines.map((l) => ({ title: l.title, net: l.net, open: l.open, due_date: l.due_date })),

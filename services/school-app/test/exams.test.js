@@ -162,3 +162,41 @@ test("date sheet: one per class or shared, no two papers at once, then hall tick
   assert.equal((await teacher(`/exams/${six}/hall-tickets`)).status, 200);
   assert.equal((await teacher(`/exams/${five}/hall-tickets`)).status, 404);
 });
+
+test("a parent gets the same report card as the school prints, only after publishing", async (t) => {
+  const db = await openDb();
+  const server = createApp({ db, env: {} }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  t.after(async () => { server.close(); await db.close(); });
+  const client = () => {
+    let cookie = "";
+    return async (path, body, method = body ? "POST" : "GET") => {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method, headers: { cookie, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+      cookie = res.headers.get("set-cookie")?.split(";")[0] || cookie;
+      return { status: res.status, body: await res.json() };
+    };
+  };
+  const owner = client();
+  await owner("/signup", { school: "Card School", name: "Owner", email: "card@example.test", password: "test-password-1" });
+  const kid = (await owner("/students", { name: "Asha", cls: "5", parent: "Mr P", phone: "5000000401", admission_no: "A-1" })).body.id;
+  await owner("/attendance", { date: "2026-06-01", records: { [kid]: "present" } });
+  await owner("/attendance", { date: "2026-06-02", records: { [kid]: "absent" } });
+  await owner("/exams", { name: "Half yearly", cls: "5", date: "2026-10-01", subjects: "Maths:50, English:50" });
+  const exam = (await owner("/exams")).body[0].id;
+  await owner(`/exams/${exam}/marks`, { marks: [{ student_id: kid, subject: "Maths", score: "40" }, { student_id: kid, subject: "English", score: "AB" }] }, "PUT");
+  const sheet = (await owner(`/exams/${exam}`)).body;
+  assert.deepEqual([sheet.full, sheet.scale.at(-1).min], [true, 0]);
+
+  const g = (await owner(`/students/${kid}`)).body.guardians[0];
+  await owner(`/students/${kid}/guardians/${g.id}/verify`, {});
+  const code = (await owner(`/students/${kid}/guardians/${g.id}/invite`, {})).body.code;
+  const parent = client();
+  await parent("/parent/activate", { phone: "5000000401", code, password: "test-parent-1" });
+  assert.deepEqual((await parent(`/parent/children/${kid}`)).body.results, [], "nothing before the principal publishes");
+  await owner(`/exams/${exam}/publish`, {});
+  const seen = (await parent(`/parent/children/${kid}`)).body;
+  const printed = (await owner(`/exams/${exam}/report-cards`)).body.cards[0];
+  const r = seen.results[0];
+  assert.deepEqual([r.total, r.max, r.percent, r.grade, r.attendance, r.since], [printed.total, printed.max, printed.percent, printed.grade, printed.attendance, "2026-04-01"]);
+  assert.deepEqual([r.total, r.attendance, seen.student], [40, { days: 2, present: 1 }, { parent: "Mr P", admission_no: "A-1" }]);
+});

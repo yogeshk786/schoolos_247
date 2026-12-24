@@ -1,6 +1,7 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, useRoute, Form, Field, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf } from "./lib.jsx";
+import { ReportCard } from "./report.jsx";
+import { api, useRoute, Form, Field, Modal, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
@@ -46,16 +47,25 @@ function Fees({ d, school, child }) {
   );
 }
 
-const Results = ({ d }) => (
-  <>
-    {d.datesheet.map((e) => <div className="card" key={e.name}><h3>{e.name}: date sheet</h3>
-      {e.papers.map((p) => <div className="item" key={p.subject}><b>{p.subject}</b><div>{dayOf(p.paper_date)}{timeOf(p) && ` · ${timeOf(p)}`}</div></div>)}</div>)}
-    {d.results.map((r) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag">Grade {r.grade}</span></div>
-      <div className="mut">{nice(r.date)} · {r.total} of {r.max} ({r.percent}%)</div>
-      <table><tbody>{r.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.absent ? "Absent" : s.score ?? "–"} / {s.max_marks}</td></tr>)}</tbody></table></div>)}
-    {!d.results.length && <p className="mut">No results have been published yet.</p>}
-  </>
-);
+function Results({ d, school, child }) {
+  const [open, setOpen] = useState(null);
+  const shown = open !== null && d.results[open];
+  return (
+    <>
+      {d.datesheet.map((e) => <div className="card" key={e.name}><h3>{e.name}: date sheet</h3>
+        {e.papers.map((p) => <div className="item" key={p.subject}><b>{p.subject}</b><div>{dayOf(p.paper_date)}{timeOf(p) && ` · ${timeOf(p)}`}</div></div>)}</div>)}
+      {d.results.map((r, i) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag">Grade {r.grade}</span></div>
+        <div className="mut">{nice(r.date)} · {r.total} of {r.max} ({r.percent}%)</div>
+        <table><tbody>{r.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.absent ? "Absent" : s.score ?? "–"} / {s.max_marks}</td></tr>)}</tbody></table>
+        <button className="btn alt" onClick={() => setOpen(i)}>Report card</button></div>)}
+      {!d.results.length && <p className="mut">No results have been published yet.</p>}
+      {shown && <Modal title="Report card" onClose={() => setOpen(null)}>
+        <p className="noprint"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button></p>
+        <ReportCard school={school} exam={shown} since={shown.since} c={{ ...shown, ...d.student, name: child.name, cls: child.cls, section: child.section }} />
+      </Modal>}
+    </>
+  );
+}
 
 const LEAVE = { pending: "Waiting", approved: "Approved", rejected: "Not approved", clarify: "School asked for details" };
 const Leave = ({ d, child, today, reload }) => (
@@ -80,7 +90,7 @@ function Child({ child, me, page, go }) {
   if (!d) return <Loading error={error} />;
   if (page === "Home") return <Home d={d} go={go} />;
   if (page === "Fees") return <Fees d={d} school={me.school} child={child} />;
-  if (page === "Results") return <Results d={d} />;
+  if (page === "Results") return <Results d={d} school={me.school} child={child} />;
   if (page === "Leave") return <Leave d={d} child={child} today={me.today} reload={reload} />;
   if (page === "Attendance") return <div className="card">{d.attendance.map((a) => <div className="row between item" key={a.date}><span>{nice(a.date)}</span><span className={`tag ${a.status === "absent" ? "red" : a.status === "present" ? "" : "amb"}`}>{a.status}</span></div>)}{!d.attendance.length && <p className="mut">No attendance recorded yet.</p>}</div>;
   if (page === "Homework") return <>{d.homework.map((h) => <div className="card" key={h.id}><b>{h.subject}: {h.title}</b><div className="pre">{h.details}</div><div className="mut">Due {nice(h.due_date)}</div></div>)}{!d.homework.length && <p className="mut">No homework.</p>}</>;
