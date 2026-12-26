@@ -45,7 +45,8 @@ test("Ask proposes changes but never makes them, and Today lists what is waiting
   await owner("/messages/approve", { kind: "reminder", ids: [id] });
   assert.deepEqual((await owner("/today")).body.overdue.remind, [], "not reminded twice in a week");
   await owner("/attendance", { records: { [id]: "absent" } });
-  assert.deepEqual((await owner("/today")).body.absent.tell, [id]);
+  const after = (await owner("/today")).body;
+  assert.deepEqual([after.absent.tell, after.streak, after.classes, after.marked], [[id], 1, 1, 1]);
 
   ai.script = [["find_students", { query: "ravi" }], ["propose_payment", { student_id: id, amount: 2000, mode: "Cash", reference: "" }]];
   const asked = (await owner("/ask", { question: "Ravi's father paid 2000 cash" })).body;
@@ -79,6 +80,7 @@ test("Ask proposes changes but never makes them, and Today lists what is waiting
   await teacher("/login", { email: "teach@example.test", password: "test-password-4" });
   assert.equal((await teacher("/ask", { question: "who owes" })).status, 403);
   assert.equal((await teacher("/today")).status, 403);
+  assert.deepEqual((await teacher("/streak")).body, { days: 0 }, "a teacher's streak counts only their own marking");
 });
 
 test("without a key Ask says it is not set up", async (t) => {

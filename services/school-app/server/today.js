@@ -8,6 +8,27 @@ import { today } from "./util.js";
 
 const REMIND_EVERY_DAYS = 7;
 
+/*
+ * School days in a row with attendance saved (a teacher's own, for a teacher). Sundays do not break it,
+ * and neither does today while it is still unmarked.
+ */
+export async function streak(db, user) {
+  const mine = user.role === "teacher";
+  const day = new Date(today() + "T00:00:00Z");
+  const iso = () => day.toISOString().slice(0, 10);
+  const back = () => day.setUTCDate(day.getUTCDate() - 1);
+  const from = new Date(day.getTime() - 120 * 864e5).toISOString().slice(0, 10);
+  const rows = await db.query(`SELECT DISTINCT date FROM attendance WHERE school_id=$1 AND date >= $2 ${mine ? "AND marked_by=$3" : ""}`, mine ? [user.school_id, from, user.id] : [user.school_id, from]);
+  const saved = new Set(rows.map((r) => r.date));
+  if (!saved.has(iso())) back();
+  let days = 0;
+  for (let i = 0; i < 120; i++, back()) {
+    if (saved.has(iso())) days++;
+    else if (day.getUTCDay() !== 0) break;
+  }
+  return days;
+}
+
 export async function todayList(db, accounts, user) {
   const school = user.school_id;
   const on = today();
@@ -37,9 +58,16 @@ export async function todayList(db, accounts, user) {
     calls,
     exams: can.academics ? await pendingMarks(db.query, user) : [],
     students: students.length,
+    classes: new Set(students.map((s) => s.cls + (s.section ? `-${s.section}` : ""))).size,
+    streak: await streak(db, user),
+    month: (await db.query("SELECT COALESCE(sum(amount), 0)::int AS total FROM payments WHERE school_id=$1 AND date >= $2 AND cancelled_reason IS NULL", [school, on.slice(0, 8) + "01"]))[0].total,
+    marked: marks.length,
+    present: marks.filter((m) => m.status === "present" || m.status === "late").length,
+    collected: (await db.query("SELECT COALESCE(sum(amount), 0)::int AS total FROM payments WHERE school_id=$1 AND date=$2 AND cancelled_reason IS NULL", [school, on]))[0].total,
   };
 }
 
 export function todayRoutes(api, { db, accounts }) {
+  api.get("/streak", async (req, res) => res.json({ days: await streak(db, req.user) }));
   api.get("/today", async (req, res) => res.json(await todayList(db, accounts, req.user)));
 }

@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { api, useAction, Loading, rs, nice, classOf } from "./lib.jsx";
 import { Approval } from "./fees.jsx";
+import { Icon } from "./shell.jsx";
+import { Confetti } from "./game.jsx";
 
 const EXAMPLES = ["Who has not paid in class 5?", "How much money came today?", "Write a notice: school is closed on Friday"];
 
@@ -35,33 +37,30 @@ export function Ask({ me, onDone }) {
   });
   return (
     <div className="card ask">
-      <h3>Ask</h3>
-      {!me.ask ? <p className="mut">Ask is not set up yet. It needs an AI key added to the server.</p> : (
-        <>
-          <form onSubmit={(e) => { e.preventDefault(); if (question.trim()) send(question.trim()); }}>
-            <label>Say what you want, in any language
-              <textarea rows="2" maxLength="1000" value={question} onChange={(e) => setQuestion(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} /></label>
-            <div className="row">
-              <button className="btn" disabled={busy || !question.trim()}>Ask</button>
-              {!talk.length && EXAMPLES.map((x) => <button type="button" className="btn sm alt" key={x} disabled={busy} onClick={() => send(x)}>{x}</button>)}
-            </div>
-          </form>
-          {notice}
-          {[...talk].reverse().map((t) => (
-            <div className="said" key={t.id}>
-              <p><b>{t.question}</b></p>
-              <p>{t.answer}</p>
-              {t.proposals.map((p, i) => <Proposal key={i} p={p} onDone={onDone} />)}
-            </div>
-          ))}
-        </>
-      )}
+      <form className="cmd" onSubmit={(e) => { e.preventDefault(); if (question.trim()) send(question.trim()); }}>
+        <span className="spark" aria-hidden="true"><Icon name="spark" /></span>
+        <textarea rows="1" maxLength="1000" aria-label="Ask School247" disabled={!me.ask} placeholder="Ask or tell School247 anything, in any language" value={question} onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
+        <button className="btn" disabled={busy || !me.ask || !question.trim()}>Ask</button>
+      </form>
+      {!me.ask && <p className="mut note">Ask is not set up yet. It needs an AI key added to the server.</p>}
+      {me.ask && !talk.length && <div className="row chips">{EXAMPLES.map((x) => <button type="button" className="btn sm alt" key={x} disabled={busy} onClick={() => send(x)}>{x}</button>)}</div>}
+      {notice}
+      {[...talk].reverse().map((t) => (
+        <div className="said" key={t.id}>
+          <p><b>{t.question}</b></p>
+          <p>{t.answer}</p>
+          {t.proposals.map((p, i) => <Proposal key={i} p={p} onDone={onDone} />)}
+        </div>
+      ))}
     </div>
   );
 }
 
-const Todo = ({ text, children }) => <div className="row todo"><span>{text}</span><span className="row">{children}</span></div>;
+export const Todo = ({ icon, tone = "", text, sub, children }) => (
+  <div className="todo"><span className={`chip ${tone}`}><Icon name={icon} /></span>
+    <span className="todo-text">{text}{sub && <small>{sub}</small>}</span><span className="row">{children}</span></div>
+);
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export const marksText = (e) => (e.missing
@@ -76,28 +75,30 @@ export function Today({ list, me, go }) {
   const { run, busy, notice } = useAction();
   if (!t) return <Loading error={error} />;
   const decide = (id, status) => run(async () => { await api(`/leave/${id}/decide`, { method: "POST", body: { status } }); await reload(); });
+  const waiting = (t.overdue.count > 0) + (t.absent.tell.length > 0) + (t.unmarked.length > 0) + t.leave.length + (t.calls.length > 0) + t.exams.length;
   const nothing = t.students && !t.overdue.remind.length && !t.absent.tell.length && !t.unmarked.length && !t.leave.length && !t.calls.length && !t.exams.length;
   return (
     <div className="card">
-      <h3>Today</h3>
+      <div className="row between"><h3><Icon name="bolt" /> Ready for you{waiting > 0 && <span className="count">{waiting}</span>}</h3>
+        <span className="eyebrow">Prepared automatically · you approve</span></div>
       {notice}
-      {!t.students && <Todo text="There are no students yet."><button className="btn" onClick={() => go("Students", "add")}>Add students</button></Todo>}
-      {t.overdue.count > 0 && <Todo text={`${plural(t.overdue.count, "student")} ${t.overdue.count === 1 ? "is" : "are"} late with fees: ${rs(t.overdue.amount)}.`}>
+      {!t.students && <Todo icon="Students" text="There are no students yet."><button className="btn" onClick={() => go("Students", "add")}>Add students</button></Todo>}
+      {t.overdue.count > 0 && <Todo icon="Pending fees" tone="red" sub={t.overdue.remind.length ? "Reminder messages are written. Nothing is sent until you approve." : ""} text={`${plural(t.overdue.count, "student")} ${t.overdue.count === 1 ? "is" : "are"} late with fees: ${rs(t.overdue.amount)}.`}>
         {t.overdue.remind.length > 0 && <button className="btn" onClick={() => setSend({ kind: "reminder", ids: t.overdue.remind, title: "Fee reminders" })}>Remind {plural(t.overdue.remind.length, "parent")}</button>}
         <button className="btn alt" onClick={() => go("Pending fees")}>See who</button></Todo>}
-      {t.absent.tell.length > 0 && <Todo text={`${plural(t.absent.tell.length, "absent child", "absent children")}: parents not told yet.`}>
+      {t.absent.tell.length > 0 && <Todo icon="Messages" tone="amb" sub="Messages are written. Nothing is sent until you approve." text={`${plural(t.absent.tell.length, "absent child", "absent children")}: parents not told yet.`}>
         <button className="btn" onClick={() => setSend({ kind: "absent", ids: t.absent.tell, title: "Tell parents of absent students" })}>Tell parents</button></Todo>}
-      {t.unmarked.length > 0 && <Todo text={`Attendance is not marked for ${plural(t.unmarked.length, "class", "classes")}: ${t.unmarked.slice(0, 6).join(", ")}${t.unmarked.length > 6 ? "…" : ""}.`}>
+      {t.unmarked.length > 0 && <Todo icon="Attendance" tone="amb" text={`Attendance is not marked for ${plural(t.unmarked.length, "class", "classes")}: ${t.unmarked.slice(0, 6).join(", ")}${t.unmarked.length > 6 ? "…" : ""}.`}>
         <button className="btn alt" onClick={() => go("Attendance")}>Mark it</button></Todo>}
-      {t.leave.map((l) => <Todo key={l.id} text={`Leave for ${l.name} (${classOf(l)}), ${nice(l.from_date)}${l.to_date !== l.from_date ? ` to ${nice(l.to_date)}` : ""}: ${l.reason}`}>
+      {t.leave.map((l) => <Todo key={l.id} icon="Leave" text={`Leave for ${l.name} (${classOf(l)}), ${nice(l.from_date)}${l.to_date !== l.from_date ? ` to ${nice(l.to_date)}` : ""}: ${l.reason}`}>
         <button className="btn" disabled={busy} onClick={() => decide(l.id, "approved")}>Approve</button>
         <button className="btn alt" disabled={busy} onClick={() => decide(l.id, "rejected")}>Refuse</button></Todo>)}
-      {t.calls.length > 0 && <Todo text={`Call back about admission: ${t.calls.slice(0, 4).map((c) => `${c.parent} (${c.child})`).join(", ")}${t.calls.length > 4 ? "…" : ""}.`}>
+      {t.calls.length > 0 && <Todo icon="Admissions" text={`Call back about admission: ${t.calls.slice(0, 4).map((c) => `${c.parent} (${c.child})`).join(", ")}${t.calls.length > 4 ? "…" : ""}.`}>
         <button className="btn alt" onClick={() => go("Admissions")}>Open</button></Todo>}
-      {t.exams.map((e) => <Todo key={e.id} text={marksText(e)}>
+      {t.exams.map((e) => <Todo key={e.id} icon="Exams" tone={e.missing ? "amb" : "ok"} text={marksText(e)}>
         {e.teachers.map((name) => <a className="btn" key={name} target="_blank" rel="noreferrer" href={nudge(e, name)}>Remind {name}</a>)}
         <button className={e.missing ? "btn alt" : "btn"} onClick={() => go("Exams", String(e.id))}>{e.missing ? "Open" : "Check and publish"}</button></Todo>)}
-      {Boolean(nothing) && <p>Nothing is waiting. All done.</p>}
+      {Boolean(nothing) && <div className="clear"><Confetti /><span className="chip ok"><Icon name="check" /></span><span><b>All clear.</b> Nothing is waiting for you.</span></div>}
       {me.whatsapp === "link" && me.can.message && <p className="mut">Approved messages wait in <button className="btn sm alt" onClick={() => go("Messages")}>Messages</button> for you to send on WhatsApp.</p>}
       {send && <Approval {...send} onClose={() => { setSend(null); reload(); }} />}
     </div>

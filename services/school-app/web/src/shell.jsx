@@ -22,6 +22,11 @@ const ICONS = {
   Settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   "My classes": "M4 6l8-3 8 3-8 3zM7 8v6c3 2 7 2 10 0V8",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4 4",
+  spark: "M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  ring: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
+  flame: "M12 3c.6 3 3 4.6 4.4 6.8A6.2 6.2 0 0 1 12 21a6.2 6.2 0 0 1-4.6-10.4c.4 1.3 1.1 2 2.1 2.4-.4-3.4.6-7 2.5-10z",
+  bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
   menu: "M4 7h16M4 12h16M4 17h16",
   moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z",
   money: "M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
@@ -32,7 +37,7 @@ const GROUPS = [["Start", ["Home", "Collect fee", "Dashboard"]], ["People", ["St
   ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
-const HELP = {
+export const HELP = {
   "Collect fee": "Find the student, type the amount the parent gave, choose how they paid, then save.",
   Students: "Press Open to see a student's fees and parents. Use the buttons at the top to add students.",
   Admissions: "Parents who asked about admission. Note each call so nobody is forgotten.",
@@ -108,8 +113,8 @@ export function Shell({ me, names, current, go, onSignOut, children }) {
       <div style={{ minWidth: 0 }}>
         <div className="top">
           <button className="icon-btn burger" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
-          <span className="school">{me.school.name}</span>
-          <button className="icon-btn" onClick={() => setJump(true)}><Icon name="search" /><span className="wide">Jump to…</span><kbd className="wide">Ctrl K</kbd></button>
+          <span className="school">{me.school.name}<span className="crumb"> / {current}</span></span>
+          <button className="icon-btn search" onClick={() => setJump(true)}><Icon name="search" /><span className="wide">Jump to…</span><kbd className="wide">Ctrl K</kbd></button>
           <button className="icon-btn" aria-label="Switch light or dark" onClick={toggleTheme}><Icon name="moon" /></button>
           <button className="me-btn" aria-label={`${me.user.name}: change my password`} title="Change my password" onClick={() => setAccount(true)}>
             <span className="avatar">{initials(me.user.name)}</span>
@@ -117,7 +122,7 @@ export function Shell({ me, names, current, go, onSignOut, children }) {
           </button>
           <button className="btn sm alt" onClick={onSignOut}>Sign out</button>
         </div>
-        <main>{HELP[current] && <p className="help noprint">{HELP[current]}</p>}{children}</main>
+        <main>{children}</main>
       </div>
       {account && <Modal title="Change my password" onClose={() => setAccount(false)}>
         <p className="mut">{me.user.name} · {me.user.email}</p><PasswordForm /></Modal>}

@@ -9,7 +9,7 @@ import { Homework, Exams } from "./academics.jsx";
 import { Parent } from "./parent.jsx";
 import { Home } from "./home.jsx";
 import { CollectFee } from "./collect.jsx";
-import { Shell, useTheme } from "./shell.jsx";
+import { Shell, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
 const PAGES = { Home, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
@@ -55,7 +55,7 @@ function App() {
   const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));
   const current = names.includes(page) ? page : names[0];
   const Page = pages[current];
-  return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></Shell>;
+  return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut}><div className="page" style={HELP[current] ? { "--help": JSON.stringify(HELP[current]) } : undefined}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></div></Shell>;
 }
 
 /* Public: the admission enquiry form. */
