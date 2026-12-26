@@ -7,7 +7,8 @@ import { openPostgres } from "../../../../services/school-app/server/db.js";
 import { createApp } from "../../../../services/school-app/server/app.js";
 import { createSender } from "../../../../services/school-app/server/whatsapp.js";
 
-export const config = { api: { bodyParser: false, externalResolver: true } };
+// A minute, so the morning timer can run every school's automations and send what they wrote.
+export const config = { api: { bodyParser: false, externalResolver: true }, maxDuration: 60 };
 
 /* The password can be given on its own, so nobody has to edit it into the connection string. */
 function connectionString() {

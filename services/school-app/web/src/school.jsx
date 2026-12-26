@@ -129,22 +129,41 @@ export function MyClasses() {
   );
 }
 
+/* Where a message is on its way: written, waiting, sent, delivered, read, or stopped. */
+const stage = (m) => (m.status === "failed" ? ["red", "Failed"] : m.status === "skipped" ? ["amb", "Not sent"]
+  : m.status === "queued" ? ["amb", m.attempts ? "Will try again" : "Waiting to send"] : m.status === "ready" ? ["amb", "To send"]
+    : m.read_at ? ["", "Read"] : m.delivered_at ? ["", "Delivered"] : ["", "Sent"]);
+const at = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
 export function Messages({ me }) {
   const { data, error, reload } = useLoad("/messages");
-  const { run, notice } = useAction();
+  const { run, busy, notice } = useAction();
   if (!data) return <Loading error={error} />;
+  const cloud = me.whatsapp === "cloud";
+  const waiting = data.filter((m) => m.status === "queued").length;
   return (
     <>
-      <div className="row between"><h2>Messages</h2><button className="btn alt" onClick={reload}>Refresh</button></div>
-      {me.whatsapp === "link" && <p className="mut">Press Send to open WhatsApp with the message ready, then press send there. It is marked sent when you open it.</p>}
+      <div className="row between"><h2>Messages</h2>
+        <div className="row">
+          {cloud && waiting > 0 && <button className="btn" disabled={busy} onClick={() => run(async () => {
+            const r = await api("/messages/send-waiting", { method: "POST" });
+            await reload();
+            return `Sent ${r.sent}. ${r.failed ? `${r.failed} failed. ` : ""}${r.retry ? `${r.retry} will be tried again. ` : ""}`;
+          })}>Send {waiting} waiting now</button>}
+          <button className="btn alt" onClick={reload}>Refresh</button>
+        </div></div>
+      {!cloud && <p className="mut">Press Send to open WhatsApp with the message ready, then press send there. It is marked sent when you open it.</p>}
+      {cloud && <p className="mut">Messages go out by themselves between 8 in the morning and 8 at night. Receipts go at any time.</p>}
       {notice}
-      {data.map((m) => <div className="card" key={m.id}>
-        <div className="row between"><b>{m.recipient} · {m.phone}</b><span className={`tag ${m.status === "failed" ? "red" : m.status === "ready" ? "amb" : ""}`}>{m.kind} · {m.status === "ready" ? "to send" : m.status}</span></div>
-        <div className="pre">{m.body}</div>
-        {m.error && <p className="err">{m.error}</p>}
-        {m.status !== "sent" && me.whatsapp === "link" && <a className="btn sm" href={waLink(m.phone, m.body)} target="_blank" rel="noreferrer" onClick={() => run(async () => { await api(`/messages/${m.id}/sent`, { method: "POST" }); await reload(); })}>Send on WhatsApp</a>}
-        {m.status === "failed" && me.whatsapp === "cloud" && <button className="btn sm" onClick={() => run(async () => { await api(`/messages/${m.id}/retry`, { method: "POST" }); await reload(); })}>Retry</button>}
-      </div>)}
+      {data.map((m) => { const [tone, label] = stage(m); return (
+        <div className="card" key={m.id}>
+          <div className="row between"><b>{m.recipient} · {m.phone}</b><span className={`tag ${tone}`}>{m.kind.replace("_", " ")} · {label}</span></div>
+          <div className="pre">{m.body}</div>
+          {m.status === "sent" && m.sent_at && <div className="mut">Sent {at(m.sent_at)}{m.delivered_at && ` · delivered ${at(m.delivered_at)}`}{m.read_at && ` · read ${at(m.read_at)}`}</div>}
+          {m.error && <p className={m.status === "failed" ? "err" : "mut"}>{m.error}{m.status === "queued" && m.attempts > 0 && ` Try ${m.attempts} of 4.`}</p>}
+          {m.status === "ready" && !cloud && <a className="btn sm" href={waLink(m.phone, m.body)} target="_blank" rel="noreferrer" onClick={() => run(async () => { await api(`/messages/${m.id}/sent`, { method: "POST" }); await reload(); })}>Send on WhatsApp</a>}
+          {m.status === "failed" && cloud && <button className="btn sm" disabled={busy} onClick={() => run(async () => { await api(`/messages/${m.id}/retry`, { method: "POST" }); await reload(); })}>Try again</button>}
+        </div>); })}
       {!data.length && <p className="mut">No messages yet.</p>}
     </>
   );

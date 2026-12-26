@@ -16,6 +16,7 @@ import { notify } from "./notify.js";
 import { todayRoutes } from "./today.js";
 import { finalRoutes } from "./final.js";
 import { automationRoutes, createRunner } from "./automations.js";
+import { createOutbox, NOT_CANCELLED } from "./outbox.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -28,7 +29,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'",
     });
     if (req.path.startsWith("/api")) res.set("Cache-Control", "no-store");
     // Requiring JSON means other websites cannot post here with a plain form.
@@ -38,7 +39,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     next();
   });
   // The database cannot store the null character, so it is dropped from any text that arrives.
-  app.use(express.json({ limit: "2mb", reviver: (_key, v) => (typeof v === "string" ? v.replaceAll("\u0000", "") : v) }));
+  // The raw bytes are kept for the WhatsApp webhook, whose signature is made over them.
+  app.use(express.json({ limit: "2mb", verify: (req, _res, buf) => { if (req.url.startsWith("/api/whatsapp/")) req.raw = buf; }, reviver: (_key, v) => (typeof v === "string" ? v.replaceAll("\u0000", "") : v) }));
 
   const hits = new Map();
   // With failuresOnly, a successful try is given back, so a whole school can share one connection.
@@ -200,8 +202,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   });
 
   // Defined here, used at request time, once the helpers below exist.
-  const runner = createRunner({ db, accounts, link, save: (...a) => saveMessage(...a), deliver: (m) => deliver(m) });
-  automationRoutes(app, api, { db, runner, sender, env });
+  const outbox = createOutbox({ db, sender, env });
+  const runner = createRunner({ db, accounts, link, outbox, save: (...a) => saveMessage(...a) });
+  automationRoutes(app, api, { db, runner, outbox, env });
   peopleRoutes(api, { db, accounts });
   admissionRoutes(api, { db });
   attendanceRoutes(api, { db, after: (req) => { runner.forget(req.user.school_id); return runner.nudge(req); } });
@@ -223,15 +226,6 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   });
 
   /* ---------- messages ---------- */
-  async function deliver(message) {
-    if (sender.mode !== "cloud") return;
-    try {
-      await sender.send(message);
-      await db.query("UPDATE messages SET status='sent', error=NULL WHERE id=$1", [message.id]);
-    } catch (err) {
-      await db.query("UPDATE messages SET status='failed', error=$1 WHERE id=$2", [String(err.message).slice(0, 300), message.id]);
-    }
-  }
   const saveMessage = (q, user, m) => one(q,
     `INSERT INTO messages (school_id, student_id, lead_id, kind, recipient, phone, body, status, approved_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,'ready',$8) RETURNING id, kind, phone, body`,
@@ -276,26 +270,23 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       await audit(q, req.user, "messages.approved", "message", null, { kind: req.body.kind, count: out.length });
       return out;
     });
-    for (const m of saved) await deliver(m);
+    await outbox.push(saved);
+    await outbox.drain({ schoolId: req.user.school_id });
     res.json({ queued: saved.length, mode: sender.mode });
   });
-  // A receipt still waiting to go out must not be sent once its payment is cancelled. The number is matched as the templates write it.
-  const NOT_CANCELLED = `NOT (m.kind='receipt' AND m.status<>'sent' AND EXISTS (SELECT 1 FROM payments p WHERE p.school_id=m.school_id AND p.student_id=m.student_id
-    AND p.cancelled_reason IS NOT NULL AND (strpos(m.body, 'no. ' || p.receipt_no || '.') > 0 OR strpos(m.body, 'नं. ' || p.receipt_no || '।') > 0)))`;
-  api.get("/messages", can("message"), async (req, res) =>
-    res.json(await db.query(`SELECT m.id, m.kind, m.recipient, m.phone, m.body, m.status, m.error, m.created_at FROM messages m WHERE m.school_id=$1 AND ${NOT_CANCELLED} ORDER BY (m.status='sent'), m.id DESC LIMIT 300`, [req.user.school_id])));
+  api.get("/messages", can("message"), async (req, res) => {
+    // Opening the list also moves the queue along a little.
+    await outbox.drain({ schoolId: req.user.school_id, budget: 2500 });
+    res.json(await db.query(`SELECT m.id, m.kind, m.recipient, m.phone, m.body, m.status, m.error, m.created_at, m.attempts, m.sent_at, m.delivered_at, m.read_at FROM messages m
+      WHERE m.school_id=$1 AND ${NOT_CANCELLED} ORDER BY (m.status='sent'), m.id DESC LIMIT 300`, [req.user.school_id]));
+  });
   // Staff may mark only the receipts they hand out themselves.
   api.post("/messages/:id/sent", async (req, res) => {
-    await db.query("UPDATE messages SET status='sent', error=NULL WHERE id=$1 AND school_id=$2 AND ($3 OR kind='receipt')",
+    await db.query("UPDATE messages SET status='sent', sent_at=now(), error=NULL WHERE id=$1 AND school_id=$2 AND ($3 OR kind='receipt')",
       [whole(req.params.id, "Message", { min: 1 }), req.user.school_id, allowed(req.user.role).message]);
     res.json({ ok: true });
   });
-  api.post("/messages/:id/retry", can("message"), async (req, res) => {
-    const m = await one(db.query, `SELECT m.id, m.kind, m.phone, m.body FROM messages m WHERE m.id=$1 AND m.school_id=$2 AND m.status='failed' AND ${NOT_CANCELLED}`, [whole(req.params.id, "Message", { min: 1 }), req.user.school_id]);
-    if (!m) throw new ApiError(404, "Nothing to retry.");
-    await deliver(m);
-    res.json({ ok: true });
-  });
+  outbox.routes(app, api);
 
   /* ---------- payments ---------- */
   api.post("/students/:id/payments", async (req, res) => {
@@ -328,7 +319,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
           school: school.name, link: link(req, `/s/${s.share_token}`) }) }) : null;
       return { paymentId: p.id, receiptNo: p.receipt_no, message };
     });
-    if (result.message) await deliver(result.message);
+    if (result.message) { await outbox.push([result.message]); await outbox.drain({ schoolId: req.user.school_id }); }
     const status = result.message && (await one(db.query, "SELECT status FROM messages WHERE id=$1", [result.message.id])).status;
     res.json({ paymentId: result.paymentId, receiptNo: result.receiptNo, message: result.message && { ...result.message, status } });
   });

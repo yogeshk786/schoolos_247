@@ -133,8 +133,9 @@ test("production sign-up stays closed without a code", async () => {
 test("Cloud API sender posts an approved template", async () => {
   let sent;
   const sender = createSender({ WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_ID: "1", WHATSAPP_TEMPLATE_REMINDER: "fee_due" },
-    async (url, options) => { sent = { url, body: JSON.parse(options.body) }; return { ok: true }; });
-  await sender.send({ phone: "919800000001", body: "a\nb", kind: "reminder" });
+    async (url, options) => { sent = { url, body: JSON.parse(options.body) }; return { ok: true, status: 200, json: async () => ({ messages: [{ id: "wamid.1" }] }) }; });
+  // The sender now hands back WhatsApp's id, which delivery reports are matched on.
+  assert.deepEqual(await sender.send({ phone: "919800000001", body: "a\nb", kind: "reminder" }), { id: "wamid.1" });
   assert.equal(sent.body.template.name, "fee_due");
   assert.equal(sent.body.template.components[0].parameters[0].text, "a b");
   await assert.rejects(sender.send({ phone: "1", body: "x", kind: "absent" }), /template/);

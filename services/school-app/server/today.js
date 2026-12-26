@@ -58,6 +58,12 @@ export async function todayList(db, accounts, user) {
     calls,
     exams: can.academics ? await pendingMarks(db.query, user) : [],
     students: students.length,
+    trouble: can.message ? {
+      messages: (await db.query("SELECT count(*)::int AS n FROM messages WHERE school_id=$1 AND status='failed' AND created_at > now() - interval '3 days'", [school]))[0].n,
+      // A failure that a later run the same day put right is no longer trouble.
+      runs: (await db.query(`SELECT count(*)::int AS n FROM automation_runs r WHERE r.school_id=$1 AND r.day=$2 AND r.failed
+        AND NOT EXISTS (SELECT 1 FROM automation_runs later WHERE later.school_id=r.school_id AND later.key=r.key AND later.day=r.day AND NOT later.failed AND later.id > r.id)`, [school, on]))[0].n,
+    } : { messages: 0, runs: 0 },
     classes: new Set(students.map((s) => s.cls + (s.section ? `-${s.section}` : ""))).size,
     streak: await streak(db, user),
     month: (await db.query("SELECT COALESCE(sum(amount), 0)::int AS total FROM payments WHERE school_id=$1 AND date >= $2 AND cancelled_reason IS NULL", [school, on.slice(0, 8) + "01"]))[0].total,

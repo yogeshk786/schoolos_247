@@ -201,6 +201,12 @@ h3 .ico{vertical-align:-2px;color:var(--g)}
 .flow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0;font-size:13.5px}
 .flow span{font:600 10.5px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.05em;text-transform:uppercase;color:var(--g-strong);background:var(--g2);border-radius:5px;padding:0 6px}
 .flow .ico{color:var(--mut)}
+.pipe{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:6px 0 14px}
+.pipe-step{display:flex;gap:10px;align-items:center}.pipe-step>.ico{color:var(--mut)}
+.pipe-step span{display:block;min-width:92px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg)}
+.pipe-step b{display:block;font-size:20px;line-height:1.2}.pipe-step small{color:var(--mut);font-size:12px}
+.pipe-step.amb b{color:var(--amb)}.pipe-step.red b{color:var(--red)}.pipe-step.red span{border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
+h3 .tag,b .tag{margin-left:8px;vertical-align:1px}
 .chip.off{background:var(--hover);color:var(--mut)}
 .switch{flex:none;width:44px;height:26px;border-radius:99px;border:0;padding:3px;background:color-mix(in srgb,var(--mut) 45%,var(--line));transition:background .2s}
 .switch i{display:block;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .3);transition:transform .2s}

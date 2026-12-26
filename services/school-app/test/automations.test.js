@@ -40,7 +40,7 @@ test("automations do nothing until switched on, then write each message once and
   assert.deepEqual(await run(), [], "everything is off to begin with");
   assert.deepEqual(await kinds(), []);
   const page = (await owner("/automations")).body;
-  assert.deepEqual([page.list.length, page.list.some((a) => a.enabled), page.sending, page.scheduled], [7, false, "link", true]);
+  assert.deepEqual([page.list.length, page.list.some((a) => a.enabled), page.pipeline.mode, page.scheduled], [7, false, "link", true]);
 
   for (const a of page.list) assert.equal((await owner(`/automations/${a.key}`, { enabled: true }, "PUT")).status, 200);
   assert.equal((await owner("/automations/nonsense", { enabled: true }, "PUT")).status, 400);

@@ -25,6 +25,12 @@ export function oneOf(value, list, label) {
   return value;
 }
 export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: process.env.SCHOOL_TZ || "Asia/Kolkata" }).format(new Date());
+/* The time and weekday at the school. */
+export function clock(now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: process.env.SCHOOL_TZ || "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(now).map((p) => [p.type, p.value]));
+  return { time: `${parts.hour}:${parts.minute}`, sunday: parts.weekday === "Sun" };
+}
 export const isDate = (s) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return false;
   const d = new Date(s + "T00:00:00Z");
