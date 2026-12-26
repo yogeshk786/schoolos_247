@@ -67,7 +67,8 @@ export async function todayList(db, accounts, user) {
   };
 }
 
-export function todayRoutes(api, { db, accounts }) {
+export function todayRoutes(api, { db, accounts, before }) {
   api.get("/streak", async (req, res) => res.json({ days: await streak(db, req.user) }));
-  api.get("/today", async (req, res) => res.json(await todayList(db, accounts, req.user)));
+  // Opening the home screen also runs any automation that is due, so the list below is already up to date.
+  api.get("/today", async (req, res) => { await before?.(req); res.json(await todayList(db, accounts, req.user)); });
 }

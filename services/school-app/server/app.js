@@ -15,6 +15,7 @@ import { parentRoutes, inviteRoutes } from "./parents.js";
 import { notify } from "./notify.js";
 import { todayRoutes } from "./today.js";
 import { finalRoutes } from "./final.js";
+import { automationRoutes, createRunner } from "./automations.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -198,14 +199,17 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     res.json({ ok: true });
   });
 
+  // Defined here, used at request time, once the helpers below exist.
+  const runner = createRunner({ db, accounts, link, save: (...a) => saveMessage(...a), deliver: (m) => deliver(m) });
+  automationRoutes(app, api, { db, runner, sender, env });
   peopleRoutes(api, { db, accounts });
   admissionRoutes(api, { db });
-  attendanceRoutes(api, { db });
+  attendanceRoutes(api, { db, after: (req) => { runner.forget(req.user.school_id); return runner.nudge(req); } });
   feeRoutes(api, { db });
   noticeRoutes(api, { db });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
-  todayRoutes(api, { db, accounts });
+  todayRoutes(api, { db, accounts, before: runner.nudge });
   finalRoutes(api, { db });
   askRoutes(api, { db, accounts, assistant, limit });
 

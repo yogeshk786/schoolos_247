@@ -243,7 +243,7 @@ export function peopleRoutes(api, { db, accounts }) {
     }
   }
   api.get("/users", can("setup"), async (req, res) => {
-    const users = await db.query("SELECT id, name, email, role, active FROM users WHERE school_id=$1 ORDER BY id", [req.user.school_id]);
+    const users = await db.query("SELECT id, name, email, role, active, phone FROM users WHERE school_id=$1 ORDER BY id", [req.user.school_id]);
     const links = await db.query("SELECT user_id, cls, section FROM teacher_classes WHERE school_id=$1 ORDER BY cls, section", [req.user.school_id]);
     res.json(users.map((u) => ({ ...u, classes: links.filter((l) => l.user_id === u.id).map((l) => l.cls + (l.section && `-${l.section}`)).join(", ") })));
   });
@@ -255,7 +255,7 @@ export function peopleRoutes(api, { db, accounts }) {
     const name = text(req.body.name, "Name");
     const hash = await hashPassword(req.body.password);
     await db.tx(async (q) => {
-      const { id } = await one(q, "INSERT INTO users (school_id, name, email, role, password_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id", [req.user.school_id, name, email, role, hash]);
+      const { id } = await one(q, "INSERT INTO users (school_id, name, email, role, password_hash, phone) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [req.user.school_id, name, email, role, hash, phone(req.body.phone)]);
       await setClasses(q, req.user, id, classes);
       await audit(q, req.user, "user.added", "user", id, { name, role });
     });
@@ -280,6 +280,14 @@ export function peopleRoutes(api, { db, accounts }) {
     res.json({ ok: true });
   });
 
+  /* A WhatsApp number for nudges and the weekly summary. Empty removes it. */
+  api.put("/users/:id/phone", can("setup"), async (req, res) => {
+    const id = whole(req.params.id, "User", { min: 1 });
+    const rows = await db.query("UPDATE users SET phone=$1 WHERE id=$2 AND school_id=$3 RETURNING id", [phone(req.body.phone), id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Login not found.");
+    await audit(db.query, req.user, "user.phone_changed", "user", id);
+    res.json({ ok: true });
+  });
   api.post("/users/:id/enable", can("setup"), async (req, res) => {
     const id = whole(req.params.id, "User", { min: 1 });
     const rows = await db.query("UPDATE users SET active = TRUE WHERE id=$1 AND school_id=$2 AND NOT active RETURNING id", [id, req.user.school_id]);

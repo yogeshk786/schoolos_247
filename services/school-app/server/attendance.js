@@ -9,7 +9,7 @@ const DECISIONS = ["approved", "rejected", "clarify"];
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: process.env.SCHOOL_TZ || "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 
-export function attendanceRoutes(api, { db }) {
+export function attendanceRoutes(api, { db, after }) {
   /* Marks for one day, plus who has approved leave that day. Teachers get their own classes. */
   api.get("/attendance", async (req, res) => {
     const on = isDate(req.query.date) ? req.query.date : today();
@@ -66,6 +66,7 @@ export function attendanceRoutes(api, { db }) {
       await notify(q, req.user.school_id, absent, "absent", `Marked absent on ${on}`);
       return { added: added.length, corrected: corrected.length };
     });
+    await after?.(req);
     res.json({ ok: true, ...result });
   });
 

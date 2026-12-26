@@ -43,7 +43,7 @@ export function Ask({ me, onDone }) {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
         <button className="btn" disabled={busy || !me.ask || !question.trim()}>Ask</button>
       </form>
-      {!me.ask && <p className="mut note">Ask is not set up yet. It needs an AI key added to the server.</p>}
+      {!me.ask && <p className="mut note">Ask is not set up yet. It needs an OpenRouter or Anthropic key added to the server.</p>}
       {me.ask && !talk.length && <div className="row chips">{EXAMPLES.map((x) => <button type="button" className="btn sm alt" key={x} disabled={busy} onClick={() => send(x)}>{x}</button>)}</div>}
       {notice}
       {[...talk].reverse().map((t) => (

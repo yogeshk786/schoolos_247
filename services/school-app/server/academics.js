@@ -77,7 +77,7 @@ export async function pendingMarks(q, user) {
   const held = await q("SELECT id, name, cls, section, date FROM exams WHERE school_id=$1 AND published_at IS NULL AND date <= $2 ORDER BY date, id LIMIT 60", [school, today()]);
   if (!held.length) return [];
   const rights = await markRights(q, user);
-  const classTeachers = await q("SELECT c.cls, c.section, u.name FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active ORDER BY u.name", [school]);
+  const classTeachers = await q("SELECT c.cls, c.section, u.id, u.name FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active ORDER BY u.name", [school]);
   const list = [];
   for (const exam of held) {
     const students = await studentsOf(q, school, exam.cls, exam.section);
@@ -87,9 +87,10 @@ export async function pendingMarks(q, user) {
     const gaps = subjects.map(({ subject }) => {
       const left = students.filter((s) => rights.mine(s, subject) && !entered.has(`${s.id}|${subject}`));
       // The subject teacher of each child still missing; if nobody is assigned, the class teacher.
-      const own = left.flatMap((s) => rights.list.filter((a) => assigned(a, s, subject)).map((a) => a.name));
-      const fallback = classTeachers.filter((t) => left.some((s) => t.cls === s.cls && (!t.section || t.section === s.section))).map((t) => t.name);
-      return { subject, n: left.length, teachers: [...new Set(own.length ? own : fallback)], assigned: own.length > 0 };
+      const own = left.flatMap((s) => rights.list.filter((a) => assigned(a, s, subject)).map((a) => ({ id: a.user_id, name: a.name })));
+      const fallback = classTeachers.filter((t) => left.some((s) => t.cls === s.cls && (!t.section || t.section === s.section)));
+      const people = own.length ? own : fallback;
+      return { subject, n: left.length, teachers: [...new Set(people.map((p) => p.name))], staff: [...new Set(people.map((p) => p.id))], assigned: own.length > 0 };
     }).filter((g) => g.n);
     // A teacher is only shown work that is theirs; the office also sees exams that are ready to publish.
     if (!gaps.length && user.role === "teacher") continue;

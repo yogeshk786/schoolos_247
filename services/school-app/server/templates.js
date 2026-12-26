@@ -6,6 +6,10 @@ const T = {
     en: (v) => `Dear ${v.parent},\nFee of ${rupees(v.balance)} is pending for ${v.name} (Class ${v.cls}). Due since ${nice(v.due)}.\nDetails: ${v.link}\n${v.school}`,
     hi: (v) => `नमस्ते ${v.parent} जी,\n${v.name} (कक्षा ${v.cls}) की ${rupees(v.balance)} फीस बाकी है। देय तारीख: ${nice(v.due)}।\nविवरण: ${v.link}\n${v.school}`,
   },
+  due_soon: {
+    en: (v) => `Dear ${v.parent},\nA fee for ${v.name} (Class ${v.cls}) is due on ${nice(v.due)}. Total pending: ${rupees(v.balance)}.\nDetails: ${v.link}\n${v.school}`,
+    hi: (v) => `नमस्ते ${v.parent} जी,\n${v.name} (कक्षा ${v.cls}) की फीस ${nice(v.due)} को देय है। कुल बाकी: ${rupees(v.balance)}।\nविवरण: ${v.link}\n${v.school}`,
+  },
   receipt: {
     en: (v) => `Thank you ${v.parent}. We received ${rupees(v.amount)} (${v.mode}) for ${v.name}.\nReceipt no. ${v.no}. Balance: ${rupees(v.balance)}\nReceipt: ${v.link}\n${v.school}`,
     hi: (v) => `धन्यवाद ${v.parent} जी। ${v.name} के लिए ${rupees(v.amount)} (${v.mode}) प्राप्त हुए।\nरसीद नं. ${v.no}। बाकी: ${rupees(v.balance)}\nरसीद: ${v.link}\n${v.school}`,

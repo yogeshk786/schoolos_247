@@ -90,3 +90,55 @@ test("without a key Ask says it is not set up", async (t) => {
   assert.equal((await owner("/me")).body.ask, false);
   assert.equal((await owner("/ask", { question: "hello" })).status, 503);
 });
+
+test("Ask can run through OpenRouter, in its message shape, refusing providers that keep data", async (t) => {
+  const { createServer } = await import("node:http");
+  const { createAssistant } = await import("../server/ask.js");
+  const seen = [];
+  // Stands in for openrouter.ai: first asks for a tool, then answers.
+  const router = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => { raw += d; }).on("end", () => {
+      const body = JSON.parse(raw);
+      seen.push({ auth: req.headers.authorization, body });
+      const reply = body.messages.some((m) => m.role === "tool")
+        ? { finish_reason: "stop", message: { role: "assistant", content: "Ravi owes 3000." } }
+        : { finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [
+          { id: "call_1", type: "function", function: { name: "find_students", arguments: "{\"query\":\"ravi\"}" } },
+          { id: "call_2", type: "function", function: { name: "propose_payment", arguments: "not json" } }] } };
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(body.model === "broken" ? { choices: [{ finish_reason: "error", error: { code: 502, message: "provider down" } }] } : { choices: [reply] }));
+    });
+  }).listen(0, "127.0.0.1");
+  await new Promise((r) => router.once("listening", r));
+  t.after(() => router.close());
+  const env = { OPENROUTER_API_KEY: " test-key ", OPENROUTER_URL: `http://127.0.0.1:${router.address().port}/`, ANTHROPIC_API_KEY: "unused" };
+
+  const client = await start(t, createAssistant(env));
+  const owner = client();
+  await owner("/signup", { school: "Router School", name: "Owner", email: "router@example.test", password: "test-password-1" });
+  const id = (await owner("/students", { name: "Ravi Kumar", cls: "5", parent: "Suresh Kumar", phone: "5000000456" })).body.id;
+  await owner(`/students/${id}/charges`, { title: "Books", amount: 3000 });
+  assert.equal((await owner("/me")).body.ask, true);
+  const asked = await owner("/ask", { question: "How much does Ravi owe?", history: [{ question: "hello", answer: "Hello." }] });
+  assert.deepEqual([asked.status, asked.body.answer, asked.body.proposals], [200, "Ravi owes 3000.", []]);
+
+  const [first, second] = seen;
+  assert.equal(first.auth, "Bearer test-key");
+  assert.deepEqual([first.body.model, first.body.provider, first.body.tools[0].type, typeof first.body.tools[0].function.parameters], ["anthropic/claude-opus-5.6", { data_collection: "deny" }, "function", "object"]);
+  assert.deepEqual(first.body.messages.map((m) => m.role), ["system", "user", "assistant", "user"]);
+  const tools = second.body.messages.filter((m) => m.role === "tool");
+  assert.deepEqual(tools.map((m) => m.tool_call_id), ["call_1", "call_2"]);
+  assert.match(tools[0].content, /Ravi Kumar/);
+  assert.match(tools[1].content, /^Error: /, "arguments that are not JSON are refused, not run");
+  assert.equal(second.body.messages.at(-3).tool_calls.length, 2, "the assistant's tool calls are sent back");
+  assert.ok(!JSON.stringify(seen).includes("5000000456"), "phone numbers are not sent");
+
+  assert.ok(createAssistant({ Open_Router_key: "test-key" }), "the key is also read under the name it was saved with");
+  assert.equal(createAssistant({}), null);
+  // A failure inside a 200 reply is reported, not shown as an answer.
+  const broken = await start(t, createAssistant({ ...env, OPENROUTER_MODEL: "broken" }));
+  const other = broken();
+  await other("/signup", { school: "Broken", name: "O", email: "broken@example.test", password: "test-password-1" });
+  assert.equal((await other("/ask", { question: "hello" })).status, 502);
+});

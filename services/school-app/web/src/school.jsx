@@ -158,7 +158,7 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report", "enquiry.added": "Added an enquiry", "attendance.corrected": "Corrected attendance",
   "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
   "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice", "parent.invited": "Gave a parent a login code", "parent.access_removed": "Stopped a parent's access",
-  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login" };
+  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login", "automation.changed": "Switched an automation", "user.phone_changed": "Changed a staff phone number" };
 
 export function Activity() {
   const { data, error } = useLoad("/audit");
@@ -203,6 +203,8 @@ function Staff({ me }) {
       <div className="wrap"><table><tbody>{users.data?.map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{ROLE[u.role]}{!u.active && " (removed)"}</td>
         <td>{u.role === "teacher" && u.active && <Form button="Save classes" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/classes`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
           <input aria-label={`Classes for ${u.name}`} name="classes" defaultValue={u.classes} placeholder="5-A, 6" /></Form>}</td>
+        <td>{u.active && <Form button="Save phone" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/phone`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
+          <input aria-label={`WhatsApp number for ${u.name}`} name="phone" inputMode="tel" defaultValue={u.phone} placeholder="WhatsApp number" /></Form>}</td>
         <td>{u.active && u.id !== me.user.id && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { setGiven({ name: u.name, ...(await api(`/users/${u.id}/reset-password`, { method: "POST" })) }); })}>New password</button>}{" "}
           {u.role !== "owner" && u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/disable`, { method: "POST" }); await users.reload(); })}>Remove</button>}
           {!u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/enable`, { method: "POST" }); await users.reload(); })}>Restore</button>}</td></tr>)}</tbody></table></div>
@@ -212,6 +214,7 @@ function Staff({ me }) {
         <p className="mut">It is shown only this once. Their old password no longer works, and they have been signed out everywhere.</p></Modal>}
       <Form button="Add login" onSubmit={async (f) => { await api("/users", { method: "POST", body: f }); await users.reload(); return "Added."; }}>
         <div className="form"><Field label="Name" name="name" required /><Field label="Email" name="email" type="email" required /><Field label="Password (8+ characters)" name="password" type="password" minLength="8" autoComplete="new-password" required />
+          <Field label="WhatsApp number (for nudges)" name="phone" inputMode="tel" />
           <Field label="Role" name="role" value={role} onChange={(e) => setRole(e.target.value)} options={["teacher", "staff", "principal"].map((r) => [r, ROLE[r]])} />
           {role === "teacher" && <Field label="Classes (for example 5-A, 6)" name="classes" />}</div>
       </Form></div>

@@ -8,14 +8,15 @@ import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
 import { Homework, Exams } from "./academics.jsx";
 import { Parent } from "./parent.jsx";
 import { Home } from "./home.jsx";
+import { Automations } from "./automations.jsx";
 import { CollectFee } from "./collect.jsx";
 import { Shell, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
-const PAGES = { Home, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
+const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Activity, Settings };
 const TEACHER_PAGES = { Home, Attendance, Homework, Exams, "My classes": MyClasses };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
-const NEEDS = { Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
+const NEEDS = { Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
 
 function SignIn({ onDone }) {
   const [creating, setCreating] = useState(false);

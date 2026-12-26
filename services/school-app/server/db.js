@@ -107,6 +107,12 @@ CREATE TABLE IF NOT EXISTS marks (
 CREATE TABLE IF NOT EXISTS subject_teachers (
   id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '',
   subject TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, UNIQUE (school_id, cls, section, subject));
+CREATE TABLE IF NOT EXISTS automations (
+  school_id INTEGER NOT NULL REFERENCES schools(id), key TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (school_id, key));
+CREATE TABLE IF NOT EXISTS automation_runs (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), key TEXT NOT NULL, day TEXT NOT NULL,
+  ran_at TIMESTAMPTZ NOT NULL DEFAULT now(), count INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS automation_runs_school ON automation_runs (school_id, id);
 CREATE TABLE IF NOT EXISTS notifications (
   id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
   student_id INTEGER NOT NULL REFERENCES students(id), kind TEXT NOT NULL, title TEXT NOT NULL,
@@ -120,6 +126,7 @@ ALTER TABLE schools ADD COLUMN IF NOT EXISTS academic_year TEXT NOT NULL DEFAULT
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS result_rule TEXT NOT NULL DEFAULT '20,30,50,33';
 ALTER TABLE exams ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE exam_subjects ADD COLUMN IF NOT EXISTS paper_date TEXT NOT NULL DEFAULT '';
 ALTER TABLE exam_subjects ADD COLUMN IF NOT EXISTS start_time TEXT NOT NULL DEFAULT '';
 ALTER TABLE exam_subjects ADD COLUMN IF NOT EXISTS end_time TEXT NOT NULL DEFAULT '';
@@ -174,7 +181,7 @@ END $$;
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
-  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers"];
+  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
