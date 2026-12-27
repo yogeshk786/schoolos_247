@@ -48,6 +48,7 @@ Set these in Vercel, then redeploy:
 | `DATABASE_CA_CERT` | The text of Supabase's database CA certificate |
 | `SIGNUP_CODE` | Needed to register a school |
 | `PUBLIC_URL` | `https://school247.in` |
+| `PLATFORM_ADMINS` | Emails of the School247 team, separated by commas. These logins get the team console |
 
 Limits on repeated sign-in tries are counted per server instance, so they are weaker here than on one server.
 
@@ -78,6 +79,19 @@ exams, parent and teacher apps, and AI features.
 | Teacher | Own classes only: student names and attendance. No fees or phone numbers |
 
 The server enforces this in `server/access.js`. A new route is closed to teachers until listed there.
+
+## School247 team console
+
+A login whose email is listed in `PLATFORM_ADMINS` is a normal school login that also sees three extra pages:
+**Schools** (every school, its use, speed and problems), **Problems** (failed messages, stopped automations, slow or
+crashing requests) and **Team log** (what the team did). `/team` is a sign-in page that opens straight on the console.
+
+From Schools the team can open a school in **support view** (see it as its owner does, read-only), give an owner a
+temporary password, pause or resume a school, and set its WhatsApp allowance. Pausing, password resets and support
+view are written in that school's own Activity as "School247 support". The code is in `server/platform.js`.
+
+Requests slower than `SLOW_REQUEST_MS` (default 2000) and requests that crash are kept for 30 days in `request_log`,
+with ids and names in the address replaced by `:id`.
 
 ## Parent logins
 

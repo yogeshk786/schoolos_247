@@ -21,6 +21,8 @@ const ICONS = {
   Activity: "M3 12h4l3 7 4-14 3 7h4",
   Settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   Schools: "M3 21h18M5 21V8l7-4 7 4v13M9 21v-5h6v5M9 11h.01M15 11h.01",
+  Problems: "M12 4l9 16H3zM12 10v4M12 17h.01",
+  "Team log": "M6 4h12v16H6zM9 8h6M9 12h6M9 16h4",
   "My classes": "M4 6l8-3 8 3-8 3zM7 8v6c3 2 7 2 10 0V8",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4 4",
   spark: "M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z",
@@ -37,8 +39,8 @@ const ICONS = {
 };
 export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
-const GROUPS = [["Start", ["Home", "Automations", "Collect fee", "Dashboard"]], ["People", ["Students", "Admissions", "My classes"]], ["Academics", ["Attendance", "Leave", "Homework", "Exams"]],
-  ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages", "Channels"]], ["System", ["Activity", "Settings"]], ["School247", ["Schools"]]];
+const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard"]], ["People", ["Students", "Admissions", "My classes"]], ["Academics", ["Attendance", "Leave", "Homework", "Exams"]],
+  ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
 export const HELP = {
@@ -59,7 +61,9 @@ export const HELP = {
   Messages: "Messages ready to send on WhatsApp.",
   Activity: "Who changed what, and when.",
   Settings: "School details, classes and staff logins.",
-  Schools: "Every school on School247, and how many WhatsApp messages each may send in a month. Only School247 sees this page.",
+  Schools: "Every school on School247: who uses it, how fast it is and what is going wrong. Press Open to help one. Only the School247 team sees this.",
+  Problems: "Everything that went wrong at any school in the last 7 days. Only the School247 team sees this.",
+  "Team log": "What the School247 team did, to which school, and when.",
 };
 
 export const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -92,7 +96,7 @@ function Jump({ names, go, onClose }) {
   );
 }
 
-export function Shell({ me, names, current, go, onSignOut, children }) {
+export function Shell({ me, names, current, go, onSignOut, onLeave, children }) {
   const [menu, setMenu] = useState(false);
   const [jump, setJump] = useState(false);
   const [account, setAccount] = useState(false);
@@ -118,14 +122,16 @@ export function Shell({ me, names, current, go, onSignOut, children }) {
       </aside>
       {menu && <button className="shade" aria-label="Close menu" onClick={() => setMenu(false)} />}
       <div style={{ minWidth: 0 }}>
+        {me.support && <div className="support-bar" role="status"><span><b>Support view.</b> You are looking at {me.school.name} as its owner sees it. You can look, but nothing can be changed here.</span>
+          <button className="btn sm" onClick={onLeave}>Leave support view</button></div>}
         <div className="top">
           <button className="icon-btn burger" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
           <span className="school">{me.school.name}<span className="crumb"> / {current}</span></span>
           <button className="icon-btn search" onClick={() => setJump(true)}><Icon name="search" /><span className="wide">Jump to…</span><kbd className="wide">Ctrl K</kbd></button>
           <button className="icon-btn" aria-label="Switch light or dark" onClick={toggleTheme}><Icon name="moon" /></button>
-          <button className="me-btn" aria-label={`${me.user.name}: change my password`} title="Change my password" onClick={() => setAccount(true)}>
+          <button className="me-btn" aria-label={`${me.user.name}: change my password`} title="Change my password" onClick={() => !me.support && setAccount(true)}>
             <span className="avatar">{initials(me.user.name)}</span>
-            <span className="who">{me.user.name}<small>{me.user.role}</small></span>
+            <span className="who">{me.user.name}<small>{me.support ? "support view" : me.user.role}</small></span>
           </button>
           <button className="btn sm alt" onClick={onSignOut}>Sign out</button>
         </div>

@@ -179,6 +179,7 @@ export function createRunner({ db, accounts, save, outbox, channels, link }) {
   /* Called on everyday use of the app. At most once every five minutes for a school, and never allowed to break the page. */
   async function nudge(req) {
     const id = req.user.school_id;
+    if (req.user.support) return; // someone from School247 looking in does not set a school's automations off
     if (Date.now() - (recent.get(id) || 0) < 5 * 60000) return;
     recent.set(id, Date.now());
     try { await run(id, { req }); } catch (err) { console.error("Automations failed:", err.message); }
@@ -192,14 +193,17 @@ export function automationRoutes(app, api, { db, runner, outbox, env }) {
     const secret = env.CRON_SECRET?.trim();
     if (!secret || sha(req.get("authorization") || "") !== sha(`Bearer ${secret}`)) throw new ApiError(401, "Not allowed.");
     const started = Date.now();
-    const schools = await db.query("SELECT DISTINCT school_id FROM automations WHERE enabled");
+    const schools = await db.query("SELECT DISTINCT a.school_id FROM automations a JOIN schools s ON s.id = a.school_id WHERE a.enabled AND s.suspended_at IS NULL");
     let ran = 0;
     for (const s of schools) {
       try { ran += (await runner.run(s.school_id, { req })).length; } catch (err) { console.error(`Automations failed for school ${s.school_id}:`, err.message); }
     }
     // Then send whatever is waiting, for every school, in the time that is left of the minute.
     const sending = await outbox.drain({ budget: Math.max(0, 45000 - (Date.now() - started)), limit: 2000 });
-    res.json({ ok: true, schools: schools.length, ran, ...sending });
+    const result = { schools: schools.length, ran, ...sending };
+    // So School247 can see that the timer is really firing, without opening the host's logs.
+    await db.query("INSERT INTO platform_notes (key, value, at) VALUES ('timer', $1, now()) ON CONFLICT (key) DO UPDATE SET value=excluded.value, at=now()", [JSON.stringify(result)]);
+    res.json({ ok: true, ...result });
   });
 
   api.get("/automations", can("message"), async (req, res) => {

@@ -44,7 +44,7 @@ export function createOutbox({ db, channels, usage, env }) {
   /* Takes one message off the queue and holds it for five minutes, so two workers never send the same one. */
   const claim = (schoolId, quiet) => db.tx(async (q) => {
     const rows = await q(`SELECT m.id, m.school_id, m.kind, m.phone, m.email, m.body, m.vars, m.tried, m.attempts FROM messages m
-      WHERE m.status='queued' AND m.next_try <= now() AND ${NOT_CANCELLED} ${schoolId ? "AND m.school_id=$1" : ""} ${quiet ? "AND m.kind='receipt'" : ""}
+      WHERE m.status='queued' AND m.next_try <= now() AND ${NOT_CANCELLED} AND NOT EXISTS (SELECT 1 FROM schools sc WHERE sc.id = m.school_id AND sc.suspended_at IS NOT NULL) ${schoolId ? "AND m.school_id=$1" : ""} ${quiet ? "AND m.kind='receipt'" : ""}
       ORDER BY m.id LIMIT 1 FOR UPDATE SKIP LOCKED`, schoolId ? [schoolId] : []);
     if (!rows.length) return null;
     await q("UPDATE messages SET attempts = attempts + 1, next_try = now() + interval '5 minutes' WHERE id=$1", [rows[0].id]);

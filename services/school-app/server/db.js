@@ -123,6 +123,18 @@ CREATE TABLE IF NOT EXISTS notifications (
   student_id INTEGER NOT NULL REFERENCES students(id), kind TEXT NOT NULL, title TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), read_at TIMESTAMPTZ);
 CREATE INDEX IF NOT EXISTS notifications_guardian ON notifications (guardian_id, id);
+/* School247's own records, across all schools: what its team did, requests that were slow or failed, and how fast each school's requests are. */
+CREATE TABLE IF NOT EXISTS platform_events (
+  id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), action TEXT NOT NULL, school_id INTEGER REFERENCES schools(id),
+  detail TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS request_log (
+  id BIGSERIAL PRIMARY KEY, at TIMESTAMPTZ NOT NULL DEFAULT now(), method TEXT NOT NULL, path TEXT NOT NULL, status INTEGER NOT NULL,
+  ms INTEGER NOT NULL, school_id INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS request_log_school ON request_log (school_id, at);
+CREATE TABLE IF NOT EXISTS request_stats (
+  day TEXT NOT NULL, school_id INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, ms BIGINT NOT NULL DEFAULT 0,
+  slow INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, school_id));
+CREATE TABLE IF NOT EXISTS platform_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now());
 `;
 
 /* Changes to tables that already exist. Each is safe to run again. */
@@ -135,6 +147,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE automation_runs ADD COLUMN IF NOT EXISTS failed BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE optouts ADD COLUMN IF NOT EXISTS school_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS message_allowance INTEGER;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS suspended_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS support_school INTEGER REFERENCES ${SCHEMA}.schools(id);
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS billed BOOLEAN NOT NULL DEFAULT FALSE;
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.optouts'::regclass AND contype = 'p' AND pg_get_constraintdef(oid) NOT LIKE '%school_id%') THEN
@@ -216,7 +231,8 @@ END $$;
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
-  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels"];
+  "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
+  "platform_events", "request_log", "request_stats", "platform_notes"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

@@ -6,6 +6,7 @@ import { randomInt } from "node:crypto";
 import express from "express";
 import { ApiError, bad, text, whole, date, phone, token, sha, today, daysBetween, hashPassword, checkPassword } from "./util.js";
 import { can, audit } from "./access.js";
+import { PAUSED } from "./platform.js";
 import { current, reaches } from "./notices.js";
 import { resultFor } from "./academics.js";
 import { yearOf } from "./final.js";
@@ -64,8 +65,8 @@ export function parentRoutes({ db, limit, env }) {
     res.append("Set-Cookie", cookie(req, id, SESSION_DAYS * 86400));
   }
   /* The same phone number can be a parent at more than one school. */
-  const accountsFor = (tel) => db.query(`SELECT p.guardian_id, p.password_hash, p.code_hash, p.code_tries, p.code_expires > now() AS code_live
-    FROM parent_accounts p JOIN guardians g ON g.id = p.guardian_id WHERE g.phone = $1`, [tel]);
+  const accountsFor = (tel) => db.query(`SELECT p.guardian_id, p.password_hash, p.code_hash, p.code_tries, p.code_expires > now() AS code_live, sc.suspended_at IS NOT NULL AS paused
+    FROM parent_accounts p JOIN guardians g ON g.id = p.guardian_id JOIN schools sc ON sc.id = g.school_id WHERE g.phone = $1`, [tel]);
 
   router.post("/activate", limit("activate", 10, 30, { failuresOnly: true }), async (req, res) => {
     const tel = phone(req.body.phone, { required: true });
@@ -78,6 +79,7 @@ export function parentRoutes({ db, limit, env }) {
       for (const a of accounts) await db.query("UPDATE parent_accounts SET code_tries = code_tries + 1 WHERE guardian_id=$1", [a.guardian_id]);
       throw new ApiError(403, "That phone number and code do not match, or the code has expired. Ask the school for a new one.");
     }
+    if (match.paused) throw new ApiError(403, PAUSED);
     const used = await db.query("UPDATE parent_accounts SET password_hash=$1, code_hash='', code_expires=NULL WHERE guardian_id=$2 AND code_hash=$3 RETURNING guardian_id",
       [hash, match.guardian_id, match.code_hash]);
     if (!used.length) throw new ApiError(403, "This code has already been used.");
@@ -87,13 +89,15 @@ export function parentRoutes({ db, limit, env }) {
 
   router.post("/login", limit("parent-login", 10, 15, { failuresOnly: true }), async (req, res) => {
     const tel = phone(req.body.phone, { required: true });
+    let paused = false;
     for (const a of await accountsFor(tel)) {
       if (a.password_hash && (await checkPassword(req.body.password, a.password_hash))) {
+        if (a.paused) { paused = true; continue; }
         await startSession(req, res, a.guardian_id);
         return res.json({ ok: true });
       }
     }
-    throw new ApiError(401, "Wrong phone number or password.");
+    throw paused ? new ApiError(403, PAUSED) : new ApiError(401, "Wrong phone number or password.");
   });
 
   router.post("/logout", async (req, res) => {
@@ -102,9 +106,11 @@ export function parentRoutes({ db, limit, env }) {
   });
 
   router.use(async (req, _res, next) => {
-    req.parent = await one(db.query, `SELECT g.id, g.name, g.school_id FROM parent_sessions s JOIN guardians g ON g.id = s.guardian_id
-      WHERE s.token_hash=$1 AND s.expires_at > now()`, [sha(pid(req))]);
-    if (!req.parent) throw new ApiError(401, "Please sign in.");
+    const found = await one(db.query, `SELECT g.id, g.name, g.school_id, sc.suspended_at FROM parent_sessions s JOIN guardians g ON g.id = s.guardian_id
+      JOIN schools sc ON sc.id = g.school_id WHERE s.token_hash=$1 AND s.expires_at > now()`, [sha(pid(req))]);
+    if (!found) throw new ApiError(401, "Please sign in.");
+    if (found.suspended_at) throw new ApiError(401, PAUSED);
+    req.parent = { id: found.id, name: found.name, school_id: found.school_id };
     next();
   });
 

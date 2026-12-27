@@ -10,18 +10,34 @@ import { Parent } from "./parent.jsx";
 import { Home } from "./home.jsx";
 import { Automations } from "./automations.jsx";
 import { Channels } from "./channels.jsx";
-import { Schools } from "./platform.jsx";
+import { Schools, Problems, TeamLog } from "./platform.jsx";
 import { CollectFee } from "./collect.jsx";
 import { Shell, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
-const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Channels, Activity, Settings, Schools };
+const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
 const TEACHER_PAGES = { Home, Attendance, Homework, Exams, "My classes": MyClasses };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
-const NEEDS = { Schools: ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
+const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
 
-function SignIn({ onDone }) {
+function SignIn({ onDone, team }) {
   const [creating, setCreating] = useState(false);
+  /* school247.in/team: the same sign-in, without the parts meant for schools and parents. */
+  if (team) return (
+    <div className="auth">
+    <div className="hero"><Logo /><h1>School247 team console.</h1>
+      <ul><li>Every school on one page</li><li>What is going wrong, and where</li><li>Help a school without changing its records</li></ul></div>
+    <div className="narrow"><h2>School247 team</h2><div className="card">
+      <h3>Sign in</h3>
+      <Form reset={false} button="Sign in" onSubmit={async (f) => { await api("/login", { method: "POST", body: f }); await onDone(); }}>
+        <Field label="Email" name="email" type="email" autoComplete="username" required />
+        <Field label="Password" name="password" type="password" minLength="8" autoComplete="current-password" required />
+      </Form>
+    </div>
+    <p className="mut">Only emails that School247 has listed as its team see the console. Anyone else lands in their own school.</p>
+    <p><a className="link" href="/portal">School sign-in</a></p></div>
+    </div>
+  );
   return (
     <div className="auth">
     <div className="hero"><Logo /><h1>Run your school from one place.</h1>
@@ -41,13 +57,16 @@ function SignIn({ onDone }) {
   );
 }
 
-function App() {
+function App({ team }) {
   const [me, setMe] = useState(undefined);
   const { page, sub, go } = useRoute();
   const load = useCallback(() => api("/me").then(setMe).catch(() => setMe(null)), []);
   useEffect(() => { load(); }, [load]);
+  // The team address opens on the console.
+  const console_ = Boolean(team && me?.can.platform);
+  useEffect(() => { if (console_ && !location.hash) go("Schools"); }, [console_, go]);
   if (me === undefined) return <Splash />;
-  if (me === null) return <SignIn onDone={load} />;
+  if (me === null) return <SignIn onDone={load} team={team} />;
   const signOut = async () => { await api("/logout", { method: "POST" }); go("Home"); setMe(null); };
   if (me.user.must_change) return (
     <div className="narrow"><h2>Choose your own password</h2>
@@ -58,7 +77,8 @@ function App() {
   const names = Object.keys(pages).filter((n) => !NEEDS[n] || NEEDS[n].some((p) => me.can[p]));
   const current = names.includes(page) ? page : names[0];
   const Page = pages[current];
-  return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut}><div className="page" style={HELP[current] ? { "--help": JSON.stringify(HELP[current]) } : undefined}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></div></Shell>;
+  const leave = async () => { await api("/platform/support/exit", { method: "POST" }); await load(); go("Schools"); };
+  return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut} onLeave={leave}><div className="page" style={HELP[current] ? { "--help": JSON.stringify(HELP[current]) } : undefined}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></div></Shell>;
 }
 
 /* Public: the admission enquiry form. */
@@ -99,5 +119,5 @@ function Statement({ token }) {
 const [, kind, key] = location.pathname.split("/");
 const Themed = ({ children }) => { useTheme(); return children; };
 createRoot(document.getElementById("root")).render(
-  <StrictMode><Themed>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : kind === "parent" ? <Parent /> : <App />}</Themed></StrictMode>,
+  <StrictMode><Themed>{kind === "enquiry" && key ? <Enquiry slug={key} /> : kind === "s" && key ? <Statement token={key} /> : kind === "parent" ? <Parent /> : <App team={kind === "team"} />}</Themed></StrictMode>,
 );

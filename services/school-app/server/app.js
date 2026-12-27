@@ -18,7 +18,7 @@ import { finalRoutes } from "./final.js";
 import { automationRoutes, createRunner } from "./automations.js";
 import { createOutbox, NOT_CANCELLED } from "./outbox.js";
 import { createChannels } from "./channels.js";
-import { createUsage, platformRoutes, isPlatformAdmin } from "./platform.js";
+import { createUsage, createWatch, platformRoutes, isPlatformAdmin, PAUSED } from "./platform.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -28,6 +28,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", Number(env.TRUST_PROXY || 0));
+  const watch = createWatch({ db, env });
+  app.use(watch.middleware);
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
@@ -68,7 +70,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   async function startSession(req, res, userId) {
     const sid = token();
     await db.query("DELETE FROM sessions WHERE expires_at < now()");
-    await db.query(`INSERT INTO sessions VALUES ($1, $2, now() + interval '${SESSION_DAYS} days')`, [sha(sid), userId]);
+    await db.query(`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '${SESSION_DAYS} days')`, [sha(sid), userId]);
     res.append("Set-Cookie", cookie(req, sid, SESSION_DAYS * 86400));
   }
   const sid = (req) => /(?:^|;\s*)sid=([\w-]+)/.exec(req.get("cookie") || "")?.[1] || "";
@@ -99,8 +101,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   });
 
   app.post("/api/login", limit("login", 10, 15, { failuresOnly: true }), async (req, res) => {
-    const user = await one(db.query, "SELECT id, password_hash FROM users WHERE email = $1 AND active", [String(req.body.email || "").trim().toLowerCase()]);
+    const user = await one(db.query, "SELECT u.id, u.email, u.password_hash, sc.suspended_at FROM users u JOIN schools sc ON sc.id = u.school_id WHERE u.email = $1 AND u.active", [String(req.body.email || "").trim().toLowerCase()]);
     if (!user || !(await checkPassword(req.body.password, user.password_hash))) throw new ApiError(401, "Wrong email or password.");
+    if (user.suspended_at && !isPlatformAdmin(env, user.email)) throw new ApiError(403, PAUSED);
     await startSession(req, res, user.id);
     res.json({ ok: true });
   });
@@ -112,7 +115,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   /* ---------- public pages: enquiry form and a parent's fee statement ---------- */
   const schoolBySlug = async (slug) => {
-    const s = await one(db.query, "SELECT id, name FROM schools WHERE slug = $1", [slug]);
+    const s = await one(db.query, "SELECT id, name FROM schools WHERE slug = $1 AND suspended_at IS NULL", [slug]);
     if (!s) throw new ApiError(404, "School not found.");
     return s;
   };
@@ -147,10 +150,19 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   /* ---------- everything below needs a signed-in user ---------- */
   const api = express.Router();
   api.use(async (req, _res, next) => {
-    req.user = await one(db.query,
-      `SELECT u.id, u.name, u.email, u.role, u.school_id, u.must_change FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, [sha(sid(req))]);
-    if (!req.user) throw new ApiError(401, "Please sign in.");
+    const found = await one(db.query,
+      `SELECT u.id, u.name, u.email, u.role, u.school_id, u.must_change, s.support_school, sc.suspended_at FROM sessions s JOIN users u ON u.id = s.user_id
+       JOIN schools sc ON sc.id = u.school_id WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, [sha(sid(req))]);
+    if (!found) throw new ApiError(401, "Please sign in.");
+    const { support_school: viewing, suspended_at: paused, ...user } = found;
+    const team = isPlatformAdmin(env, user.email);
+    if (paused && !team) throw new ApiError(401, PAUSED);
+    req.user = user;
+    /* Support view: someone from School247 looking at another school as its owner sees it. They can look, and change nothing. */
+    if (team && viewing && !user.must_change) {
+      if (req.method !== "GET" && `${req.method} ${req.path}` !== "POST /platform/support/exit") throw new ApiError(403, "This is support view. You can look at this school, but not change anything in it.");
+      req.user = { ...user, home_school: user.school_id, school_id: viewing, role: "owner", support: true };
+    }
     // Someone given a temporary password can do nothing else until they choose their own.
     if (req.user.must_change && !["GET /me", "POST /me/password"].includes(`${req.method} ${req.path}`)) throw new ApiError(403, "Choose a new password first.");
     next();
@@ -186,7 +198,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   api.get("/me", async (req, res) => {
     const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule FROM schools WHERE id = $1", [req.user.school_id]);
-    res.json({ user: req.user, can: { ...allowed(req.user.role), platform: isPlatformAdmin(env, req.user.email) }, school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
+    res.json({ user: req.user, can: { ...allowed(req.user.role), platform: isPlatformAdmin(env, req.user.email) && !req.user.support }, support: Boolean(req.user.support), school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
   });
 
   api.put("/school", can("setup"), async (req, res) => {
@@ -210,7 +222,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   const usage = createUsage({ db, env });
   const outbox = createOutbox({ db, channels, usage, env });
   channels.routes(app, api, { outbox, link, usage });
-  platformRoutes(api, { db, env, usage, shared: sender.mode === "cloud" });
+  platformRoutes(api, { db, env, usage, watch, shared: sender.mode === "cloud", ask: Boolean(assistant), sessionOf: (req) => sha(sid(req)) });
   const runner = createRunner({ db, accounts, link, outbox, channels, save: (...a) => saveMessage(...a) });
   automationRoutes(app, api, { db, runner, outbox, env });
   peopleRoutes(api, { db, accounts });
@@ -359,7 +371,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     const pipeline = await db.query("SELECT status, count(*)::int AS n FROM leads WHERE school_id=$1 AND status NOT IN ('admitted','lost') GROUP BY status", [sid_]);
     const due = await one(db.query, "SELECT count(*)::int AS n FROM leads WHERE school_id=$1 AND follow_up <> '' AND follow_up <= $2 AND status NOT IN ('admitted','lost')", [sid_, today()]);
     const leave = await one(db.query, "SELECT count(*)::int AS n FROM leave_requests WHERE school_id=$1 AND status='pending'", [sid_]);
-    const recent = allowed(req.user.role).audit ? await db.query(`SELECT a.id, a.action, a.created_at, COALESCE(u.name, 'A parent') AS who FROM audit_events a
+    const recent = allowed(req.user.role).audit ? await db.query(`SELECT a.id, a.action, a.created_at, CASE WHEN a.action LIKE 'support.%' THEN 'School247 support' ELSE COALESCE(u.name, 'A parent') END AS who FROM audit_events a
       LEFT JOIN users u ON u.id = a.user_id WHERE a.school_id=$1 ORDER BY a.id DESC LIMIT 8`, [sid_]) : [];
     res.json({
       students: all.filter((s) => s.active).length,
@@ -384,6 +396,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     // Two people saving the same thing at the same moment: the second one is told, not shown a crash.
     if (err.code === "23505") return res.status(409).json({ error: "This was already saved. Refresh and check." });
     console.error(err);
+    res.locals.failure = String(err.message || err).slice(0, 160); // kept for School247's Problems page
     res.status(500).json({ error: "Something went wrong." });
   });
   return app;

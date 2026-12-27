@@ -271,3 +271,13 @@ h3 .tag,b .tag{margin-left:8px;vertical-align:1px}
   .modal>div>.row.between{display:none}.report{break-inside:avoid;break-after:page;border:0;padding:0}.report:last-child{break-after:auto}
   .report.ticket{break-after:auto;border:1px solid #999;padding:14px;margin-bottom:16px}.ticket .signs{margin-top:34px}}
 @media print{body{overflow:visible!important}header,nav,.side,.top,.noprint{display:none!important}.shell{display:block}body{background:#fff}.modal{position:static;background:none;padding:0}.modal>div{max-height:none;box-shadow:none}body:has(.modal) main>:not(.modal):not(.page),body:has(.modal) .page>:not(.modal){display:none}}
+
+/* School247 team console */
+.support-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 24px;background:var(--amb-bg);color:var(--amb);font-size:13.5px;border-bottom:1px solid color-mix(in srgb,var(--amb) 35%,var(--line))}
+.support-bar b{font-weight:650}
+.health .check{flex-wrap:nowrap;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)}.health .check:last-child{border:0;padding-bottom:0}.health .tag{flex:none;min-width:74px;justify-content:center;margin-top:1px}
+td .tag{margin-left:8px}td[data-label] .tag,td:first-child+td .tag{margin-left:0}
+.facts{display:grid;gap:8px 18px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-bottom:16px}.facts div{display:flex;flex-direction:column;min-width:0}.facts b{font-weight:550;overflow-wrap:anywhere}
+.action-card{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;margin-bottom:10px}.action-card>div:first-child{min-width:0;flex:1}.action-card p{margin:3px 0 8px}.action-card .btn{white-space:nowrap}
+.given{padding:10px 12px;border-radius:9px;background:var(--green-bg)}.given code{font-size:17px;font-weight:650;letter-spacing:.06em;user-select:all}
+@media (max-width:720px){.support-bar{padding:8px 12px}.action-card{flex-direction:column}}
