@@ -18,6 +18,7 @@ import { finalRoutes } from "./final.js";
 import { automationRoutes, createRunner } from "./automations.js";
 import { createOutbox, NOT_CANCELLED } from "./outbox.js";
 import { createChannels } from "./channels.js";
+import { createUsage, platformRoutes, isPlatformAdmin } from "./platform.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -30,7 +31,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'",
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' data: https://www.facebook.com; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; frame-ancestors 'none'; "
+        // Facebook's sign-in window, used only on the Channels page to connect WhatsApp.
+        + "script-src 'self' https://connect.facebook.net; frame-src https://www.facebook.com https://web.facebook.com; connect-src 'self' https://www.facebook.com https://web.facebook.com",
     });
     if (req.path.startsWith("/api")) res.set("Cache-Control", "no-store");
     // Requiring JSON means other websites cannot post here with a plain form.
@@ -183,7 +186,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   api.get("/me", async (req, res) => {
     const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule FROM schools WHERE id = $1", [req.user.school_id]);
-    res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
+    res.json({ user: req.user, can: { ...allowed(req.user.role), platform: isPlatformAdmin(env, req.user.email) }, school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
   });
 
   api.put("/school", can("setup"), async (req, res) => {
@@ -204,8 +207,10 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   // Defined here, used at request time, once the helpers below exist.
   const channels = createChannels({ db, env, sender, fetcher, mailer });
-  const outbox = createOutbox({ db, channels, env });
-  channels.routes(app, api, { outbox, link });
+  const usage = createUsage({ db, env });
+  const outbox = createOutbox({ db, channels, usage, env });
+  channels.routes(app, api, { outbox, link, usage });
+  platformRoutes(api, { db, env, usage, shared: sender.mode === "cloud" });
   const runner = createRunner({ db, accounts, link, outbox, channels, save: (...a) => saveMessage(...a) });
   automationRoutes(app, api, { db, runner, outbox, env });
   peopleRoutes(api, { db, accounts });
@@ -215,7 +220,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   noticeRoutes(api, { db });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
-  todayRoutes(api, { db, accounts, before: runner.nudge });
+  todayRoutes(api, { db, accounts, before: runner.nudge, allowance: outbox.allowance });
   finalRoutes(api, { db });
   askRoutes(api, { db, accounts, assistant, limit });
 

@@ -133,6 +133,15 @@ ALTER TABLE exams ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
 ALTER TABLE automation_runs ADD COLUMN IF NOT EXISTS failed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE optouts ADD COLUMN IF NOT EXISTS school_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS message_allowance INTEGER;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS billed BOOLEAN NOT NULL DEFAULT FALSE;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.optouts'::regclass AND contype = 'p' AND pg_get_constraintdef(oid) NOT LIKE '%school_id%') THEN
+    ALTER TABLE ${SCHEMA}.optouts DROP CONSTRAINT optouts_pkey;
+    ALTER TABLE ${SCHEMA}.optouts ADD PRIMARY KEY (phone, school_id);
+  END IF;
+END $$;
 ALTER TABLE students ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT '';
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
@@ -152,6 +161,7 @@ DO $$ BEGIN
 END $$;
 CREATE INDEX IF NOT EXISTS messages_queue ON messages (next_try) WHERE status = 'queued';
 CREATE INDEX IF NOT EXISTS messages_provider ON messages (provider_id) WHERE provider_id <> '';
+CREATE INDEX IF NOT EXISTS messages_billed ON messages (school_id, sent_at) WHERE billed;
 ALTER TABLE exam_subjects ADD COLUMN IF NOT EXISTS paper_date TEXT NOT NULL DEFAULT '';
 ALTER TABLE exam_subjects ADD COLUMN IF NOT EXISTS start_time TEXT NOT NULL DEFAULT '';
 ALTER TABLE exam_subjects ADD COLUMN IF NOT EXISTS end_time TEXT NOT NULL DEFAULT '';

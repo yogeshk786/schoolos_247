@@ -23,7 +23,9 @@ const TZ = process.env.SCHOOL_TZ || "Asia/Kolkata";
 export const NOT_CANCELLED = `NOT (m.kind='receipt' AND m.status<>'sent' AND EXISTS (SELECT 1 FROM payments p WHERE p.school_id=m.school_id AND p.student_id=m.student_id
   AND p.cancelled_reason IS NOT NULL AND (strpos(m.body, 'no. ' || p.receipt_no || '.') > 0 OR strpos(m.body, 'नं. ' || p.receipt_no || '।') > 0)))`;
 
-export function createOutbox({ db, channels, env }) {
+const OVER = "This month's WhatsApp allowance is used up, so this one was not sent. Send it by hand, or ask School247 for more.";
+
+export function createOutbox({ db, channels, usage, env }) {
   const dailyLimit = Number(env.WHATSAPP_DAILY_LIMIT || env.DAILY_SEND_LIMIT) || 1000;
   const [opens, closes] = (env.WHATSAPP_SEND_HOURS || env.SEND_HOURS || "08:00-20:00").split("-");
   const sentToday = (where, params) => db.query(`SELECT count(*)::int AS n FROM messages WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $1::date AND ${where}`, [today(), ...params]).then((r) => r[0].n);
@@ -66,7 +68,7 @@ export function createOutbox({ db, channels, env }) {
     let line = Promise.resolve();
     const check = async (m) => {
       if (m.attempts >= TRIES) return finish(m, "failed", "It did not get through after four tries.");
-      if (m.phone && (await db.query("SELECT 1 FROM optouts WHERE phone=$1", [m.phone])).length) return finish(m, "skipped", "This number asked not to be messaged.");
+      if (m.phone && (await db.query("SELECT 1 FROM optouts WHERE phone=$1 AND school_id IN (0, $2)", [m.phone, m.school_id])).length) return finish(m, "skipped", "This number asked not to be messaged.");
       const [who, value] = m.phone ? ["phone=$2", m.phone] : ["phone='' AND email=$2", m.email];
       if (m.kind !== "receipt" && (await sentToday(`${who} AND kind <> 'receipt'`, [value])) + count(person(m)) >= PER_PERSON) {
         return finish(m, "skipped", "This person already had five messages today.");
@@ -75,13 +77,25 @@ export function createOutbox({ db, channels, env }) {
         await db.query("UPDATE messages SET attempts = attempts - 1, next_try = now() + interval '1 hour', error=$1 WHERE id=$2", [`The daily limit of ${dailyLimit} messages was reached. It will go tomorrow.`, m.id]);
         return "limit";
       }
+      // School247 pays for messages on its shared number, so each school has a monthly allowance of them.
+      const set = await channels.forSchool(m.school_id);
+      m.shared = channels.shared(set) && channels.route(m, set) === "whatsapp";
+      if (m.shared) {
+        const month = await usage.of(m.school_id);
+        if (month.used + count(`shared:${m.school_id}`) >= month.allowance) { m.shared = false; m.over = true; }
+      }
       going.set(m.school_id, count(m.school_id) + 1);
+      if (m.shared) going.set(`shared:${m.school_id}`, count(`shared:${m.school_id}`) + 1);
       if (m.kind !== "receipt") going.set(person(m), count(person(m)) + 1);
       return "go";
     };
     return {
       admit(m) { const turn = line.then(() => check(m)); line = turn.catch(() => {}); return turn; },
-      done(m) { going.set(m.school_id, count(m.school_id) - 1); if (m.kind !== "receipt") going.set(person(m), count(person(m)) - 1); },
+      done(m) {
+        going.set(m.school_id, count(m.school_id) - 1);
+        if (m.shared) going.set(`shared:${m.school_id}`, count(`shared:${m.school_id}`) - 1);
+        if (m.kind !== "receipt") going.set(person(m), count(person(m)) - 1);
+      },
     };
   }
 
@@ -89,12 +103,18 @@ export function createOutbox({ db, channels, env }) {
     const verdict = await gate.admit(m);
     if (verdict !== "go") return verdict;
     try {
-      const set = await channels.forSchool(m.school_id);
+      const every = await channels.forSchool(m.school_id);
+      // Over the allowance, the shared number is left out: the message goes by the school's own SMS or email, or waits for a tap.
+      const set = m.over ? Object.fromEntries(Object.entries(every).filter(([kind]) => kind !== "whatsapp")) : every;
       const via = channels.route(m, set);
+      if (!via && m.over) {
+        await db.query("UPDATE messages SET status='ready', attempts=0, next_try=NULL, error=$1 WHERE id=$2", [OVER, m.id]);
+        return "held";
+      }
       if (!via) return finish(m, "failed", m.tried ? "Every channel that could reach this person refused the message." : "No connected channel can reach this person.");
       try {
         const { id } = await set[via].send(m);
-        await db.query("UPDATE messages SET status='sent', sent_at=now(), channel=$1, provider_id=$2, error=NULL WHERE id=$3", [via, id || "", m.id]);
+        await db.query("UPDATE messages SET status='sent', sent_at=now(), channel=$1, provider_id=$2, billed=$3, error=NULL WHERE id=$4", [via, id || "", Boolean(m.shared && via === "whatsapp"), m.id]);
         return "sent";
       } catch (err) {
         const reason = String(err.message || "Sending failed.").slice(0, 300);
@@ -116,7 +136,7 @@ export function createOutbox({ db, channels, env }) {
 
   /* Sends what is waiting, for one school or for all, until the queue is empty or the time is up. */
   async function drain({ schoolId, budget = 4000, limit = 500, anytime = false } = {}) {
-    const tally = { sent: 0, failed: 0, skipped: 0, retry: 0 };
+    const tally = { sent: 0, failed: 0, skipped: 0, retry: 0, held: 0 };
     const { time } = clock();
     const quiet = !anytime && (time < opens || time >= closes);
     const gate = gatekeeper();
@@ -146,8 +166,9 @@ export function createOutbox({ db, channels, env }) {
       count(*) FILTER (WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $2::date AND delivered_at IS NOT NULL)::int AS delivered,
       count(*) FILTER (WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $2::date AND read_at IS NOT NULL)::int AS read
       FROM messages WHERE school_id=$1`, [schoolId, today()]))[0];
-    const connected = Object.keys(await channels.forSchool(schoolId));
-    return { ...row, mode: connected.length ? "cloud" : "link", channels: connected, hours: `${opens} to ${closes}`, dailyLimit, receipts: await channels.reports(schoolId) };
+    const set = await channels.forSchool(schoolId);
+    const connected = Object.keys(set);
+    return { ...row, mode: connected.length ? "cloud" : "link", channels: connected, usage: channels.shared(set) ? await usage.of(schoolId) : null, hours: `${opens} to ${closes}`, dailyLimit, receipts: await channels.reports(schoolId) };
   }
 
   /* One delivery report from WhatsApp. A report for a message this app did not send changes nothing. */
@@ -162,21 +183,27 @@ export function createOutbox({ db, channels, env }) {
       await db.query(`UPDATE messages SET status='failed', error=$2 WHERE provider_id=$1 AND delivered_at IS NULL ${scope}`, [id, String(e.error_data?.details || e.title || "WhatsApp could not deliver it.").slice(0, 300), ...params]);
     }
   }
-  /* A reply of STOP ends messages to that number; START allows them again. */
-  async function reply(m) {
+  /* A reply of STOP ends that school's messages to the number; START allows them again. School 0 is the number shared by every school. */
+  async function reply(m, schoolId) {
     const phone = String(m?.from || "").replace(/\D/g, "");
     const word = String(m?.text?.body || "").trim().toUpperCase();
     if (!phone) return;
-    if (STOP.has(word)) await db.query("INSERT INTO optouts (phone) VALUES ($1) ON CONFLICT DO NOTHING", [phone]);
-    else if (START.has(word)) await db.query("DELETE FROM optouts WHERE phone=$1", [phone]);
+    if (STOP.has(word)) await db.query("INSERT INTO optouts (phone, school_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [phone, schoolId]);
+    else if (START.has(word)) await db.query("DELETE FROM optouts WHERE phone=$1 AND school_id=$2", [phone, schoolId]);
   }
   /* Everything in one webhook call. With a school given, reports can only touch that school's messages. */
   async function events(body, schoolId) {
     const [scope, params] = schoolId ? ["AND school_id=$3", [schoolId]] : ["", []];
     for (const entry of body?.entry || []) {
       for (const change of entry?.changes || []) {
-        for (const s of change?.value?.statuses || []) await report(s, scope, params);
-        for (const m of change?.value?.messages || []) await reply(m);
+        const value = change?.value || {};
+        // A school took School247 off its WhatsApp account: its connection here goes too.
+        if (change?.field === "account_update" && value.event === "PARTNER_REMOVED") { await channels.partnerRemoved(value.waba_info?.waba_id); continue; }
+        for (const s of value.statuses || []) await report(s, scope, params);
+        if (value.messages?.length) {
+          const school = schoolId ?? await channels.schoolOfPhone(value.metadata?.phone_number_id);
+          for (const m of value.messages) await reply(m, school);
+        }
       }
     }
   }
@@ -189,7 +216,7 @@ export function createOutbox({ db, channels, env }) {
       res.type("text/plain").send(String(req.query["hub.challenge"] || ""));
     });
     app.post("/api/whatsapp/webhook", async (req, res) => {
-      const secret = env.WHATSAPP_APP_SECRET?.trim();
+      const secret = env.WHATSAPP_APP_SECRET?.trim() || env.META_APP_SECRET?.trim();
       const given = Buffer.from(req.get("x-hub-signature-256") || "");
       const wanted = Buffer.from(secret ? "sha256=" + createHmac("sha256", secret).update(req.raw || Buffer.alloc(0)).digest("hex") : "");
       if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted)) throw new ApiError(401, "Not allowed.");
@@ -218,5 +245,8 @@ export function createOutbox({ db, channels, env }) {
     });
   }
 
-  return { push, drain, stats, routes, events, auto };
+  /* The school's allowance on the shared number, or null when it does not use the shared number. */
+  const allowance = async (schoolId) => (channels.shared(await channels.forSchool(schoolId)) ? usage.of(schoolId) : null);
+
+  return { push, drain, stats, routes, events, auto, allowance };
 }

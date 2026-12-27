@@ -135,10 +135,27 @@ const readRoute = () => {
     return { page, sub };
   } catch { return { page: "", sub: "" }; }
 };
+/*
+ * After a new version is put online, a tab that stays open would keep running the old one for days and
+ * never show new pages. So when the person moves to another page, at most once in five minutes, the newest
+ * version is looked up and, if it differs, the tab reloads into it. The address already holds the page they asked for.
+ */
+const loaded = [...document.scripts].map((s) => s.src).find((s) => /\/assets\/index-[\w-]+\.js$/.test(s));
+let lookedAt = Date.now();
+async function reloadIfNewer() {
+  if (!loaded || Date.now() - lookedAt < 5 * 60000) return;
+  lookedAt = Date.now();
+  try {
+    const page = await (await fetch(location.pathname, { cache: "no-store" })).text();
+    const latest = page.match(/assets\/index-[\w-]+\.js/)?.[0];
+    if (latest && !loaded.endsWith(latest)) location.reload();
+  } catch { /* offline: looked up again later */ }
+}
+
 export function useRoute() {
   const [route, setRoute] = useState(readRoute);
   useEffect(() => {
-    const changed = () => { setRoute(readRoute()); scrollTo(0, 0); };
+    const changed = () => { setRoute(readRoute()); scrollTo(0, 0); reloadIfNewer(); };
     addEventListener("hashchange", changed);
     return () => removeEventListener("hashchange", changed);
   }, []);
@@ -158,6 +175,20 @@ export function useShown(list, resetKey) {
 
 export const Loading = ({ error }) => (error ? <p className="err">{error}</p> : <div className="loading"><Water /></div>);
 export const rs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+/* How much of the month's allowance on School247's WhatsApp number a school has used. */
+export function Usage({ u }) {
+  const share = Math.min(100, Math.round((u.used / Math.max(u.allowance, 1)) * 100));
+  const over = u.left <= 0;
+  return (
+    <div className={`usage ${over ? "red" : share >= 80 ? "amb" : ""}`}>
+      <div className="row between"><span><b>{u.used.toLocaleString("en-IN")}</b> of {u.allowance.toLocaleString("en-IN")} WhatsApp messages used this month</span>
+        <span className="mut">Starts again on {nice(u.resets)}</span></div>
+      <div className="bar"><i style={{ width: `${share}%` }} /></div>
+      {over ? <p className="err">This month's allowance is used up. New messages wait in Messages for a tap until {nice(u.resets)}. Ask School247 if you need more.</p>
+        : share >= 80 && <p className="mut">Most of this month's allowance is used.</p>}
+    </div>
+  );
+}
 export const nice = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 export const dayOf = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
 const clock = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });

@@ -73,8 +73,15 @@ export async function todayList(db, accounts, user) {
   };
 }
 
-export function todayRoutes(api, { db, accounts, before }) {
+export function todayRoutes(api, { db, accounts, before, allowance }) {
   api.get("/streak", async (req, res) => res.json({ days: await streak(db, req.user) }));
   // Opening the home screen also runs any automation that is due, so the list below is already up to date.
-  api.get("/today", async (req, res) => { await before?.(req); res.json(await todayList(db, accounts, req.user)); });
+  api.get("/today", async (req, res) => {
+    await before?.(req);
+    const list = await todayList(db, accounts, req.user);
+    // Said on Home when the month's messages on School247's number are used up, because new ones then wait for a tap.
+    const left = allowed(req.user.role).message ? await allowance?.(req.user.school_id) : null;
+    list.trouble.allowance = left && left.left <= 0 ? left.resets : "";
+    res.json(list);
+  });
 }

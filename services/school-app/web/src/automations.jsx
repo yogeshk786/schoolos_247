@@ -1,5 +1,5 @@
 /* Rules the school switches on. Each one says when it runs and what it does, and shows its last result. */
-import { api, useLoad, useAction, Loading } from "./lib.jsx";
+import { api, useLoad, useAction, Loading, Usage } from "./lib.jsx";
 import { Icon } from "./shell.jsx";
 
 const when = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -32,6 +32,7 @@ export function Automations({ me, go }) {
           {[[cloud ? "Waiting" : "To send by hand", cloud ? p.queued : p.ready, "amb"], ["Sent", p.sent, ""], ["Delivered", cloud && p.receipts ? p.delivered : "–", ""], ["Read", cloud && p.receipts ? p.read : "–", ""], ["Failed this week", p.failed, p.failed ? "red" : ""]]
             .map(([label, n, tone], i) => <div className={`pipe-step ${tone}`} key={label}>{i > 0 && <Icon name="arrow" />}<span><b>{n}</b><small>{label}</small></span></div>)}
         </div>
+        {p.usage && <Usage u={p.usage} />}
         {cloud && !p.receipts && <p className="mut">Delivered and Read are reported only by WhatsApp, once its delivery reports are set up in Channels.</p>}
         <div className="row">
           <button className="btn alt" onClick={() => go("Messages")}>Open messages</button>

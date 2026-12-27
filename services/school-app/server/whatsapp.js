@@ -13,7 +13,8 @@ export function createSender(env = process.env, fetcher = fetch) {
     mode: "cloud",
     /* Resolves with WhatsApp's id for the message. On failure the error has retry: true when trying again can help. */
     async send({ phone, body, kind }) {
-      const template = env[`WHATSAPP_TEMPLATE_${kind.toUpperCase()}`];
+      // One approved template can serve every kind of message; a kind may also have its own.
+      const template = env[`WHATSAPP_TEMPLATE_${kind.toUpperCase()}`] || env.WHATSAPP_TEMPLATE;
       if (!template) throw new Error(`No approved template is set for ${kind} messages.`);
       let res;
       try {
