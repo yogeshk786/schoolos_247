@@ -28,6 +28,7 @@ const ICONS = {
   flame: "M12 3c.6 3 3 4.6 4.4 6.8A6.2 6.2 0 0 1 12 21a6.2 6.2 0 0 1-4.6-10.4c.4 1.3 1.1 2 2.1 2.4-.4-3.4.6-7 2.5-10z",
   bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
   Automations: "M13 3L5 14h6l-1 7 8-11h-6z",
+  Channels: "M7 7a5 5 0 0 0 0 10h3M17 7a5 5 0 0 1 0 10h-3M8 12h8",
   arrow: "M5 12h14M13 6l6 6-6 6",
   menu: "M4 7h16M4 12h16M4 17h16",
   moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z",
@@ -36,10 +37,11 @@ const ICONS = {
 export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
 const GROUPS = [["Start", ["Home", "Automations", "Collect fee", "Dashboard"]], ["People", ["Students", "Admissions", "My classes"]], ["Academics", ["Attendance", "Leave", "Homework", "Exams"]],
-  ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages"]], ["System", ["Activity", "Settings"]]];
+  ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
 export const HELP = {
+  Channels: "Connect your school's own WhatsApp Business, SMS and email, so messages go out by themselves.",
   Automations: "Switch on the work you want done by itself. Anything left off waits for your approval on Home.",
   "Collect fee": "Find the student, type the amount the parent gave, choose how they paid, then save.",
   Students: "Press Open to see a student's fees and parents. Use the buttons at the top to add students.",

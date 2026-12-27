@@ -2,7 +2,7 @@ import express from "express";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ApiError, bad, text, whole, oneOf, date, token, sha, today, hashPassword, checkPassword } from "./util.js";
-import { compose } from "./templates.js";
+import { compose, variables } from "./templates.js";
 import { settle } from "./ledger.js";
 import { allowed, can, teacherGate, teaches, audit } from "./access.js";
 import { peopleRoutes } from "./people.js";
@@ -17,12 +17,13 @@ import { todayRoutes } from "./today.js";
 import { finalRoutes } from "./final.js";
 import { automationRoutes, createRunner } from "./automations.js";
 import { createOutbox, NOT_CANCELLED } from "./outbox.js";
+import { createChannels } from "./channels.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const SESSION_DAYS = 14;
 
-export function createApp({ db, sender = { mode: "link" }, env = process.env, distDir, assistant = createAssistant(env) }) {
+export function createApp({ db, sender = { mode: "link" }, env = process.env, distDir, assistant = createAssistant(env), fetcher, mailer }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", Number(env.TRUST_PROXY || 0));
@@ -182,7 +183,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   api.get("/me", async (req, res) => {
     const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule FROM schools WHERE id = $1", [req.user.school_id]);
-    res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: sender.mode, ask: Boolean(assistant), today: today() });
+    res.json({ user: req.user, can: allowed(req.user.role), school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
   });
 
   api.put("/school", can("setup"), async (req, res) => {
@@ -202,8 +203,10 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   });
 
   // Defined here, used at request time, once the helpers below exist.
-  const outbox = createOutbox({ db, sender, env });
-  const runner = createRunner({ db, accounts, link, outbox, save: (...a) => saveMessage(...a) });
+  const channels = createChannels({ db, env, sender, fetcher, mailer });
+  const outbox = createOutbox({ db, channels, env });
+  channels.routes(app, api, { outbox, link });
+  const runner = createRunner({ db, accounts, link, outbox, channels, save: (...a) => saveMessage(...a) });
   automationRoutes(app, api, { db, runner, outbox, env });
   peopleRoutes(api, { db, accounts });
   admissionRoutes(api, { db });
@@ -227,17 +230,20 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   /* ---------- messages ---------- */
   const saveMessage = (q, user, m) => one(q,
-    `INSERT INTO messages (school_id, student_id, lead_id, kind, recipient, phone, body, status, approved_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,'ready',$8) RETURNING id, kind, phone, body`,
-    [user.school_id, m.studentId ?? null, m.leadId ?? null, m.kind, m.recipient, m.phone, m.body, user.id]);
+    `INSERT INTO messages (school_id, student_id, lead_id, kind, recipient, phone, body, status, approved_by, email, vars)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,'ready',$8,$9,$10) RETURNING id, kind, phone, body`,
+    [user.school_id, m.studentId ?? null, m.leadId ?? null, m.kind, m.recipient, m.phone || "", m.body, user.id, m.email || "", JSON.stringify(m.vars || {})]);
+
+  /* Someone can be messaged if they have a phone number, or an email address once the school has email connected. */
+  const reachable = async (schoolId) => { const mail = Boolean((await channels.forSchool(schoolId)).email); return (d) => Boolean(d.phone || (mail && d.email)); };
 
   async function drafts(req, kind, ids, noticeId) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 3000 || !ids.every(Number.isInteger)) throw bad("Choose who to message.");
     const school = await one(db.query, "SELECT name, lang FROM schools WHERE id=$1", [req.user.school_id]);
     if (kind === "enquiry") {
       const leads = await db.query("SELECT * FROM leads WHERE school_id=$1 AND id = ANY($2::int[])", [req.user.school_id, ids]);
-      return leads.map((l) => ({ id: l.id, leadId: l.id, kind, recipient: l.parent, phone: l.phone, label: `${l.parent} (${l.child})`,
-        body: compose(kind, school.lang, { parent: l.parent, name: l.child, cls: l.cls, school: school.name }) }));
+      return leads.map((l) => { const v = { parent: l.parent, name: l.child, cls: l.cls, school: school.name };
+        return { id: l.id, leadId: l.id, kind, recipient: l.parent, phone: l.phone, label: `${l.parent} (${l.child})`, body: compose(kind, school.lang, v), vars: variables(v) }; });
     }
     let chosen = (await accounts(req.user.school_id)).filter((s) => ids.includes(s.id) && s.active);
     let notice;
@@ -252,17 +258,18 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       const absent = new Set((await db.query("SELECT student_id FROM attendance WHERE school_id=$1 AND date=$2 AND status='absent'", [req.user.school_id, today()])).map((r) => r.student_id));
       chosen = chosen.filter((s) => absent.has(s.id));
     } else throw bad("Unknown message type.");
-    return chosen.map((s) => ({ id: s.id, studentId: s.id, kind, recipient: s.parent, phone: s.phone, label: `${s.parent} (${s.name})`,
-      body: compose(kind, school.lang, { parent: s.parent, name: s.name, cls: s.cls, balance: s.overdue, due: s.oldestDue, date: today(),
-        school: school.name, title: notice?.title, text: notice?.body, link: link(req, `/s/${s.share_token}`) }) }));
+    return chosen.map((s) => { const v = { parent: s.parent, name: s.name, cls: s.cls, balance: s.overdue, due: kind === "absent" ? undefined : s.oldestDue, date: today(),
+      school: school.name, title: notice?.title, text: notice?.body, link: link(req, `/s/${s.share_token}`) };
+      return { id: s.id, studentId: s.id, kind, recipient: s.parent, phone: s.phone, email: s.email, label: `${s.parent} (${s.name})`, body: compose(kind, school.lang, { ...v, due: s.oldestDue }), vars: variables(v) }; });
   }
 
   api.post("/messages/preview", can("message"), async (req, res) => {
     const list = await drafts(req, req.body.kind, req.body.ids, req.body.notice_id);
-    res.json({ drafts: list.filter((d) => d.phone).map(({ id, label, body }) => ({ id, label, body })), noPhone: list.filter((d) => !d.phone).map((d) => d.label) });
+    const can = await reachable(req.user.school_id);
+    res.json({ drafts: list.filter(can).map(({ id, label, body }) => ({ id, label, body })), noPhone: list.filter((d) => !can(d)).map((d) => d.label) });
   });
   api.post("/messages/approve", can("message"), async (req, res) => {
-    const list = (await drafts(req, req.body.kind, req.body.ids, req.body.notice_id)).filter((d) => d.phone);
+    const list = (await drafts(req, req.body.kind, req.body.ids, req.body.notice_id)).filter(await reachable(req.user.school_id));
     const saved = await db.tx(async (q) => {
       const out = [];
       for (const d of list) out.push(await saveMessage(q, req.user, d));
@@ -272,12 +279,12 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     });
     await outbox.push(saved);
     await outbox.drain({ schoolId: req.user.school_id });
-    res.json({ queued: saved.length, mode: sender.mode });
+    res.json({ queued: saved.length, mode: (await outbox.auto(req.user.school_id)) ? "cloud" : "link" });
   });
   api.get("/messages", can("message"), async (req, res) => {
     // Opening the list also moves the queue along a little.
     await outbox.drain({ schoolId: req.user.school_id, budget: 2500 });
-    res.json(await db.query(`SELECT m.id, m.kind, m.recipient, m.phone, m.body, m.status, m.error, m.created_at, m.attempts, m.sent_at, m.delivered_at, m.read_at FROM messages m
+    res.json(await db.query(`SELECT m.id, m.kind, m.recipient, m.phone, m.email, m.channel, m.body, m.status, m.error, m.created_at, m.attempts, m.sent_at, m.delivered_at, m.read_at FROM messages m
       WHERE m.school_id=$1 AND ${NOT_CANCELLED} ORDER BY (m.status='sent'), m.id DESC LIMIT 300`, [req.user.school_id]));
   });
   // Staff may mark only the receipts they hand out themselves.
@@ -297,6 +304,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     const paidOn = b.date ? date(b.date, "Date") : today();
     if (paidOn > today()) throw bad("Payment date cannot be in the future.");
     const ref = text(b.ref, "Reference", { required: false, max: 60 });
+    const canReach = await reachable(req.user.school_id);
     const result = await db.tx(async (q) => {
       // Locks the school row, so two people cannot take the same receipt number or overpay.
       const school = await one(q, "UPDATE schools SET receipt_last = receipt_last + 1 WHERE id=$1 RETURNING receipt_last, name, lang", [req.user.school_id]);
@@ -314,9 +322,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       await audit(q, req.user, "payment.recorded", "student", studentId, { receipt: p.receipt_no, amount, mode });
       await notify(q, req.user.school_id, [studentId], "receipt", `Receipt #${p.receipt_no}: ₹${amount} received`);
       // A receipt confirms money the school has just taken, so it needs no separate approval.
-      const message = s.phone ? await saveMessage(q, req.user, { studentId, kind: "receipt", recipient: s.parent, phone: s.phone,
-        body: compose("receipt", school.lang, { parent: s.parent, name: s.name, amount, mode, no: p.receipt_no, balance: before.balance - amount,
-          school: school.name, link: link(req, `/s/${s.share_token}`) }) }) : null;
+      const v = { parent: s.parent, name: s.name, cls: s.cls, amount, mode, no: p.receipt_no, balance: before.balance - amount, date: paidOn, school: school.name, link: link(req, `/s/${s.share_token}`) };
+      const message = canReach(s) ? await saveMessage(q, req.user, { studentId, kind: "receipt", recipient: s.parent, phone: s.phone, email: s.email, body: compose("receipt", school.lang, v), vars: variables(v) }) : null;
       return { paymentId: p.id, receiptNo: p.receipt_no, message };
     });
     if (result.message) { await outbox.push([result.message]); await outbox.drain({ schoolId: req.user.school_id }); }

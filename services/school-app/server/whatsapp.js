@@ -24,8 +24,8 @@ export function createSender(env = process.env, fetcher = fetch) {
             messaging_product: "whatsapp", to: phone, type: "template",
             template: {
               name: template, language: { code: env.WHATSAPP_TEMPLATE_LANG || "en" },
-              // Template variables may not contain new lines.
-              components: [{ type: "body", parameters: [{ type: "text", text: body.replace(/\s*\n\s*/g, " ").slice(0, 1000) }] }],
+              // Template variables may not contain new lines. The whole message is limited to 1024 characters, so room is left for the template's own words.
+              components: [{ type: "body", parameters: [{ type: "text", text: body.replace(/\s*\n\s*/g, " ").slice(0, 900) }] }],
             },
           }),
           signal: AbortSignal.timeout(15000),

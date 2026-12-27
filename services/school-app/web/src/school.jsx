@@ -13,6 +13,7 @@ const studentForm = (s = {}) => (
     <Field label="Parent name" name="parent" defaultValue={s.parent} required />
     <Field label="Parent's WhatsApp number" name="phone" defaultValue={s.phone} inputMode="tel" />
     <Field label="Emergency phone" name="emergency_phone" defaultValue={s.emergency_phone} inputMode="tel" />
+    <Field label="Parent's email (optional)" name="email" type="email" defaultValue={s.email} />
     <Field label="Date of birth" name="dob" type="date" defaultValue={s.dob} />
     <Field label="Admission no." name="admission_no" defaultValue={s.admission_no} />
     <Field label="Fee discount %" name="discount_percent" type="number" min="0" max="100" defaultValue={s.discount_percent ?? 0} />
@@ -21,7 +22,7 @@ const studentForm = (s = {}) => (
 const studentBody = (f) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
 
 const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(?!.*(phone|mobile|whatsapp|contact))(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
-  phone: /(phone|mobile|whatsapp|contact)/i, dob: /^(dob|date of birth)/i, admission_no: /^(admission|adm)/i, discount_percent: /discount/i,
+  phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admission_no: /^(admission|adm)/i, discount_percent: /discount/i,
   opening_due: /(pending|balance|due amount|outstanding)/i, due_date: /^due ?date/i };
 
 /* Matches spreadsheet columns by their headings, in any order. */
@@ -153,13 +154,13 @@ export function Messages({ me }) {
           <button className="btn alt" onClick={reload}>Refresh</button>
         </div></div>
       {!cloud && <p className="mut">Press Send to open WhatsApp with the message ready, then press send there. It is marked sent when you open it.</p>}
-      {cloud && <p className="mut">Messages go out by themselves between 8 in the morning and 8 at night. Receipts go at any time.</p>}
+      {cloud && <p className="mut">Messages go out by themselves through your connected channels, between 8 in the morning and 8 at night. Receipts go at any time.</p>}
       {notice}
       {data.map((m) => { const [tone, label] = stage(m); return (
         <div className="card" key={m.id}>
-          <div className="row between"><b>{m.recipient} · {m.phone}</b><span className={`tag ${tone}`}>{m.kind.replace("_", " ")} · {label}</span></div>
+          <div className="row between"><b>{m.recipient} · {m.phone || m.email}</b><span className={`tag ${tone}`}>{m.kind.replace("_", " ")} · {label}</span></div>
           <div className="pre">{m.body}</div>
-          {m.status === "sent" && m.sent_at && <div className="mut">Sent {at(m.sent_at)}{m.delivered_at && ` · delivered ${at(m.delivered_at)}`}{m.read_at && ` · read ${at(m.read_at)}`}</div>}
+          {m.status === "sent" && m.sent_at && <div className="mut">Sent {m.channel && `by ${{ whatsapp: "WhatsApp", sms: "SMS", email: "email" }[m.channel]} `}{at(m.sent_at)}{m.delivered_at && ` · delivered ${at(m.delivered_at)}`}{m.read_at && ` · read ${at(m.read_at)}`}</div>}
           {m.error && <p className={m.status === "failed" ? "err" : "mut"}>{m.error}{m.status === "queued" && m.attempts > 0 && ` Try ${m.attempts} of 4.`}</p>}
           {m.status === "ready" && !cloud && <a className="btn sm" href={waLink(m.phone, m.body)} target="_blank" rel="noreferrer" onClick={() => run(async () => { await api(`/messages/${m.id}/sent`, { method: "POST" }); await reload(); })}>Send on WhatsApp</a>}
           {m.status === "failed" && cloud && <button className="btn sm" disabled={busy} onClick={() => run(async () => { await api(`/messages/${m.id}/retry`, { method: "POST" }); await reload(); })}>Try again</button>}
@@ -177,7 +178,7 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report", "enquiry.added": "Added an enquiry", "attendance.corrected": "Corrected attendance",
   "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
   "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice", "parent.invited": "Gave a parent a login code", "parent.access_removed": "Stopped a parent's access",
-  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login", "automation.changed": "Switched an automation", "user.phone_changed": "Changed a staff phone number" };
+  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login", "automation.changed": "Switched an automation", "user.phone_changed": "Changed a staff phone number", "channel.connected": "Connected a sending channel", "channel.disconnected": "Disconnected a sending channel" };
 
 export function Activity() {
   const { data, error } = useLoad("/audit");

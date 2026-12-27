@@ -3,7 +3,7 @@ import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassw
 import { ROLES, can, teaches, audit } from "./access.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
-const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status"];
+const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email"];
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const className = (v) => text(v, "Class", { max: 12 }).replace(/^class\s*/i, "");
@@ -16,6 +16,12 @@ const indianDate = (v) => {
 const plainAmount = (v) => (typeof v === "string" ? v.replace(/[₹,\s]|\/-$/g, "") : v);
 
 /* Checks one student's details. Fields left out keep the value they already have. */
+function parentEmail(value) {
+  const v = text(value, "Parent's email", { required: false, max: 120 }).toLowerCase();
+  if (v && !/^\S+@\S+\.\S+$/.test(v)) throw bad("Parent's email does not look like an email address.");
+  return v;
+}
+
 function studentFields(body, current = {}) {
   if (body.dob && date(body.dob, "Date of birth") > today()) throw bad("Date of birth cannot be in the future.");
   const b = { ...current, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) };
@@ -29,6 +35,7 @@ function studentFields(body, current = {}) {
     admission_no: text(b.admission_no, "Admission number", { required: false, max: 30 }),
     discount_percent: whole(b.discount_percent || 0, "Discount %", { max: 100 }),
     emergency_phone: phone(b.emergency_phone),
+    email: parentEmail(b.email),
     dob: b.dob ? date(b.dob, "Date of birth") : "",
     status: oneOf(status, STUDENT_STATUSES, "Status"),
   };

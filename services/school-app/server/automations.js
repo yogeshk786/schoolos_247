@@ -6,7 +6,7 @@
  */
 import { ApiError, clock, today, daysBetween, sha } from "./util.js";
 import { can, audit } from "./access.js";
-import { compose, rupees, nice } from "./templates.js";
+import { compose, variables, rupees, nice } from "./templates.js";
 import { notify } from "./notify.js";
 import { pendingMarks } from "./academics.js";
 
@@ -37,14 +37,14 @@ const RULES = {
   async absent(c) {
     const absent = new Set((await c.q("SELECT student_id FROM attendance WHERE school_id=$1 AND date=$2 AND status='absent'", [c.id, c.on])).map((r) => r.student_id));
     const told = await c.sentTo("absent", c.on);
-    const list = c.students.filter((s) => absent.has(s.id) && s.phone && !told.has(s.id));
+    const list = c.students.filter((s) => absent.has(s.id) && c.reach(s) && !told.has(s.id));
     for (const s of list) await c.toParent(s, "absent");
     return list.length ? { count: list.length, result: `Wrote ${plural(list.length, "message")} to parents of absent children.` } : null;
   },
   async fee_reminder(c) {
     if (!c.daily(MORNING)) return null;
     const reminded = await c.sentTo("reminder", shift(c.on, -6));
-    const list = c.students.filter((s) => s.overdue > 0 && s.phone && !reminded.has(s.id));
+    const list = c.students.filter((s) => s.overdue > 0 && c.reach(s) && !reminded.has(s.id));
     for (const s of list) await c.toParent(s, "reminder");
     await notify(c.q, c.id, list.map((s) => s.id), "reminder", "A fee reminder from the school");
     return { count: list.length, result: list.length ? `Wrote ${plural(list.length, "reminder")} for ${rupees(list.reduce((t, s) => t + s.overdue, 0))} of late fees.` : "No late fee needed a reminder." };
@@ -52,7 +52,7 @@ const RULES = {
   async fee_due_soon(c) {
     if (!c.daily(MORNING)) return null;
     const reminded = await c.sentTo("due_soon", shift(c.on, -6));
-    const list = c.students.filter((s) => s.balance > 0 && !s.overdue && s.oldestDue && daysBetween(c.on, s.oldestDue) <= 3 && s.phone && !reminded.has(s.id));
+    const list = c.students.filter((s) => s.balance > 0 && !s.overdue && s.oldestDue && daysBetween(c.on, s.oldestDue) <= 3 && c.reach(s) && !reminded.has(s.id));
     for (const s of list) await c.toParent(s, "due_soon", { balance: s.balance });
     return { count: list.length, result: list.length ? `Wrote ${plural(list.length, "reminder")} for fees due soon.` : "No fee is due in the next 3 days." };
   },
@@ -64,7 +64,7 @@ const RULES = {
     // Nobody marked anything: most likely a holiday, so nobody is chased.
     if (!marked.size && missing.length) return { count: 0, result: "No class has marked attendance today, so nobody was nudged. It looks like a holiday." };
     if (!missing.length) return { count: 0, result: "Every class has marked attendance." };
-    const teachers = await c.q("SELECT u.id, u.name, u.phone, c.cls, c.section FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active", [c.id]);
+    const teachers = await c.q("SELECT u.id, u.name, u.phone, u.email, c.cls, c.section FROM teacher_classes c JOIN users u ON u.id = c.user_id WHERE c.school_id=$1 AND u.active", [c.id]);
     const jobs = new Map();
     const orphans = [];
     for (const k of missing) {
@@ -116,7 +116,7 @@ const RULES = {
   },
 };
 
-export function createRunner({ db, accounts, save, outbox, link }) {
+export function createRunner({ db, accounts, save, outbox, channels, link }) {
   const recent = new Map();
 
   /* Runs every rule that is switched on and due for one school. force skips the time-of-day checks, for the Run now button. */
@@ -128,6 +128,9 @@ export function createRunner({ db, accounts, save, outbox, link }) {
     // Read before any transaction starts: this uses its own connection.
     const students = (await accounts(schoolId)).filter((s) => s.active);
     const robot = { school_id: schoolId, id: null, role: "owner" };
+    // A person can be written to if they have a phone number, or an email address once the school has email connected.
+    const mail = Boolean((await channels.forSchool(schoolId)).email);
+    const reach = (p) => Boolean(p.phone || (mail && p.email));
     const written = [];
     const results = [];
 
@@ -140,16 +143,18 @@ export function createRunner({ db, accounts, save, outbox, link }) {
           const batch = [];
           const write = async (m) => batch.push(await save(q, robot, m));
           const outcome = await RULES[key]({
-            q, id: schoolId, school, on, time, sunday, force, students, robot,
+            q, id: schoolId, school, on, time, sunday, force, students, robot, reach,
             daily: (after) => !ranToday && (force || time >= after),
             sentTo: async (kind, since) => new Set((await q("SELECT student_id FROM messages WHERE school_id=$1 AND kind=$2 AND created_at >= $3::date", [schoolId, kind, since])).map((r) => r.student_id)),
-            toParent: (s, kind, extra = {}) => write({ studentId: s.id, kind, recipient: s.parent, phone: s.phone,
-              body: compose(kind, school.lang, { parent: s.parent, name: s.name, cls: s.cls, balance: s.overdue, due: s.oldestDue, date: on, school: school.name, link: link(req, `/s/${s.share_token}`), ...extra }) }),
-            staff: (roles) => q("SELECT id, name, phone FROM users WHERE school_id=$1 AND active AND role = ANY($2::text[]) ORDER BY id", [schoolId, roles]),
+            toParent: (s, kind, extra = {}) => {
+              const v = { parent: s.parent, name: s.name, cls: s.cls, balance: s.overdue, due: s.oldestDue, date: on, school: school.name, link: link(req, `/s/${s.share_token}`), ...extra };
+              return write({ studentId: s.id, kind, recipient: s.parent, phone: s.phone, email: s.email, body: compose(kind, school.lang, v), vars: variables(kind === "absent" ? { ...v, due: undefined } : v) });
+            },
+            staff: (roles) => q("SELECT id, name, phone, email FROM users WHERE school_id=$1 AND active AND role = ANY($2::text[]) ORDER BY id", [schoolId, roles]),
             toStaff: async (people, body, kind = "nudge") => {
-              for (const p of people.filter((x) => x.phone)) await write({ kind, recipient: p.name, phone: p.phone, body: body(p) });
-              const missing = [...new Set(people.filter((x) => !x.phone).map((x) => x.name))];
-              return { told: people.length - people.filter((x) => !x.phone).length, note: missing.length ? ` No phone number for: ${missing.join(", ")}.` : "" };
+              for (const p of people.filter(reach)) await write({ kind, recipient: p.name, phone: p.phone, email: p.email, body: body(p), vars: { name: p.name, text: body(p), school: school.name } });
+              const missing = [...new Set(people.filter((x) => !reach(x)).map((x) => x.name))];
+              return { told: people.filter(reach).length, note: missing.length ? ` No phone number for: ${missing.join(", ")}.` : "" };
             },
           });
           if (!outcome) return null;

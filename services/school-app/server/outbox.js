@@ -1,9 +1,9 @@
 /*
- * The sending pipeline. A message is written, queued, sent, and then confirmed by WhatsApp:
- *   ready   - waits for a person to tap it (no WhatsApp Business connected)
+ * The sending pipeline. A message is written, queued, sent through one of the school's channels, and then confirmed:
+ *   ready   - waits for a person to tap it (the school has no channel connected)
  *   queued  - waits for the worker below
- *   sent    - accepted by WhatsApp; delivered_at and read_at arrive later by webhook
- *   failed  - WhatsApp refused it, or four tries did not get through
+ *   sent    - accepted by WhatsApp, the SMS service or the mail server; delivered_at and read_at come later from WhatsApp
+ *   failed  - every channel that could reach the person refused it, or four tries did not get through
  *   skipped - not sent on purpose: the number opted out, or had too many messages today
  * Nothing but receipts goes out at night, and each school has a daily limit.
  */
@@ -13,7 +13,7 @@ import { can } from "./access.js";
 
 const TRIES = 4;
 const BACKOFF = [1, 5, 30]; // minutes to wait before the 2nd, 3rd and 4th try
-const PER_PHONE = 5; // messages a day to one number, receipts aside
+const PER_PERSON = 5; // messages a day to one number or address, receipts aside
 const WORKERS = 3;
 const STOP = new Set(["STOP", "UNSUBSCRIBE", "बंद", "बंद करें", "बंद करो"]);
 const START = new Set(["START", "SUBSCRIBE", "शुरू"]);
@@ -23,26 +23,32 @@ const TZ = process.env.SCHOOL_TZ || "Asia/Kolkata";
 export const NOT_CANCELLED = `NOT (m.kind='receipt' AND m.status<>'sent' AND EXISTS (SELECT 1 FROM payments p WHERE p.school_id=m.school_id AND p.student_id=m.student_id
   AND p.cancelled_reason IS NOT NULL AND (strpos(m.body, 'no. ' || p.receipt_no || '.') > 0 OR strpos(m.body, 'नं. ' || p.receipt_no || '।') > 0)))`;
 
-export function createOutbox({ db, sender, env }) {
-  const cloud = sender.mode === "cloud";
-  const dailyLimit = Number(env.WHATSAPP_DAILY_LIMIT) || 1000;
-  const [opens, closes] = (env.WHATSAPP_SEND_HOURS || "08:00-20:00").split("-");
+export function createOutbox({ db, channels, env }) {
+  const dailyLimit = Number(env.WHATSAPP_DAILY_LIMIT || env.DAILY_SEND_LIMIT) || 1000;
+  const [opens, closes] = (env.WHATSAPP_SEND_HOURS || env.SEND_HOURS || "08:00-20:00").split("-");
   const sentToday = (where, params) => db.query(`SELECT count(*)::int AS n FROM messages WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $1::date AND ${where}`, [today(), ...params]).then((r) => r[0].n);
+  /* A school sends by itself once it has any channel connected. Until then every message waits for a tap. */
+  const auto = async (schoolId) => Object.keys(await channels.forSchool(schoolId)).length > 0;
 
-  /* Hands freshly written messages to the queue. Without WhatsApp Business they stay 'ready' for a tap. */
+  /* Hands freshly written messages to the queue. For a school with no channel they stay 'ready' for a tap. */
   async function push(messages) {
-    if (!cloud || !messages.length) return;
-    await db.query("UPDATE messages SET status='queued', next_try=now() WHERE id = ANY($1::int[]) AND status='ready'", [messages.map((m) => m.id)]);
+    if (!messages.length) return;
+    const rows = await db.query("SELECT id, school_id FROM messages WHERE id = ANY($1::int[]) AND status='ready'", [messages.map((m) => m.id)]);
+    for (const school of new Set(rows.map((r) => r.school_id))) {
+      if (await auto(school)) await db.query("UPDATE messages SET status='queued', next_try=now() WHERE id = ANY($1::int[]) AND status='ready'", [rows.filter((r) => r.school_id === school).map((r) => r.id)]);
+    }
   }
 
   /* Takes one message off the queue and holds it for five minutes, so two workers never send the same one. */
   const claim = (schoolId, quiet) => db.tx(async (q) => {
-    const rows = await q(`SELECT m.id, m.school_id, m.kind, m.phone, m.body, m.attempts FROM messages m
+    const rows = await q(`SELECT m.id, m.school_id, m.kind, m.phone, m.email, m.body, m.vars, m.tried, m.attempts FROM messages m
       WHERE m.status='queued' AND m.next_try <= now() AND ${NOT_CANCELLED} ${schoolId ? "AND m.school_id=$1" : ""} ${quiet ? "AND m.kind='receipt'" : ""}
       ORDER BY m.id LIMIT 1 FOR UPDATE SKIP LOCKED`, schoolId ? [schoolId] : []);
     if (!rows.length) return null;
     await q("UPDATE messages SET attempts = attempts + 1, next_try = now() + interval '5 minutes' WHERE id=$1", [rows[0].id]);
-    return rows[0];
+    let vars = {};
+    try { vars = JSON.parse(rows[0].vars || "{}"); } catch { /* sent without details */ }
+    return { ...rows[0], vars };
   });
   const finish = async (m, status, error) => {
     await db.query("UPDATE messages SET status=$1, error=$2 WHERE id=$3", [status, error, m.id]);
@@ -56,22 +62,26 @@ export function createOutbox({ db, sender, env }) {
   function gatekeeper() {
     const going = new Map();
     const count = (key) => going.get(key) || 0;
+    const person = (m) => m.phone || m.email;
     let line = Promise.resolve();
     const check = async (m) => {
       if (m.attempts >= TRIES) return finish(m, "failed", "It did not get through after four tries.");
-      if ((await db.query("SELECT 1 FROM optouts WHERE phone=$1", [m.phone])).length) return finish(m, "skipped", "This number asked not to be messaged.");
-      if (m.kind !== "receipt" && (await sentToday("phone=$2 AND kind <> 'receipt'", [m.phone])) + count(m.phone) >= PER_PHONE) return finish(m, "skipped", "This number already had five messages today.");
+      if (m.phone && (await db.query("SELECT 1 FROM optouts WHERE phone=$1", [m.phone])).length) return finish(m, "skipped", "This number asked not to be messaged.");
+      const [who, value] = m.phone ? ["phone=$2", m.phone] : ["phone='' AND email=$2", m.email];
+      if (m.kind !== "receipt" && (await sentToday(`${who} AND kind <> 'receipt'`, [value])) + count(person(m)) >= PER_PERSON) {
+        return finish(m, "skipped", "This person already had five messages today.");
+      }
       if ((await sentToday("school_id=$2", [m.school_id])) + count(m.school_id) >= dailyLimit) {
         await db.query("UPDATE messages SET attempts = attempts - 1, next_try = now() + interval '1 hour', error=$1 WHERE id=$2", [`The daily limit of ${dailyLimit} messages was reached. It will go tomorrow.`, m.id]);
         return "limit";
       }
       going.set(m.school_id, count(m.school_id) + 1);
-      if (m.kind !== "receipt") going.set(m.phone, count(m.phone) + 1);
+      if (m.kind !== "receipt") going.set(person(m), count(person(m)) + 1);
       return "go";
     };
     return {
       admit(m) { const turn = line.then(() => check(m)); line = turn.catch(() => {}); return turn; },
-      done(m) { going.set(m.school_id, count(m.school_id) - 1); if (m.kind !== "receipt") going.set(m.phone, count(m.phone) - 1); },
+      done(m) { going.set(m.school_id, count(m.school_id) - 1); if (m.kind !== "receipt") going.set(person(m), count(person(m)) - 1); },
     };
   }
 
@@ -79,14 +89,26 @@ export function createOutbox({ db, sender, env }) {
     const verdict = await gate.admit(m);
     if (verdict !== "go") return verdict;
     try {
-      const { id } = await sender.send(m);
-      await db.query("UPDATE messages SET status='sent', sent_at=now(), provider_id=$1, error=NULL WHERE id=$2", [id || "", m.id]);
-      return "sent";
-    } catch (err) {
-      const reason = String(err.message || "Sending failed.").slice(0, 300);
-      if (!err.retry || m.attempts + 1 >= TRIES) return finish(m, "failed", reason);
-      await db.query(`UPDATE messages SET next_try = now() + interval '${BACKOFF[m.attempts]} minutes', error=$1 WHERE id=$2`, [reason, m.id]);
-      return "retry";
+      const set = await channels.forSchool(m.school_id);
+      const via = channels.route(m, set);
+      if (!via) return finish(m, "failed", m.tried ? "Every channel that could reach this person refused the message." : "No connected channel can reach this person.");
+      try {
+        const { id } = await set[via].send(m);
+        await db.query("UPDATE messages SET status='sent', sent_at=now(), channel=$1, provider_id=$2, error=NULL WHERE id=$3", [via, id || "", m.id]);
+        return "sent";
+      } catch (err) {
+        const reason = String(err.message || "Sending failed.").slice(0, 300);
+        if (err.retry) {
+          if (m.attempts + 1 >= TRIES) return finish(m, "failed", reason);
+          await db.query(`UPDATE messages SET next_try = now() + interval '${BACKOFF[m.attempts]} minutes', error=$1 WHERE id=$2`, [reason, m.id]);
+          return "retry";
+        }
+        // Refused for good on this channel: move to the next one that can reach the person, at once.
+        const tried = [m.tried, via].filter(Boolean).join(",");
+        if (!channels.route({ ...m, tried }, set)) { await db.query("UPDATE messages SET tried=$1 WHERE id=$2", [tried, m.id]); return finish(m, "failed", reason); }
+        await db.query("UPDATE messages SET tried=$1, attempts=0, next_try=now(), error=$2 WHERE id=$3", [tried, reason, m.id]);
+        return "retry";
+      }
     } finally {
       gate.done(m);
     }
@@ -95,11 +117,10 @@ export function createOutbox({ db, sender, env }) {
   /* Sends what is waiting, for one school or for all, until the queue is empty or the time is up. */
   async function drain({ schoolId, budget = 4000, limit = 500, anytime = false } = {}) {
     const tally = { sent: 0, failed: 0, skipped: 0, retry: 0 };
-    if (!cloud) return tally;
     const { time } = clock();
     const quiet = !anytime && (time < opens || time >= closes);
-    const start = Date.now();
     const gate = gatekeeper();
+    const start = Date.now();
     let taken = 0;
     let stop = false;
     const worker = async () => {
@@ -125,19 +146,20 @@ export function createOutbox({ db, sender, env }) {
       count(*) FILTER (WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $2::date AND delivered_at IS NOT NULL)::int AS delivered,
       count(*) FILTER (WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $2::date AND read_at IS NOT NULL)::int AS read
       FROM messages WHERE school_id=$1`, [schoolId, today()]))[0];
-    return { ...row, mode: sender.mode, hours: `${opens} to ${closes}`, dailyLimit, receipts: Boolean(env.WHATSAPP_APP_SECRET?.trim() && env.WHATSAPP_VERIFY_TOKEN?.trim()) };
+    const connected = Object.keys(await channels.forSchool(schoolId));
+    return { ...row, mode: connected.length ? "cloud" : "link", channels: connected, hours: `${opens} to ${closes}`, dailyLimit, receipts: await channels.reports(schoolId) };
   }
 
   /* One delivery report from WhatsApp. A report for a message this app did not send changes nothing. */
-  async function report(s) {
+  async function report(s, scope, params) {
     const id = String(s?.id || "");
     if (!id) return;
     const at = new Date((Number(s.timestamp) || Date.now() / 1000) * 1000);
-    if (s.status === "delivered") await db.query("UPDATE messages SET delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1", [id, at]);
-    else if (s.status === "read") await db.query("UPDATE messages SET read_at = COALESCE(read_at, $2), delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1", [id, at]);
+    if (s.status === "delivered") await db.query(`UPDATE messages SET delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1 ${scope}`, [id, at, ...params]);
+    else if (s.status === "read") await db.query(`UPDATE messages SET read_at = COALESCE(read_at, $2), delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1 ${scope}`, [id, at, ...params]);
     else if (s.status === "failed") {
       const e = s.errors?.[0] || {};
-      await db.query("UPDATE messages SET status='failed', error=$2 WHERE provider_id=$1 AND delivered_at IS NULL", [id, String(e.error_data?.details || e.title || "WhatsApp could not deliver it.").slice(0, 300)]);
+      await db.query(`UPDATE messages SET status='failed', error=$2 WHERE provider_id=$1 AND delivered_at IS NULL ${scope}`, [id, String(e.error_data?.details || e.title || "WhatsApp could not deliver it.").slice(0, 300), ...params]);
     }
   }
   /* A reply of STOP ends messages to that number; START allows them again. */
@@ -148,9 +170,19 @@ export function createOutbox({ db, sender, env }) {
     if (STOP.has(word)) await db.query("INSERT INTO optouts (phone) VALUES ($1) ON CONFLICT DO NOTHING", [phone]);
     else if (START.has(word)) await db.query("DELETE FROM optouts WHERE phone=$1", [phone]);
   }
+  /* Everything in one webhook call. With a school given, reports can only touch that school's messages. */
+  async function events(body, schoolId) {
+    const [scope, params] = schoolId ? ["AND school_id=$3", [schoolId]] : ["", []];
+    for (const entry of body?.entry || []) {
+      for (const change of entry?.changes || []) {
+        for (const s of change?.value?.statuses || []) await report(s, scope, params);
+        for (const m of change?.value?.messages || []) await reply(m);
+      }
+    }
+  }
 
   function routes(app, api) {
-    /* Meta checks the address once with a token, then posts every event signed with the app secret. */
+    /* For a WhatsApp account set for the whole site. Meta checks the address once with a token, then posts every event signed with the app secret. */
     app.get("/api/whatsapp/webhook", (req, res) => {
       const token = env.WHATSAPP_VERIFY_TOKEN?.trim();
       if (!token || req.query["hub.mode"] !== "subscribe" || req.query["hub.verify_token"] !== token) return res.status(403).json({ error: "Not allowed." });
@@ -161,34 +193,30 @@ export function createOutbox({ db, sender, env }) {
       const given = Buffer.from(req.get("x-hub-signature-256") || "");
       const wanted = Buffer.from(secret ? "sha256=" + createHmac("sha256", secret).update(req.raw || Buffer.alloc(0)).digest("hex") : "");
       if (!secret || given.length !== wanted.length || !timingSafeEqual(given, wanted)) throw new ApiError(401, "Not allowed.");
-      for (const entry of req.body?.entry || []) {
-        for (const change of entry?.changes || []) {
-          for (const s of change?.value?.statuses || []) await report(s);
-          for (const m of change?.value?.messages || []) await reply(m);
-        }
-      }
+      await events(req.body);
       res.json({ ok: true });
     });
 
     api.post("/messages/send-waiting", can("message"), async (req, res) => res.json(await drain({ schoolId: req.user.school_id, budget: 8000 })));
     api.post("/messages/:id/retry", can("message"), async (req, res) => {
-      const rows = await db.query("UPDATE messages SET status='queued', attempts=0, next_try=now(), error=NULL WHERE id=$1 AND school_id=$2 AND status='failed' RETURNING id",
+      const rows = await db.query("UPDATE messages SET status='queued', attempts=0, tried='', next_try=now(), error=NULL WHERE id=$1 AND school_id=$2 AND status='failed' RETURNING id",
         [whole(req.params.id, "Message", { min: 1 }), req.user.school_id]);
       if (!rows.length) throw new ApiError(404, "Nothing to retry.");
       res.json(await drain({ schoolId: req.user.school_id }));
     });
-    /* Sends one message to the signed-in person's own number, to prove the connection works end to end. */
+    /* Sends one message to the signed-in person through the whole pipeline, to prove it works end to end. */
     api.post("/messages/test", can("message"), async (req, res) => {
-      if (!cloud) throw bad("WhatsApp Business is not connected, so nothing can be sent from here yet.");
-      const me = (await db.query("SELECT u.name, u.phone, s.name AS school FROM users u JOIN schools s ON s.id = u.school_id WHERE u.id=$1", [req.user.id]))[0];
-      if (!me.phone) throw bad("Add your own WhatsApp number in Settings first.");
-      const m = (await db.query(`INSERT INTO messages (school_id, kind, recipient, phone, body, status, approved_by) VALUES ($1,'nudge',$2,$3,$4,'ready',$5) RETURNING id`,
-        [req.user.school_id, me.name, me.phone, `Test message from School247 for ${me.school}. Sending works.`, req.user.id]))[0];
+      if (!(await auto(req.user.school_id))) throw bad("No channel is connected, so nothing can be sent from here yet.");
+      const me = (await db.query("SELECT u.name, u.phone, u.email, s.name AS school FROM users u JOIN schools s ON s.id = u.school_id WHERE u.id=$1", [req.user.id]))[0];
+      if (!channels.route({ kind: "nudge", phone: me.phone, email: me.email }, await channels.forSchool(req.user.school_id))) throw bad("Add your own phone number in Settings first, so the test has somewhere to go.");
+      const body = `Test message from School247 for ${me.school}. Sending works.`;
+      const m = (await db.query(`INSERT INTO messages (school_id, kind, recipient, phone, email, body, vars, status, approved_by) VALUES ($1,'nudge',$2,$3,$4,$5,$6,'ready',$7) RETURNING id`,
+        [req.user.school_id, me.name, me.phone, me.email, body, JSON.stringify({ name: me.name, text: body, school: me.school }), req.user.id]))[0];
       await push([m]);
       await drain({ schoolId: req.user.school_id, anytime: true });
-      res.json((await db.query("SELECT status, error FROM messages WHERE id=$1", [m.id]))[0]);
+      res.json((await db.query("SELECT status, error, channel FROM messages WHERE id=$1", [m.id]))[0]);
     });
   }
 
-  return { push, drain, stats, routes };
+  return { push, drain, stats, routes, events, auto };
 }

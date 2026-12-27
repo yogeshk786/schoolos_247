@@ -27,4 +27,10 @@ const T = {
     hi: (v) => `नमस्ते ${v.parent} जी, ${v.name} (कक्षा ${v.cls}) के प्रवेश के लिए धन्यवाद। आप स्कूल कब देखने आ सकते हैं?\n${v.school}`,
   },
 };
+/* The same details by the names an SMS template uses for them, as plain text. */
+export function variables(v) {
+  const out = { parent: v.parent, student: v.name, class: v.cls, amount: v.amount ?? v.balance, balance: v.balance, date: v.due || v.date ? nice(v.due || v.date) : undefined,
+    school: v.school, link: v.link, title: v.title, text: v.text, receipt: v.no, mode: v.mode };
+  return Object.fromEntries(Object.entries(out).filter(([, x]) => x !== undefined && x !== null && x !== "").map(([k, x]) => [k, String(x)]));
+}
 export const compose = (kind, lang, values) => T[kind][lang === "hi" ? "hi" : "en"](values);
