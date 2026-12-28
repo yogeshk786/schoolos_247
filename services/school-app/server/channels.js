@@ -285,7 +285,7 @@ export function createChannels({ db, env, sender, fetcher = fetch, mailer }) {
       if (saved && !sends(JSON.parse(saved.settings))) throw bad("Meta has not approved the message template yet, so nothing can be sent. That usually takes up to a day.");
       if (!channel || channel === sender) throw bad("Save this channel first.");
       const me = (await db.query("SELECT u.name, u.phone, u.email, s.name AS school FROM users u JOIN schools s ON s.id = u.school_id WHERE u.id=$1", [req.user.id]))[0];
-      if (kind !== "email" && !me.phone) throw bad("Add your own phone number in Settings first, so the test has somewhere to go.");
+      if (kind !== "email" && !me.phone) throw bad("Add your own phone number on the Staff page first, so the test has somewhere to go.");
       const body = `Test message from School247 for ${me.school}. Sending works.`;
       const sms = kind === "sms" && KINDS.find((k) => channel.supports(k));
       try {

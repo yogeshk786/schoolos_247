@@ -3,7 +3,9 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { api, useLoad, useRoute, Form, Field, Loading, Logo, Splash, rs, nice } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
-import { Students, MyClasses, Messages, Settings, Activity } from "./school.jsx";
+import { Students, MyClasses, Messages, Activity } from "./school.jsx";
+import { Staff } from "./staff.jsx";
+import { Settings } from "./settings.jsx";
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
 import { Homework, Exams } from "./academics.jsx";
 import { Parent } from "./parent.jsx";
@@ -15,10 +17,10 @@ import { CollectFee } from "./collect.jsx";
 import { Shell, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
-const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Students, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
+const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Students, Staff, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
 const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Exams, "My classes": MyClasses };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
-const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"] };
+const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup"] };
 
 function SignIn({ onDone, team }) {
   const [creating, setCreating] = useState(false);

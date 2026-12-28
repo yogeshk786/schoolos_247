@@ -25,7 +25,7 @@ export function Automations({ me, go }) {
         {cloud
           ? <p><b>Messages are sent automatically</b> by {p.channels.map((c) => ({ whatsapp: "WhatsApp", sms: "SMS", email: "email" }[c])).join(", then ")}, between {p.hours}. Receipts go at any time.</p>
           : <p><b>Messages are written automatically, but not sent.</b> They wait in <button className="btn sm alt" onClick={() => go("Messages")}>Messages</button> for a tap, because no channel is connected yet. {me.can.setup && <button className="btn sm" onClick={() => go("Channels")}>Connect a channel</button>}</p>}
-        <p className="mut">{d.scheduled ? "The scheduler runs these every day at about 9:00 and 11:30, even if nobody opens the app." : "These run whenever someone opens the home screen or saves attendance. A daily timer is not set up yet."} Teachers and staff need a phone number in <button className="btn sm alt" onClick={() => go("Settings")}>Settings</button> to be nudged.</p>
+        <p className="mut">{d.scheduled ? "The scheduler runs these every day at about 9:00 and 11:30, even if nobody opens the app." : "These run whenever someone opens the home screen or saves attendance. A daily timer is not set up yet."} Teachers and staff need a phone number on the <button className="btn sm alt" onClick={() => go("Staff")}>Staff</button> page to be nudged.</p>
       </div>
       <div className="card"><div className="row between"><h3>Sending today</h3><span className="eyebrow">{cloud ? `Limit ${p.dailyLimit} a day` : "By hand"}</span></div>
         <div className="pipe">

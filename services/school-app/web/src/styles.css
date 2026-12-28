@@ -304,5 +304,32 @@ label.check{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:6
 .transport{margin:6px 0 12px}.transport label{flex:1;min-width:220px;margin:0}.transport select{width:100%}
 
 /* One login per line: details on the left, buttons on the right, and the buttons drop below on a narrow screen. */
-.person>div:first-child{flex:1 1 220px;min-width:0}.person .tag{margin-left:8px}.person .tag.off{background:var(--line);color:var(--mut)}.person .mut{font-size:12.5px;overflow-wrap:anywhere;margin-top:2px}
+.person{flex-wrap:wrap;gap:12px}.person .avatar{width:38px;height:38px;font-size:13px}.person .avatar.off{background:var(--line);color:var(--mut)}
+.person .about{flex:1 1 240px;min-width:0}.person .tag{margin-left:8px}.person .tag.off{background:var(--line);color:var(--mut)}.person .mut{font-size:12.5px;overflow-wrap:anywhere;margin-top:1px}
+.traits{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:12.5px;margin-top:4px}.traits .missing{color:var(--amb)}
+.stafftools{margin-bottom:8px}.stafftools input{flex:1 1 220px;width:auto;max-width:320px}
+.can{flex-wrap:nowrap;align-items:flex-start;gap:12px}.can .tag{flex:none;min-width:96px;justify-content:center;margin-top:1px}
+
+/* Settings: topics on the left, one topic open on the right. On a phone the topics become a row of pills. */
+.settings{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;align-items:start;max-width:1000px}
+.setnav{position:sticky;top:72px;display:grid;gap:16px}
+.setgroup{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:0 10px 4px}
+.setnav button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:9px;padding:7px 10px;color:var(--mut);font-weight:500}
+.setnav button:hover{background:var(--hover);color:var(--ink)}
+.setnav button.on{background:var(--g2);color:var(--g-strong);font-weight:650}
+.sethead{margin-bottom:12px}.sethead h3{font-size:17px;margin:0 0 2px}.sethead p{margin:0}
+.setting{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,300px);gap:6px 28px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.setcard form>.setting:first-child{padding-top:0}
+.setting label{margin:0;font-size:14px;font-weight:600;color:var(--ink)}
+.setting small{display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--mut)}
+.setcard form>.btn{margin-top:14px}.setcard form>.ok,.setcard form>.err{margin:12px 0 0}
+.setnote{margin:12px 0 0;font-size:13px;color:var(--mut)}.setnote a,a[href^='#/']{color:var(--g-strong);font-weight:600}
+@media (max-width:860px){
+  .settings{grid-template-columns:minmax(0,1fr);gap:12px}
+  .setnav{position:static;display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.setnav::-webkit-scrollbar{display:none}
+  .setnav>div{display:contents}.setgroup{display:none}
+  .setnav button{width:auto;flex:none;white-space:nowrap;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px}
+  .setnav button.on{border-color:transparent;background:var(--g2)}
+}
+@media (max-width:640px){.setting{grid-template-columns:minmax(0,1fr)}}
 h3.sub{margin-top:18px}

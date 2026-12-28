@@ -236,7 +236,7 @@ export function createOutbox({ db, channels, usage, env }) {
     api.post("/messages/test", can("message"), async (req, res) => {
       if (!(await auto(req.user.school_id))) throw bad("No channel is connected, so nothing can be sent from here yet.");
       const me = (await db.query("SELECT u.name, u.phone, u.email, s.name AS school FROM users u JOIN schools s ON s.id = u.school_id WHERE u.id=$1", [req.user.id]))[0];
-      if (!channels.route({ kind: "nudge", phone: me.phone, email: me.email }, await channels.forSchool(req.user.school_id))) throw bad("Add your own phone number in Settings first, so the test has somewhere to go.");
+      if (!channels.route({ kind: "nudge", phone: me.phone, email: me.email }, await channels.forSchool(req.user.school_id))) throw bad("Add your own phone number on the Staff page first, so the test has somewhere to go.");
       const body = `Test message from School247 for ${me.school}. Sending works.`;
       const m = (await db.query(`INSERT INTO messages (school_id, kind, recipient, phone, email, body, vars, status, approved_by) VALUES ($1,'nudge',$2,$3,$4,$5,$6,'ready',$7) RETURNING id`,
         [req.user.school_id, me.name, me.phone, me.email, body, JSON.stringify({ name: me.name, text: body, school: me.school }), req.user.id]))[0];

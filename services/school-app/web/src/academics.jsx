@@ -112,7 +112,7 @@ function SubjectTeachers({ classes }) {
   return (
     <div className="card"><h3>Who teaches what</h3>
       <p className="mut">Each teacher can then enter marks for their own subject, and reminders go to the right person.</p>
-      {!data.teachers.length ? <p>Add a teacher login in Settings first.</p> : (
+      {!data.teachers.length ? <p>Add a teacher on the <a href="#/Staff">Staff</a> page first.</p> : (
         <Form button="Save" onSubmit={async (f) => { await api("/subject-teachers", { method: "POST", body: { user_id: f.user_id, subject: f.subject, classes: chosenClasses(f, classes) } }); await reload(); return "Saved."; }}>
           <div className="form"><Field label="Teacher" name="user_id" options={data.teachers.map((t) => [t.id, t.name])} /><Field label="Subject" name="subject" placeholder="Maths" required /></div>
           <ClassChecks classes={classes} />

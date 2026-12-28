@@ -90,7 +90,7 @@ export function Admissions({ me }) {
         {[...report.data.seats].sort((a, b) => byClass(a.cls, b.cls)).map((s) => { const free = s.capacity - s.students; return (
           <tr key={s.cls}><td><b>Class {s.cls}</b></td><td data-label="Seats">{s.capacity}</td><td data-label="Students">{s.students}</td>
             <td data-label="Free"><span className={`tag ${free <= 0 ? "red" : s.enquiries > free ? "amb" : ""}`}>{free <= 0 ? "Full" : free}</span></td><td data-label="Open enquiries">{s.enquiries}</td></tr>); })}
-      </tbody></table></div><p className="mut">Amber means more enquiries than free seats. Set the seats for each class in Settings.</p></div>}
+      </tbody></table></div><p className="mut">Amber means more enquiries than free seats. Set the seats for each class in <a href="#/Settings/classes">Settings</a>.</p></div>}
       {report.data && <div className="card"><h3>Where admissions come from</h3><div className="wrap"><table><tbody>
         <tr><th>Source</th><th>Enquiries</th><th>Admitted</th><th>Rate</th></tr>
         {report.data.sources.map((s) => <tr key={s.name}><td>{s.name}</td><td>{s.total}</td><td>{s.admitted}</td><td>{Math.round((s.admitted / s.total) * 100)}%</td></tr>)}

@@ -8,6 +8,7 @@ const ICONS = {
   "Collect fee": "M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   Dashboard: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   Students: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.8 3 5.5",
+  Staff: "M5 6h14v14H5zM12 13a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM8.4 17.5c.5-1.7 1.9-2.6 3.6-2.6s3.1.9 3.6 2.6M10 6V3.5h4V6",
   Admissions: "M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM4 20c0-3.5 2.7-6 6-6 1.5 0 2.8.5 3.8 1.3M18 14v6M15 17h6",
   Attendance: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M9 14l2 2 4-4",
   Leave: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M10 13l4 4M14 13l-4 4",
@@ -39,7 +40,7 @@ const ICONS = {
 };
 export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
-const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard"]], ["People", ["Students", "Admissions", "My classes"]], ["Academics", ["Attendance", "Leave", "Homework", "Exams"]],
+const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard"]], ["People", ["Students", "Staff", "Admissions", "My classes"]], ["Academics", ["Attendance", "Leave", "Homework", "Exams"]],
   ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
@@ -60,7 +61,8 @@ export const HELP = {
   Notices: "Write an announcement. Parents see it in the parent app.",
   Messages: "Messages ready to send on WhatsApp.",
   Activity: "Who changed what, and when.",
-  Settings: "School details, classes and staff logins.",
+  Settings: "Choose a topic. Each topic saves by itself.",
+  Staff: "Everyone who signs in for your school. Teachers see only their own classes.",
   Schools: "Every school on School247: who uses it, how fast it is and what is going wrong. Press Open to help one. Only the School247 team sees this.",
   Problems: "Everything that went wrong at any school in the last 7 days. Only the School247 team sees this.",
   "Team log": "What the School247 team did, to which school, and when.",
