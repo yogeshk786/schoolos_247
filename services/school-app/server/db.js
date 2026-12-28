@@ -2,6 +2,8 @@
  * Tables live in their own schema so that Supabase's public REST API cannot reach them.
  * Every query names the schema itself: a pooled connection does not keep session settings.
  */
+import { createHash } from "node:crypto";
+
 export const SCHEMA = "school_app";
 
 const TABLES = `
@@ -225,6 +227,8 @@ CREATE INDEX IF NOT EXISTS orders_school ON orders (school_id, created_at);
 CREATE TABLE IF NOT EXISTS order_lines (
   school_id INTEGER NOT NULL REFERENCES schools(id), order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE, product_id INTEGER NOT NULL REFERENCES products(id),
   name TEXT NOT NULL, kind TEXT NOT NULL, qty INTEGER NOT NULL CHECK (qty > 0), price INTEGER NOT NULL, vendor_id INTEGER REFERENCES vendors(id), commission INTEGER NOT NULL DEFAULT 0);
+/* Which version of the steps in this file the database has been through. */
+CREATE TABLE IF NOT EXISTS setup_done (id INTEGER PRIMARY KEY CHECK (id = 1), stamp TEXT NOT NULL, at TIMESTAMPTZ NOT NULL DEFAULT now());
 /* Enrolment numbers: how many have been given in each school year. The numbers themselves are made by next_enrolment, further down. */
 CREATE TABLE IF NOT EXISTS enrolment_counters (school_id INTEGER NOT NULL REFERENCES schools(id), year INTEGER NOT NULL, last INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (school_id, year));
 /* Exam seating: the school's rooms, each plan with its rooms as they were on the day, and who sits where. Row 1 is the front row. */
@@ -402,13 +406,13 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
   "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions",
   "periods", "timetable", "topics", "topic_done", "staff_attendance", "staff_leave", "payroll", "expenses", "budgets", "threads", "thread_messages", "quizzes", "quiz_questions", "quiz_attempts", "vendors", "products", "orders", "order_lines",
-  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats"];
+  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats", "setup_done"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
 
 /* One statement string runs as one transaction, so SET LOCAL and the lock cover all of it. */
-const SETUP = `
+const STEPS = `
 SELECT pg_advisory_xact_lock(247);
 CREATE SCHEMA IF NOT EXISTS ${SCHEMA};
 SET LOCAL search_path TO ${SCHEMA};
@@ -416,6 +420,20 @@ ${TABLES}
 ${UPGRADES}
 ${TABLE_NAMES.map((t) => `ALTER TABLE ${SCHEMA}.${t} ENABLE ROW LEVEL SECURITY;`).join("\n")}
 `;
+/* The steps leave their own fingerprint behind. When many people arrive at once the host starts several copies of the app, and each used to
+   run every step in turn, one waiting for the other. Now a copy that finds this fingerprint starts at once. Any change to the steps changes it. */
+const STAMP = createHash("sha256").update(STEPS).digest("hex");
+const SETUP = `${STEPS}
+INSERT INTO ${SCHEMA}.setup_done (id, stamp) VALUES (1, '${STAMP}') ON CONFLICT (id) DO UPDATE SET stamp = EXCLUDED.stamp, at = now();
+`;
+async function isSetUp(pool) {
+  try {
+    return (await pool.query(`SELECT stamp FROM ${SCHEMA}.setup_done WHERE id = 1`)).rows[0]?.stamp === STAMP;
+  } catch (err) {
+    if (["42P01", "3F000"].includes(err.code)) return false; // no such table, or no such schema: a new database
+    throw err;
+  }
+}
 
 const runner = (client) => async (sql, params) => (await client.query(qualify(sql), params)).rows;
 
@@ -423,7 +441,7 @@ const runner = (client) => async (sql, params) => (await client.query(qualify(sq
 export async function openPostgres(pg, { url, ca, max = 3 }) {
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
   const pool = new pg.Pool({ connectionString: url, max, ...(local ? {} : { ssl: ca ? { ca } : { rejectUnauthorized: true } }) });
-  await pool.query(SETUP);
+  if (!(await isSetUp(pool))) await pool.query(SETUP);
   return {
     query: runner(pool),
     async tx(fn) {

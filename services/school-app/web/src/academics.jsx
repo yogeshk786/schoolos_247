@@ -1,6 +1,7 @@
 /* Homework, exams and marks for staff and teachers. */
 import { SubjectField, SubjectMarks } from "./pick.jsx";
 import { ExamAnalysis } from "./analytics.jsx";
+import { Photo } from "./performance.jsx";
 import { useState } from "react";
 import { ReportCard } from "./report.jsx";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach, fileUrl } from "./lib.jsx";
@@ -177,11 +178,14 @@ function DateSheet({ id, me, onClose, onSaved }) {
 
 function HallTickets({ id, onClose }) {
   const { data: d, error } = useLoad(`/exams/${id}/hall-tickets`);
+  const [settled, setSettled] = useState([]);
+  // Printing waits for the photos, so no ticket comes out without its face.
+  const coming = d ? d.students.filter((s) => s.photo_id && !settled.includes(s.photo_id)).length : 0;
   return (
     <Modal title="Hall tickets" onClose={onClose}>
       {!d ? <Loading error={error} /> : (
         <>
-          <p className="noprint row"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button><span className="mut">{d.students.length} hall ticket(s).{d.students.some((s) => !s.seat) && " Make a plan on the Seating page to print each room and seat here."}</span></p>
+          <p className="noprint row"><button className="btn" disabled={coming > 0} onClick={() => window.print()}>{coming > 0 ? `Loading ${coming} photo(s)…` : "Print or save as PDF"}</button><span className="mut">{d.students.length} hall ticket(s).{d.students.some((s) => !s.seat) && " Make a plan on the Seating page to print each room and seat here."}</span></p>
           {d.students.map((s) => (
             <section className="report ticket" key={s.id}>
               <div className="report-head"><h2>{d.school.name}</h2><b>Hall ticket · {d.exam.name}</b></div>
@@ -190,7 +194,7 @@ function HallTickets({ id, onClose }) {
                 <tr><th>Parent</th><td>{s.parent}</td><th>Enrolment no.</th><td><b>{[s.enrolment_no, s.admission_no && `register no. ${s.admission_no}`].filter(Boolean).join(" · ") || "-"}</b></td></tr>
                 {s.seat && <tr><th>Room</th><td><b>{s.seat.room}</b></td><th>Seat</th><td><b>{s.seat.seat}</b></td></tr>}
               </tbody></table>
-              </div>{s.photo_id && <img className="ticketphoto" src={fileUrl(s.photo_id)} alt={`Photo of ${s.name}`} />}</div>
+              </div>{s.photo_id && <Photo now className="ticketphoto" src={fileUrl(s.photo_id)} alt={`Photo of ${s.name}`} onSettled={() => setSettled((ids) => [...ids, s.photo_id])} />}</div>
               <Papers papers={d.papers} />
               <div className="signs"><span>Class teacher</span><span>Principal</span></div>
             </section>

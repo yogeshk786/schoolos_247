@@ -1,5 +1,5 @@
 /* A student's face and results: the photo with its buttons, the small round picture used in lists, and how they are doing in exams. */
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, useAction, Loading, nice, classOf, fileUrl, toPhoto } from "./lib.jsx";
 import { initials } from "./shell.jsx";
 import { Columns, Bars } from "./charts.jsx";
@@ -7,9 +7,49 @@ import { Columns, Bars } from "./charts.jsx";
 const percent = (n) => `${n}%`;
 const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
 
+/* A long list can hold hundreds of photos. They are fetched four at a time, so they never crowd out the rest of the app. */
+const AT_ONCE = 4;
+let loading = 0;
+const waiting = [];
+const next = () => { while (loading < AT_ONCE && waiting.length) { loading++; waiting.shift()(); } };
+/* Waits for a turn, then calls start. Gives back a function that hands the turn on, whether or not it had come yet. */
+function takeTurn(start) {
+  let state = "waiting";
+  const begin = () => { state = "loading"; start(); };
+  waiting.push(begin);
+  next();
+  return () => {
+    if (state === "waiting") waiting.splice(waiting.indexOf(begin), 1);
+    else if (state === "loading") { loading--; next(); }
+    state = "done";
+  };
+}
+/* One photo. It is fetched when it is about to be seen, or at once with `now` (for paper). Until then, and if it cannot be fetched, `instead` is shown.
+   The key makes another photo in the same place start afresh, waiting for its own turn. */
+export const Photo = (props) => <OnePhoto key={props.src} {...props} />;
+function OnePhoto({ src, alt = "", className, now = false, instead = null, onSettled }) {
+  const place = useRef(null);
+  const done = useRef(() => {});
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    let eye = null;
+    const ask = () => { done.current = takeTurn(() => setShow(true)); };
+    if (now) ask();
+    else {
+      eye = new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) { eye.disconnect(); ask(); } }, { rootMargin: "200px" });
+      eye.observe(place.current);
+    }
+    return () => { eye?.disconnect(); done.current(); done.current = () => {}; };
+  }, []);
+  const settled = () => { done.current(); onSettled?.(); };
+  return show
+    ? <img className={className} src={src} alt={alt} onLoad={settled} onError={() => { setShow(false); settled(); }} />
+    : <span className={className} ref={place} aria-hidden="true">{instead}</span>;
+}
+
 /* The round picture beside a name. Without a photo it shows the initials. */
 export const Face = ({ s, parent }) => (s.photo_id
-  ? <img className="avatar face" src={fileUrl(s.photo_id, parent)} alt="" loading="lazy" />
+  ? <Photo className="avatar face" src={fileUrl(s.photo_id, parent)} instead={initials(s.name)} />
   : <span className="avatar face" aria-hidden="true">{initials(s.name)}</span>);
 
 /* The photo on the student's page. A picture from a phone is cut to passport shape and made small before it is sent. */
