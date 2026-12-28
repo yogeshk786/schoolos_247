@@ -22,6 +22,10 @@ const T = {
     en: (v) => `Dear ${v.parent},\n${v.title}\n${v.text}\n${v.school}`,
     hi: (v) => `नमस्ते ${v.parent} जी,\n${v.title}\n${v.text}\n${v.school}`,
   },
+  urgent: {
+    en: (v) => `URGENT from ${v.school}\n${v.title}\n${v.text}`,
+    hi: (v) => `ज़रूरी सूचना: ${v.school}\n${v.title}\n${v.text}`,
+  },
   enquiry: {
     en: (v) => `Hello ${v.parent}, thank you for your admission enquiry for ${v.name} (Class ${v.cls}). When would you like to visit the school?\n${v.school}`,
     hi: (v) => `नमस्ते ${v.parent} जी, ${v.name} (कक्षा ${v.cls}) के प्रवेश के लिए धन्यवाद। आप स्कूल कब देखने आ सकते हैं?\n${v.school}`,

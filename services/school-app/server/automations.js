@@ -145,7 +145,7 @@ export function createRunner({ db, accounts, save, outbox, channels, link }) {
           const outcome = await RULES[key]({
             q, id: schoolId, school, on, time, sunday, force, students, robot, reach,
             daily: (after) => !ranToday && (force || time >= after),
-            sentTo: async (kind, since) => new Set((await q("SELECT student_id FROM messages WHERE school_id=$1 AND kind=$2 AND created_at >= $3::date", [schoolId, kind, since])).map((r) => r.student_id)),
+            sentTo: async (kind, since) => new Set((await q(`SELECT student_id FROM messages WHERE school_id=$1 AND kind=$2 AND (created_at AT TIME ZONE '${process.env.SCHOOL_TZ || "Asia/Kolkata"}')::date >= $3::date`, [schoolId, kind, since])).map((r) => r.student_id)),
             toParent: (s, kind, extra = {}) => {
               const v = { parent: s.parent, name: s.name, cls: s.cls, balance: s.overdue, due: s.oldestDue, date: on, school: school.name, link: link(req, `/s/${s.share_token}`), ...extra };
               return write({ studentId: s.id, kind, recipient: s.parent, phone: s.phone, email: s.email, body: compose(kind, school.lang, v), vars: variables(kind === "absent" ? { ...v, due: undefined } : v) });

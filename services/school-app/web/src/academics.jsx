@@ -1,7 +1,7 @@
 /* Homework, exams and marks for staff and teachers. */
 import { useState } from "react";
 import { ReportCard } from "./report.jsx";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf } from "./lib.jsx";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
 
 /* The classes this person can write for: a teacher's own, or every class with students. */
 function useClasses() {
@@ -28,15 +28,16 @@ export function Homework({ me }) {
     <>
       <h2>Homework</h2>
       {writes(me) && classes.length > 0 && <div className="card"><h3>Set homework</h3>
-        <Form button="Publish to class" onSubmit={async (f) => { await api("/homework", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await reload(); return "Published."; }}>
+        <Form button="Publish to class" onSubmit={async ({ file, ...f }) => { const made = await api("/homework", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await attach("homework", made.id, file); await reload(); return "Published."; }}>
           <div className="form"><Field label="Class" name="class" options={classes} /><Field label="Subject" name="subject" required /><Field label="Homework" name="title" required />
             <Field label="Due date" name="due_date" type="date" min={me.today} defaultValue={me.today} required /></div>
           <label>Details<textarea name="details" rows="2" /></label>
+          <FileField label="Attach a worksheet: PDF or photo (optional)" />
         </Form></div>}
       {notice}
       {data.map((h) => <div className="card" key={h.id}>
         <div className="row between"><b>{h.subject}: {h.title}</b><span className="tag">Class {classOf(h)}</span></div>
-        <div className="pre">{h.details}</div><div className="mut">Due {nice(h.due_date)} · {h.who}</div>
+        <div className="pre">{h.details}</div><Files list={h.files} /><div className="mut">Due {nice(h.due_date)} · {h.who}</div>
         {writes(me) && <button className="btn sm alt" onClick={() => run(async () => { await api(`/homework/${h.id}/withdraw`, { method: "POST" }); await reload(); })}>Withdraw</button>}
       </div>)}
       {!data.length && <p className="mut">No homework yet.</p>}

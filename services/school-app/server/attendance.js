@@ -1,13 +1,32 @@
-/* Daily attendance with corrections, and leave requests. */
+/* Daily attendance with corrections, the monthly report, and leave requests. */
 import { ApiError, bad, text, whole, oneOf, date, isDate, today, daysBetween } from "./util.js";
-import { can, teaches, audit } from "./access.js";
+import { allowed, teaches, audit } from "./access.js";
 import { notify } from "./notify.js";
+import { filesBy } from "./files.js";
 
 export const MARKS = ["present", "absent", "late", "excused"];
 const DECISIONS = ["approved", "rejected", "clarify"];
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: process.env.SCHOOL_TZ || "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+export const isMonth = (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || ""));
+
+/*
+ * One month for every active student: days present, absent, late and excused, and the percentage.
+ * A day of approved leave (excused) is left out of the percentage, so it does not count against the child.
+ */
+export async function attendanceReport(q, schoolId, month) {
+  const students = await q("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [schoolId]);
+  const rows = await q(`SELECT student_id, count(*) FILTER (WHERE status IN ('present','late'))::int AS present, count(*) FILTER (WHERE status='absent')::int AS absent,
+      count(*) FILTER (WHERE status='late')::int AS late, count(*) FILTER (WHERE status='excused')::int AS excused
+    FROM attendance WHERE school_id=$1 AND date LIKE $2 GROUP BY student_id`, [schoolId, `${month}-%`]);
+  const by = new Map(rows.map((r) => [r.student_id, r]));
+  return students.map((s) => {
+    const r = by.get(s.id) || { present: 0, absent: 0, late: 0, excused: 0 };
+    const counted = r.present + r.absent;
+    return { ...s, present: r.present, absent: r.absent, late: r.late, excused: r.excused, counted, percent: counted ? Math.round((r.present * 100) / counted) : null };
+  });
+}
 
 export function attendanceRoutes(api, { db, after }) {
   /* Marks for one day, plus who has approved leave that day. Teachers get their own classes. */
@@ -26,6 +45,15 @@ export function attendanceRoutes(api, { db, after }) {
       return res.json({ marks: marks.map(({ student_id, status, reason }) => ({ student_id, status, reason })), onLeave: leave.map((l) => l.student_id) });
     }
     res.json(marks.map(({ student_id, present }) => ({ student_id, present })));
+  });
+
+  /* The month at a glance, with who is below the school's minimum. Teachers get their own classes. */
+  api.get("/attendance/report", async (req, res) => {
+    const month = isMonth(req.query.month) ? req.query.month : today().slice(0, 7);
+    const { attendance_minimum: minimum } = await one(db.query, "SELECT attendance_minimum FROM schools WHERE id=$1", [req.user.school_id]);
+    let students = await attendanceReport(db.query, req.user.school_id, month);
+    if (req.user.role === "teacher") students = students.filter(await teaches(db.query, req.user));
+    res.json({ month, minimum, students: students.map((s) => ({ ...s, short: s.percent !== null && s.percent < minimum })) });
   });
 
   /*
@@ -77,11 +105,17 @@ export function attendanceRoutes(api, { db, after }) {
     res.json({ days: rows, count });
   });
 
-  /* ---------- leave: the office records what a parent asks for ---------- */
-  api.get("/leave", async (req, res) => res.json(await db.query(
-    `SELECT r.id, r.student_id, s.name, s.cls, s.section, r.from_date, r.to_date, r.reason, r.status, r.decision_note, u.name AS decided_by, r.guardian_id IS NOT NULL AS by_parent
-     FROM leave_requests r JOIN students s ON s.id = r.student_id LEFT JOIN users u ON u.id = r.decided_by
-     WHERE r.school_id=$1 ORDER BY (r.status NOT IN ('pending','clarify')), r.from_date DESC, r.id DESC LIMIT 200`, [req.user.school_id])));
+  /* ---------- leave: asked for by a parent in their login, or recorded by the office ---------- */
+  api.get("/leave", async (req, res) => {
+    let rows = await db.query(
+      `SELECT r.id, r.student_id, s.name, s.cls, s.section, r.from_date, r.to_date, r.reason, r.status, r.decision_note, u.name AS decided_by, r.guardian_id IS NOT NULL AS by_parent
+       FROM leave_requests r JOIN students s ON s.id = r.student_id LEFT JOIN users u ON u.id = r.decided_by
+       WHERE r.school_id=$1 ORDER BY (r.status NOT IN ('pending','clarify')), r.from_date DESC, r.id DESC LIMIT 200`, [req.user.school_id]);
+    // A class teacher sees, and may decide, leave for their own classes.
+    if (req.user.role === "teacher") rows = rows.filter(await teaches(db.query, req.user));
+    const files = await filesBy(db.query, req.user.school_id, "leave", rows.map((r) => r.id));
+    res.json(rows.map((r) => ({ ...r, files: files(r.id) })));
+  });
 
   api.post("/leave", async (req, res) => {
     const studentId = whole(req.body.student_id, "Student", { min: 1 });
@@ -101,10 +135,14 @@ export function attendanceRoutes(api, { db, after }) {
     res.json({ ok: true });
   });
 
-  api.post("/leave/:id/decide", can("leave"), async (req, res) => {
+  /* The owner, principal and office decide any request; a class teacher decides for their own classes. */
+  api.post("/leave/:id/decide", async (req, res) => {
     const id = whole(req.params.id, "Leave", { min: 1 });
     const status = oneOf(req.body.status, DECISIONS, "Decision");
     const note = text(req.body.note, "Note", { required: status === "clarify", max: 200 });
+    const asked = await one(db.query, "SELECT s.cls, s.section FROM leave_requests r JOIN students s ON s.id = r.student_id WHERE r.id=$1 AND r.school_id=$2", [id, req.user.school_id]);
+    const mayDecide = allowed(req.user.role).leave || (req.user.role === "teacher" && asked && (await teaches(db.query, req.user))(asked));
+    if (!mayDecide) throw new ApiError(403, "You do not have permission to do this.");
     await db.tx(async (q) => {
       const rows = await q(`UPDATE leave_requests SET status=$1, decision_note=$2, decided_by=$3, decided_at=now()
         WHERE id=$4 AND school_id=$5 AND status IN ('pending','clarify') RETURNING student_id`, [status, note, req.user.id, id, req.user.school_id]);

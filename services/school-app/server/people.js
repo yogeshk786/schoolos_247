@@ -3,7 +3,7 @@ import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassw
 import { ROLES, can, teaches, audit } from "./access.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
-const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email"];
+const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email", "medical"];
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const className = (v) => text(v, "Class", { max: 12 }).replace(/^class\s*/i, "");
@@ -36,6 +36,7 @@ function studentFields(body, current = {}) {
     discount_percent: whole(b.discount_percent || 0, "Discount %", { max: 100 }),
     emergency_phone: phone(b.emergency_phone),
     email: parentEmail(b.email),
+    medical: text(b.medical, "Medical notes", { required: false, max: 300 }),
     dob: b.dob ? date(b.dob, "Date of birth") : "",
     status: oneOf(status, STUDENT_STATUSES, "Status"),
   };
@@ -61,8 +62,20 @@ async function linkGuardian(q, schoolId, studentId, f) {
            ON CONFLICT (student_id, guardian_id) DO UPDATE SET is_primary = TRUE`, [schoolId, studentId, guardian.id]);
 }
 
+/* A school that has set a prefix gets the next number by itself when the admission number is left empty. */
+async function nextAdmissionNo(q, schoolId) {
+  for (let tries = 0; tries < 50; tries++) {
+    const s = await one(q, "UPDATE schools SET admission_last = admission_last + 1 WHERE id=$1 AND admission_prefix <> '' RETURNING admission_prefix, admission_last", [schoolId]);
+    if (!s) return "";
+    const no = s.admission_prefix + String(s.admission_last).padStart(4, "0");
+    if (!(await one(q, "SELECT 1 FROM students WHERE school_id=$1 AND lower(admission_no)=lower($2)", [schoolId, no]))) return no;
+  }
+  return "";
+}
+
 export async function createStudent(q, user, body) {
   const f = studentFields(body);
+  if (!f.admission_no && f.status !== "applicant") f.admission_no = await nextAdmissionNo(q, user.school_id);
   const duplicate = await findDuplicate(q, user.school_id, f);
   if (duplicate) throw new ApiError(409, `${duplicate.name} is already in Students with the same ${duplicate.by === "admission_no" ? "admission number" : "name, class and phone"}.`);
   const { id } = await one(q, `INSERT INTO students (school_id, ${FIELDS.join(", ")}, active, share_token)
@@ -109,7 +122,7 @@ export function peopleRoutes(api, { db, accounts }) {
     }
     // Teachers get their own classes only, with no fee or contact details.
     const mine = await teaches(db.query, req.user);
-    const rows = await db.query("SELECT id, name, cls, section, parent, admission_no, status, active FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [req.user.school_id]);
+    const rows = await db.query("SELECT id, name, cls, section, parent, admission_no, status, active, medical FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [req.user.school_id]);
     res.json(rows.filter(mine));
   });
   api.post("/students", async (req, res) => res.json({ id: await db.tx((q) => createStudent(q, req.user, req.body)) }));
@@ -216,9 +229,9 @@ export function peopleRoutes(api, { db, accounts }) {
     const sid = [req.user.school_id];
     res.json({
       // Classes already used by students count too, so a school can start by importing.
-      classes: await db.query(`SELECT cls, section, count(*) FILTER (WHERE student)::int AS students, bool_or(defined) AS defined FROM (
-          SELECT cls, section, FALSE AS student, TRUE AS defined FROM classes WHERE school_id=$1
-          UNION ALL SELECT cls, section, TRUE, FALSE FROM students WHERE school_id=$1 AND active) x
+      classes: await db.query(`SELECT cls, section, count(*) FILTER (WHERE student)::int AS students, bool_or(defined) AS defined, max(capacity)::int AS capacity FROM (
+          SELECT cls, section, FALSE AS student, TRUE AS defined, capacity FROM classes WHERE school_id=$1
+          UNION ALL SELECT cls, section, TRUE, FALSE, 0 FROM students WHERE school_id=$1 AND active) x
         GROUP BY cls, section ORDER BY cls, section`, sid),
       subjects: await db.query("SELECT id, name FROM subjects WHERE school_id=$1 ORDER BY name", sid),
     });
@@ -226,11 +239,60 @@ export function peopleRoutes(api, { db, accounts }) {
   api.post("/classes", can("structure"), async (req, res) => {
     const cls = className(req.body.cls);
     const sections = String(req.body.sections ?? "").split(",").map((s) => sectionName(s));
+    const capacity = whole(req.body.capacity || 0, "Seats", { max: 5000 });
     await db.tx(async (q) => {
-      for (const section of new Set(sections)) await q("INSERT INTO classes (school_id, cls, section) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [req.user.school_id, cls, section]);
-      await audit(q, req.user, "class.added", "class", null, { cls, sections });
+      for (const section of new Set(sections)) {
+        await q(`INSERT INTO classes (school_id, cls, section, capacity) VALUES ($1,$2,$3,$4)
+          ON CONFLICT (school_id, cls, section) DO UPDATE SET capacity = CASE WHEN excluded.capacity > 0 THEN excluded.capacity ELSE classes.capacity END`, [req.user.school_id, cls, section, capacity]);
+      }
+      await audit(q, req.user, "class.added", "class", null, { cls, sections, capacity });
     });
     res.json({ ok: true });
+  });
+  /* How many seats a class and section has. Zero means no limit is kept. */
+  api.put("/classes/capacity", can("structure"), async (req, res) => {
+    const cls = className(req.body.cls);
+    const section = sectionName(req.body.section);
+    const capacity = whole(req.body.capacity || 0, "Seats", { max: 5000 });
+    await db.query(`INSERT INTO classes (school_id, cls, section, capacity) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (school_id, cls, section) DO UPDATE SET capacity = excluded.capacity`, [req.user.school_id, cls, section, capacity]);
+    await audit(db.query, req.user, "class.seats_changed", "class", null, { cls, section, capacity });
+    res.json({ ok: true });
+  });
+
+  /*
+   * A new academic year: every class moves to the class it is told to, in one step, so nobody is moved twice.
+   * A class that moves to nothing has finished school: its students become "passed out". With dryRun it only counts.
+   */
+  api.post("/students/promote", can("structure"), async (req, res) => {
+    const given = req.body.moves;
+    if (!given || typeof given !== "object" || Array.isArray(given)) throw bad("Say where each class moves to.");
+    const plan = new Map(Object.entries(given).map(([from, to]) => [className(from), String(to ?? "").trim() ? className(to) : ""]));
+    const year = text(req.body.year, "Academic year", { required: false, max: 20 });
+    const work = async (q, write) => {
+      const students = await q(`SELECT id, cls FROM students WHERE school_id=$1 AND active ORDER BY id${write ? " FOR UPDATE" : ""}`, [req.user.school_id]);
+      const missing = [...new Set(students.map((s) => s.cls))].filter((c) => !plan.has(c));
+      if (missing.length) throw bad(`Say where these classes move to: ${missing.join(", ")}.`);
+      const counts = new Map();
+      for (const s of students) {
+        const to = plan.get(s.cls);
+        counts.set(`${s.cls}|${to}`, (counts.get(`${s.cls}|${to}`) || 0) + 1);
+        if (!write || to === s.cls) continue;
+        if (to) await q("UPDATE students SET cls=$1 WHERE id=$2", [to, s.id]);
+        else await q("UPDATE students SET status='alumni', active=FALSE WHERE id=$1", [s.id]);
+      }
+      return [...counts].map(([key, n]) => { const [from, to] = key.split("|"); return { from, to, students: n }; });
+    };
+    if (req.body.dryRun) return res.json({ moves: await work(db.query, false) });
+    const moves = await db.tx(async (q) => {
+      await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.user.school_id]);
+      const done = await work(q, true);
+      if (year) await q("UPDATE schools SET academic_year=$1 WHERE id=$2", [year, req.user.school_id]);
+      const total = (to) => done.filter(to).reduce((t, m) => t + m.students, 0);
+      await audit(q, req.user, "students.promoted", "school", req.user.school_id, { moved: total((m) => m.to && m.to !== m.from), passed_out: total((m) => !m.to), stayed: total((m) => m.to === m.from), year });
+      return done;
+    });
+    res.json({ moves });
   });
   api.post("/subjects", can("structure"), async (req, res) => {
     await db.query("INSERT INTO subjects (school_id, name) VALUES ($1,$2) ON CONFLICT DO NOTHING", [req.user.school_id, text(req.body.name, "Subject", { max: 60 })]);
@@ -250,7 +312,7 @@ export function peopleRoutes(api, { db, accounts }) {
     }
   }
   api.get("/users", can("setup"), async (req, res) => {
-    const users = await db.query("SELECT id, name, email, role, active, phone FROM users WHERE school_id=$1 ORDER BY id", [req.user.school_id]);
+    const users = await db.query("SELECT id, name, email, role, active, phone, qualification FROM users WHERE school_id=$1 ORDER BY id", [req.user.school_id]);
     const links = await db.query("SELECT user_id, cls, section FROM teacher_classes WHERE school_id=$1 ORDER BY cls, section", [req.user.school_id]);
     res.json(users.map((u) => ({ ...u, classes: links.filter((l) => l.user_id === u.id).map((l) => l.cls + (l.section && `-${l.section}`)).join(", ") })));
   });
@@ -262,7 +324,8 @@ export function peopleRoutes(api, { db, accounts }) {
     const name = text(req.body.name, "Name");
     const hash = await hashPassword(req.body.password);
     await db.tx(async (q) => {
-      const { id } = await one(q, "INSERT INTO users (school_id, name, email, role, password_hash, phone) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id", [req.user.school_id, name, email, role, hash, phone(req.body.phone)]);
+      const { id } = await one(q, "INSERT INTO users (school_id, name, email, role, password_hash, phone, qualification) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+        [req.user.school_id, name, email, role, hash, phone(req.body.phone), text(req.body.qualification, "Qualification", { required: false, max: 120 })]);
       await setClasses(q, req.user, id, classes);
       await audit(q, req.user, "user.added", "user", id, { name, role });
     });
@@ -293,6 +356,15 @@ export function peopleRoutes(api, { db, accounts }) {
     const rows = await db.query("UPDATE users SET phone=$1 WHERE id=$2 AND school_id=$3 RETURNING id", [phone(req.body.phone), id, req.user.school_id]);
     if (!rows.length) throw new ApiError(404, "Login not found.");
     await audit(db.query, req.user, "user.phone_changed", "user", id);
+    res.json({ ok: true });
+  });
+  /* Phone and qualification together, from the staff list. */
+  api.put("/users/:id/profile", can("setup"), async (req, res) => {
+    const id = whole(req.params.id, "User", { min: 1 });
+    const rows = await db.query("UPDATE users SET phone=$1, qualification=$2 WHERE id=$3 AND school_id=$4 RETURNING id",
+      [phone(req.body.phone), text(req.body.qualification, "Qualification", { required: false, max: 120 }), id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Login not found.");
+    await audit(db.query, req.user, "user.profile_changed", "user", id);
     res.json({ ok: true });
   });
   api.post("/users/:id/enable", can("setup"), async (req, res) => {

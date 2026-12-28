@@ -13,6 +13,7 @@ import { can } from "./access.js";
 
 const TRIES = 4;
 const BACKOFF = [1, 5, 30]; // minutes to wait before the 2nd, 3rd and 4th try
+const ANYTIME = ["receipt", "urgent"]; // sent at any hour, and not counted towards a person's daily limit
 const PER_PERSON = 5; // messages a day to one number or address, receipts aside
 const WORKERS = 3;
 const STOP = new Set(["STOP", "UNSUBSCRIBE", "बंद", "बंद करें", "बंद करो"]);
@@ -44,7 +45,7 @@ export function createOutbox({ db, channels, usage, env }) {
   /* Takes one message off the queue and holds it for five minutes, so two workers never send the same one. */
   const claim = (schoolId, quiet) => db.tx(async (q) => {
     const rows = await q(`SELECT m.id, m.school_id, m.kind, m.phone, m.email, m.body, m.vars, m.tried, m.attempts FROM messages m
-      WHERE m.status='queued' AND m.next_try <= now() AND ${NOT_CANCELLED} AND NOT EXISTS (SELECT 1 FROM schools sc WHERE sc.id = m.school_id AND sc.suspended_at IS NOT NULL) ${schoolId ? "AND m.school_id=$1" : ""} ${quiet ? "AND m.kind='receipt'" : ""}
+      WHERE m.status='queued' AND m.next_try <= now() AND ${NOT_CANCELLED} AND NOT EXISTS (SELECT 1 FROM schools sc WHERE sc.id = m.school_id AND sc.suspended_at IS NOT NULL) ${schoolId ? "AND m.school_id=$1" : ""} ${quiet ? "AND m.kind IN ('receipt','urgent')" : ""}
       ORDER BY m.id LIMIT 1 FOR UPDATE SKIP LOCKED`, schoolId ? [schoolId] : []);
     if (!rows.length) return null;
     await q("UPDATE messages SET attempts = attempts + 1, next_try = now() + interval '5 minutes' WHERE id=$1", [rows[0].id]);
@@ -70,7 +71,7 @@ export function createOutbox({ db, channels, usage, env }) {
       if (m.attempts >= TRIES) return finish(m, "failed", "It did not get through after four tries.");
       if (m.phone && (await db.query("SELECT 1 FROM optouts WHERE phone=$1 AND school_id IN (0, $2)", [m.phone, m.school_id])).length) return finish(m, "skipped", "This number asked not to be messaged.");
       const [who, value] = m.phone ? ["phone=$2", m.phone] : ["phone='' AND email=$2", m.email];
-      if (m.kind !== "receipt" && (await sentToday(`${who} AND kind <> 'receipt'`, [value])) + count(person(m)) >= PER_PERSON) {
+      if (!ANYTIME.includes(m.kind) && (await sentToday(`${who} AND kind NOT IN ('receipt','urgent')`, [value])) + count(person(m)) >= PER_PERSON) {
         return finish(m, "skipped", "This person already had five messages today.");
       }
       if ((await sentToday("school_id=$2", [m.school_id])) + count(m.school_id) >= dailyLimit) {
@@ -86,7 +87,7 @@ export function createOutbox({ db, channels, usage, env }) {
       }
       going.set(m.school_id, count(m.school_id) + 1);
       if (m.shared) going.set(`shared:${m.school_id}`, count(`shared:${m.school_id}`) + 1);
-      if (m.kind !== "receipt") going.set(person(m), count(person(m)) + 1);
+      if (!ANYTIME.includes(m.kind)) going.set(person(m), count(person(m)) + 1);
       return "go";
     };
     return {
@@ -94,7 +95,7 @@ export function createOutbox({ db, channels, usage, env }) {
       done(m) {
         going.set(m.school_id, count(m.school_id) - 1);
         if (m.shared) going.set(`shared:${m.school_id}`, count(`shared:${m.school_id}`) - 1);
-        if (m.kind !== "receipt") going.set(person(m), count(person(m)) - 1);
+        if (!ANYTIME.includes(m.kind)) going.set(person(m), count(person(m)) - 1);
       },
     };
   }

@@ -196,3 +196,50 @@ export const timeOf = (p) => (p.start_time ? clock(p.start_time) + (p.end_time ?
 export const classOf = (s) => s.cls + (s.section ? `-${s.section}` : "");
 export const byClass = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 export const waLink = (phone, body) => `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
+
+/* ---------- attachments ---------- */
+const API = import.meta.env.VITE_API_BASE || "/api";
+export const fileUrl = (id, parent = false) => `${API}${parent ? "/parent" : ""}/files/${id}`;
+
+/* Gets a chosen file ready to send. A photo is made smaller first, so it is quick to send on a phone. Nothing chosen gives null. */
+export async function toUpload(file) {
+  if (!file || !file.size) return null;
+  const base64 = (blob) => new Promise((done, fail) => {
+    const r = new FileReader();
+    r.onload = () => done(String(r.result).split(",")[1]);
+    r.onerror = () => fail(new Error("The file could not be read."));
+    r.readAsDataURL(blob);
+  });
+  if (file.type.startsWith("image/")) {
+    const img = await createImageBitmap(file).catch(() => null);
+    if (!img) throw new Error("That picture could not be opened. Choose a JPG or PNG.");
+    const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; // so a see-through picture does not turn black
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.8));
+    return { name: file.name.replace(/\.\w+$/, "") + ".jpg", mime: "image/jpeg", data: await base64(blob) };
+  }
+  if (file.type !== "application/pdf") throw new Error("Choose a PDF or a photo.");
+  if (file.size > 1_300_000) throw new Error("That PDF is too large. Keep it under 1.3 MB.");
+  return { name: file.name, mime: "application/pdf", data: await base64(file) };
+}
+
+/* Sends one file to be kept with a record. */
+export const attach = async (kind, refId, file, label = "") => {
+  const ready = await toUpload(file);
+  if (ready) await api("/files", { method: "POST", body: { kind, ref_id: refId, label, file: ready } });
+  return Boolean(ready);
+};
+
+/* Links to the files kept with a record. */
+export const Files = ({ list, parent, onRemove }) => (list?.length ? (
+  <div className="files">{list.map((f) => <span className="file" key={f.id}>
+    <a href={fileUrl(f.id, parent)} target="_blank" rel="noreferrer">{f.label ? `${f.label}: ` : ""}{f.name}</a>
+    {onRemove && <button type="button" className="x" aria-label={`Remove ${f.name}`} onClick={() => onRemove(f)}>×</button>}
+  </span>)}</div>) : null);
+export const FileField = ({ label = "Attach a PDF or photo (optional)", name = "file" }) => <label>{label}<input type="file" name={name} accept="application/pdf,image/*" /></label>;

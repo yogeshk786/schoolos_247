@@ -97,7 +97,11 @@ test("leave: overlap refused, decided once, shown on the register", async () => 
   assert.equal((await other("POST", "/leave", request)).status, 404);
   const [r] = (await office("GET", "/leave")).body;
   assert.equal((await other("POST", `/leave/${r.id}/decide`, { status: "approved" })).status, 404);
-  assert.equal((await teacher("POST", `/leave/${r.id}/decide`, { status: "approved" })).status, 403);
+  // A teacher of another class cannot decide it. The child's own class teacher can; that is tested with the other features.
+  await owner("POST", "/users", { name: "Other teacher", email: "p2-other-teacher@example.test", role: "teacher", classes: "9", password: "test-password-2" });
+  const elsewhere = client();
+  await elsewhere("POST", "/login", { email: "p2-other-teacher@example.test", password: "test-password-2" });
+  assert.equal((await elsewhere("POST", `/leave/${r.id}/decide`, { status: "approved" })).status, 403);
   assert.equal((await office("POST", `/leave/${r.id}/decide`, { status: "approved" })).status, 200);
   assert.equal((await office("POST", `/leave/${r.id}/decide`, { status: "rejected" })).status, 404);
   assert.deepEqual((await teacher("GET", "/attendance?view=full")).body.onLeave, [kid]);

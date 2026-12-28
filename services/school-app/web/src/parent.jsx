@@ -1,7 +1,7 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportCard } from "./report.jsx";
-import { api, useRoute, Form, Field, Modal, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf } from "./lib.jsx";
+import { api, useRoute, Form, Field, Modal, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf, Files, FileField, toUpload } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
@@ -23,7 +23,10 @@ function SignIn({ onDone }) {
 const Home = ({ d, go }) => {
   const present = d.attendance.filter((a) => a.status === "present" || a.status === "late").length;
   const tile = (icon, title, value, sub, to) => <button className="card tile stat" style={{ flexDirection: "row", alignItems: "flex-start" }} onClick={() => go(to)}><span className="tile"><span className="mut">{title}</span><span className="num">{value}</span><span className="mut">{sub}</span></span><Icon name={icon} /></button>;
+  const urgent = d.notices.filter((n) => n.urgent && !n.read);
   return (
+    <>
+    {urgent.map((n) => <button className="card urgent" key={n.id} onClick={() => go("Notices")}><b>Urgent: {n.title}</b><span className="pre">{n.body}</span></button>)}
     <div className="grid">
       {tile("Attendance", "Attendance", d.attendance.length ? `${Math.round((present / d.attendance.length) * 100)}%` : "–", `${present} of ${d.attendance.length} days`, "Attendance")}
       {tile("money", "Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : "All paid", "Fees")}
@@ -31,8 +34,37 @@ const Home = ({ d, go }) => {
       {tile("Exams", d.datesheet.length ? "Exams coming" : "Results", d.datesheet.length ? d.datesheet[0].papers.length : d.results.length,
         d.datesheet.length ? `${d.datesheet[0].name}: first paper ${dayOf(d.datesheet[0].papers[0].paper_date)}` : d.results[0]?.name || "Nothing published", "Results")}
     </div>
+    </>
   );
 };
+
+/* A month at a glance: green for present, red for absent, amber for late or on leave. */
+function Calendar({ days }) {
+  const months = [...new Set(days.map((a) => a.date.slice(0, 7)))].sort().reverse();
+  const [month, setMonth] = useState(months[0]);
+  if (!days.length) return <div className="card"><p className="mut">No attendance recorded yet.</p></div>;
+  const at = months.indexOf(month);
+  const [y, m] = month.split("-").map(Number);
+  const blanks = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const length = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const by = Object.fromEntries(days.map((a) => [a.date, a.status]));
+  const marked = days.filter((a) => a.date.startsWith(month));
+  const present = marked.filter((a) => a.status === "present" || a.status === "late").length;
+  return (
+    <div className="card">
+      <div className="row between"><h3 style={{ margin: 0 }}>{new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })}</h3>
+        <span className="row"><button className="btn sm alt" disabled={at >= months.length - 1} onClick={() => setMonth(months[at + 1])}>Earlier</button><button className="btn sm alt" disabled={at <= 0} onClick={() => setMonth(months[at - 1])}>Later</button></span></div>
+      <p className="mut">Present on {present} of {marked.length} days marked.</p>
+      <div className="cal" role="table" aria-label="Attendance calendar">
+        {["S", "M", "T", "W", "T", "F", "S"].map((w, i) => <span className="wd" key={i}>{w}</span>)}
+        {Array.from({ length: blanks }, (_, i) => <span key={`b${i}`} />)}
+        {Array.from({ length }, (_, i) => { const date = `${month}-${String(i + 1).padStart(2, "0")}`; const st = by[date];
+          return <span key={date} className={`day ${st || ""}`} title={st ? `${nice(date)}: ${st}` : nice(date)}>{i + 1}</span>; })}
+      </div>
+      <div className="row legend"><span className="day present">1</span> Present <span className="day absent">1</span> Absent <span className="day late">1</span> Late or on leave</div>
+    </div>
+  );
+}
 
 function Fees({ d, school, child }) {
   const upi = school.upi_id && d.fees.balance > 0 && `upi://pay?pa=${encodeURIComponent(school.upi_id)}&pn=${encodeURIComponent(school.name)}&am=${d.fees.balance}&cu=INR&tn=${encodeURIComponent("Fees " + child.name)}`;
@@ -71,12 +103,13 @@ const LEAVE = { pending: "Waiting", approved: "Approved", rejected: "Not approve
 const Leave = ({ d, child, today, reload }) => (
   <>
     <div className="card"><h3>Ask for leave</h3>
-      <Form button="Send to school" onSubmit={async (f) => { await api(`/parent/children/${child.id}/leave`, { method: "POST", body: f }); await reload(); return "Sent."; }}>
+      <Form button="Send to school" onSubmit={async ({ file, ...f }) => { const note = await toUpload(file); await api(`/parent/children/${child.id}/leave`, { method: "POST", body: note ? { ...f, file: note } : f }); await reload(); return "Sent."; }}>
         <Field label="From" name="from_date" type="date" min={today} defaultValue={today} required /><Field label="To" name="to_date" type="date" min={today} defaultValue={today} required />
         <Field label="Reason" name="reason" required />
+        <FileField label="Medical note or letter: PDF or photo (optional)" />
       </Form></div>
     {d.leave.map((l) => <div className="card" key={l.id}><div className="row between"><b>{nice(l.from_date)}{l.to_date !== l.from_date && ` to ${nice(l.to_date)}`}</b><span className="tag amb">{LEAVE[l.status]}</span></div>
-      <div>{l.reason}</div>{l.decision_note && <div className="mut">School: {l.decision_note}</div>}</div>)}
+      <div>{l.reason}</div><Files list={l.files} parent />{l.decision_note && <div className="mut">School: {l.decision_note}</div>}</div>)}
   </>
 );
 
@@ -87,14 +120,15 @@ function Child({ child, me, page, go }) {
   const [error, setError] = useState("");
   const reload = useCallback(() => api(`/parent/children/${child.id}`).then(setData).catch((e) => setError(e.message)), [child.id]);
   useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { if (page === "Notices") api("/parent/notices/read", { method: "POST" }).catch(() => {}); }, [page]);
   if (!d) return <Loading error={error} />;
   if (page === "Home") return <Home d={d} go={go} />;
   if (page === "Fees") return <Fees d={d} school={me.school} child={child} />;
   if (page === "Results") return <Results d={d} school={me.school} child={child} />;
   if (page === "Leave") return <Leave d={d} child={child} today={me.today} reload={reload} />;
-  if (page === "Attendance") return <div className="card">{d.attendance.map((a) => <div className="row between item" key={a.date}><span>{nice(a.date)}</span><span className={`tag ${a.status === "absent" ? "red" : a.status === "present" ? "" : "amb"}`}>{a.status}</span></div>)}{!d.attendance.length && <p className="mut">No attendance recorded yet.</p>}</div>;
-  if (page === "Homework") return <>{d.homework.map((h) => <div className="card" key={h.id}><b>{h.subject}: {h.title}</b><div className="pre">{h.details}</div><div className="mut">Due {nice(h.due_date)}</div></div>)}{!d.homework.length && <p className="mut">No homework.</p>}</>;
-  return <>{d.notices.map((n) => <div className="card" key={n.id}><b>{n.title}</b><div className="pre">{n.body}</div></div>)}{!d.notices.length && <p className="mut">No notices.</p>}</>;
+  if (page === "Attendance") return <Calendar days={d.attendance} />;
+  if (page === "Homework") return <>{d.homework.map((h) => <div className="card" key={h.id}><b>{h.subject}: {h.title}</b><div className="pre">{h.details}</div><Files list={h.files} parent /><div className="mut">Due {nice(h.due_date)}</div></div>)}{!d.homework.length && <p className="mut">No homework.</p>}</>;
+  return <>{d.notices.map((n) => <div className={`card ${n.urgent ? "urgent" : ""}`} key={n.id}><b>{n.urgent && "Urgent: "}{n.title}</b><div className="pre">{n.body}</div><Files list={n.files} parent /></div>)}{!d.notices.length && <p className="mut">No notices.</p>}</>;
 }
 
 export function Parent() {

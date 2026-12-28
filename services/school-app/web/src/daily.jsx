@@ -1,6 +1,6 @@
 /* Daily operations: admissions, attendance, leave, notices and fee reports. */
 import { useState } from "react";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf } from "./lib.jsx";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
 import { Approval } from "./fees.jsx";
 
 export const STAGE = { new: "New", contacted: "Contacted", visit: "Visit booked", applied: "Applied", documents: "Documents pending", offered: "Offered", admitted: "Admitted", lost: "Not joining" };
@@ -85,6 +85,12 @@ export function Admissions({ me }) {
             <Field label="Phone" name="phone" inputMode="tel" /><Field label="Source" name="source" options={["Walk-in", "Phone call", "Parent referral", "Other"]} />
             <Field label="Next follow-up" name="follow_up" type="date" defaultValue={me.today} /><Field label="Note" name="note" /></div>
         </Form></div>
+      {report.data?.seats.length > 0 && <div className="card"><h3>Seats</h3><div className="wrap"><table className="cards"><tbody>
+        <tr><th>Class</th><th>Seats</th><th>Students</th><th>Free</th><th>Open enquiries</th></tr>
+        {[...report.data.seats].sort((a, b) => byClass(a.cls, b.cls)).map((s) => { const free = s.capacity - s.students; return (
+          <tr key={s.cls}><td><b>Class {s.cls}</b></td><td data-label="Seats">{s.capacity}</td><td data-label="Students">{s.students}</td>
+            <td data-label="Free"><span className={`tag ${free <= 0 ? "red" : s.enquiries > free ? "amb" : ""}`}>{free <= 0 ? "Full" : free}</span></td><td data-label="Open enquiries">{s.enquiries}</td></tr>); })}
+      </tbody></table></div><p className="mut">Amber means more enquiries than free seats. Set the seats for each class in Settings.</p></div>}
       {report.data && <div className="card"><h3>Where admissions come from</h3><div className="wrap"><table><tbody>
         <tr><th>Source</th><th>Enquiries</th><th>Admitted</th><th>Rate</th></tr>
         {report.data.sources.map((s) => <tr key={s.name}><td>{s.name}</td><td>{s.total}</td><td>{s.admitted}</td><td>{Math.round((s.admitted / s.total) * 100)}%</td></tr>)}
@@ -96,7 +102,56 @@ export function Admissions({ me }) {
 
 const MARK = { present: "Present", absent: "Absent", late: "Late", excused: "Excused" };
 
+/* One month for every class: days present and absent, the percentage, and a letter for anyone below the school's minimum. */
+function AttendanceReport({ me }) {
+  const [month, setMonth] = useState(me.today.slice(0, 7));
+  const { data: d, error } = useLoad(`/attendance/report?month=${month}`);
+  const [letter, setLetter] = useState(null);
+  if (!d) return <Loading error={error} />;
+  const classes = [...new Set(d.students.map(classOf))].sort(byClass);
+  const short = d.students.filter((s) => s.short);
+  const label = new Date(`${d.month}-01T00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+  return (
+    <>
+      <div className="card noprint">
+        <label>Month<input type="month" value={month} max={me.today.slice(0, 7)} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} /></label>
+        <p className="mut">{short.length ? `${short.length} student(s) are below ${d.minimum}% in ${label}.` : `Nobody is below ${d.minimum}% in ${label}.`} A day of approved leave is not counted against a child.</p>
+      </div>
+      {classes.map((c) => {
+        const group = d.students.filter((s) => classOf(s) === c);
+        const marked = group.filter((s) => s.percent !== null);
+        return (
+          <div className="card noprint" key={c}><h3>Class {c}{marked.length > 0 && <span className="mut"> · average {Math.round(marked.reduce((t, s) => t + s.percent, 0) / marked.length)}%</span>}</h3>
+            <div className="wrap"><table className="cards"><tbody>
+              <tr><th>Student</th><th>Present</th><th>Absent</th><th>Late</th><th>On leave</th><th>Attendance</th><th></th></tr>
+              {group.map((s) => <tr key={s.id}><td><b>{s.name}</b></td><td data-label="Present">{s.present}</td><td data-label="Absent">{s.absent}</td><td data-label="Late">{s.late}</td><td data-label="On leave">{s.excused}</td>
+                <td data-label="Attendance">{s.percent === null ? <span className="mut">Not marked</span> : <span className={`tag ${s.short ? "red" : ""}`}>{s.percent}%</span>}</td>
+                <td>{s.short && <button className="btn sm alt" onClick={() => setLetter(s)}>Letter to parent</button>}</td></tr>)}
+            </tbody></table></div></div>);
+      })}
+      {!classes.length && <p className="mut">No students yet.</p>}
+      {letter && <Modal title="Attendance letter" onClose={() => setLetter(null)}>
+        <p className="noprint"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button></p>
+        <div className="report letter">
+          <h2>{me.school.name}</h2><div className="mut">{me.school.address} {me.school.phone}</div>
+          <p>Date: {nice(me.today)}</p>
+          <p>To {letter.parent},<br />parent of <b>{letter.name}</b>, Class {classOf(letter)}{letter.admission_no && ` (admission no. ${letter.admission_no})`}</p>
+          <h3>Attendance below the required {d.minimum}%</h3>
+          <p>In {label}, {letter.name} was present on {letter.present} of {letter.counted} school days. That is <b>{letter.percent}%</b>, which is below the {d.minimum}% the school requires.</p>
+          <p>Regular attendance matters for your child's learning. Please see that {letter.name} comes to school every day, and meet the class teacher if there is a difficulty we should know about.</p>
+          <div className="signs"><span>Class teacher</span><span>Principal</span><span>Parent</span></div>
+        </div></Modal>}
+    </>
+  );
+}
+
 export function Attendance({ me }) {
+  const [report, setReport] = useState(false);
+  const tabs = <div className="row noprint tabs"><button className={`btn sm ${report ? "alt" : ""}`} onClick={() => setReport(false)}>Mark attendance</button><button className={`btn sm ${report ? "" : "alt"}`} onClick={() => setReport(true)}>Monthly report</button></div>;
+  return report ? <><h2>Attendance report</h2>{tabs}<AttendanceReport me={me} /></> : <MarkAttendance me={me} tabs={tabs} />;
+}
+
+function MarkAttendance({ me, tabs }) {
   const teacher = me.user.role === "teacher";
   const [day, setDay] = useState(me.today);
   const students = useLoad("/students?view=names");
@@ -118,6 +173,7 @@ export function Attendance({ me }) {
   return (
     <>
       <h2>Attendance · {nice(day)}</h2>
+      {tabs}
       <div className="card">
         {!teacher && <label>Date<input type="date" value={day} max={me.today} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setChanges({}); } }} /></label>}
         {classes.length > 6
@@ -154,23 +210,26 @@ export function Leave({ me }) {
   const students = useLoad("/students?view=names");
   const [note, setNote] = useState({});
   const { run, busy, notice } = useAction();
+  const teacher = me.user.role === "teacher";
   if (!data || !students.data) return <Loading error={error || students.error} />;
   const decide = (id, status) => run(async () => { await api(`/leave/${id}/decide`, { method: "POST", body: { status, note: note[id] || "" } }); await reload(); });
   return (
     <>
       <h2>Leave requests</h2>
-      <div className="card"><h3>Record a parent's request</h3>
+      {teacher && <p className="mut">Requests for your classes. Approve or refuse them here.</p>}
+      {!teacher && <div className="card"><h3>Record a parent's request</h3>
         <Form button="Add request" onSubmit={async (f) => { await api("/leave", { method: "POST", body: f }); await reload(); return "Added."; }}>
           <div className="form"><Field label="Student" name="student_id" options={students.data.filter((s) => s.active).map((s) => [s.id, `${s.name} (${classOf(s)})`])} />
             <Field label="From" name="from_date" type="date" defaultValue={me.today} required /><Field label="To" name="to_date" type="date" defaultValue={me.today} required />
             <Field label="Reason" name="reason" required /></div>
-        </Form></div>
+        </Form></div>}
       {notice}
       {data.map((r) => <div className="card" key={r.id}>
         <div className="row between"><b>{r.name} · Class {classOf(r)}</b><span className={`tag ${r.status === "rejected" ? "red" : r.status === "approved" ? "" : "amb"}`}>{LEAVE[r.status]}</span></div>
         <div>{r.by_parent && <span className="tag">From the parent app</span>} {nice(r.from_date)}{r.to_date !== r.from_date && ` to ${nice(r.to_date)}`} · {r.reason}</div>
+        <Files list={r.files} />
         {r.decision_note && <div className="mut">{r.decision_note}{r.decided_by && ` · ${r.decided_by}`}</div>}
-        {me.can.leave && (r.status === "pending" || r.status === "clarify") && <div className="row">
+        {(me.can.leave || teacher) && (r.status === "pending" || r.status === "clarify") && <div className="row">
           <input aria-label="Note" placeholder="Note (needed to ask for details)" value={note[r.id] || ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />
           <button className="btn sm" disabled={busy} onClick={() => decide(r.id, "approved")}>Approve</button>
           <button className="btn sm alt" disabled={busy} onClick={() => decide(r.id, "rejected")}>Refuse</button>
@@ -181,30 +240,53 @@ export function Leave({ me }) {
   );
 }
 
+function Readers({ notice, onClose }) {
+  const { data, error } = useLoad(`/notices/${notice.id}/readers`);
+  return (
+    <Modal title={`Who has read: ${notice.title}`} onClose={onClose}>
+      {!data ? <Loading error={error} /> : <>
+        <p className="mut">Only parents who use the parent login are listed. Those who have not opened it are first.</p>
+        {data.map((r, i) => <div className="row between item" key={i}><span><b>{r.name}</b><div className="mut">{r.children.join(", ")}</div></span>
+          <span className={`tag ${r.read_at ? "" : "amb"}`}>{r.read_at ? `Read ${new Date(r.read_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : "Not opened"}</span></div>)}
+        {!data.length && <p className="mut">No parent this notice reaches has a parent login yet.</p>}</>}
+    </Modal>
+  );
+}
+
 export function Notices({ me }) {
   const { data, error, reload } = useLoad("/notices");
   const students = useLoad("/students?view=names");
   const [send, setSend] = useState(null);
+  const [readers, setReaders] = useState(null);
   const { run, notice } = useAction();
   if (!data || !students.data) return <Loading error={error || students.error} />;
   return (
     <>
       <h2>Notices</h2>
       {me.can.message && <div className="card"><h3>New notice</h3><p className="mut">Parents see it on their statement page. You can also send it on WhatsApp.</p>
-        <Form button="Publish" onSubmit={async (f) => { await api("/notices", { method: "POST", body: f }); await reload(); return "Published."; }}>
+        <Form button="Publish" onSubmit={async ({ file, ...f }) => {
+          const made = await api("/notices", { method: "POST", body: { ...f, urgent: f.urgent === "on" } });
+          await attach("notice", made.id, file);
+          await reload();
+          return made.messages ? `Published, and written to ${made.messages} parent(s). See Messages.` : "Published.";
+        }}>
           <Field label="Title" name="title" required />
           <label>Notice<textarea name="body" rows="3" required /></label>
-          <div className="form"><Field label="Classes (empty means everyone; for example 5-A, 6)" name="audience" /><Field label="Show until" name="expires_on" type="date" min={me.today} /></div>
+          <div className="form"><Field label="Classes (empty means everyone; for example 5-A, 6)" name="audience" /><Field label="Show until" name="expires_on" type="date" min={me.today} /><FileField label="Attach a circular: PDF or photo (optional)" /></div>
+          <label className="check"><input type="checkbox" name="urgent" /> Urgent: also write to every parent now, at any hour (for a closure or an emergency)</label>
         </Form></div>}
       {notice}
       {data.map((n) => <div className="card" key={n.id}>
-        <div className="row between"><b>{n.title}</b><span className="tag">{n.audience || "Everyone"}</span></div>
+        <div className="row between"><b>{n.title}{n.urgent && <span className="tag red">Urgent</span>}</b><span className="tag">{n.audience || "Everyone"}</span></div>
         <div className="pre">{n.body}</div>
+        <Files list={n.files} />
+        <div className="mut">Read by {n.read} of {n.parents} parent(s) who use the parent login.{me.can.message && n.parents > 0 && <> <button className="linkish" onClick={() => setReaders(n)}>See who</button></>}</div>
         {n.expires_on && <div className="mut">Shown until {nice(n.expires_on)}</div>}
         {me.can.message && <div className="row"><button className="btn sm" disabled={!students.data.length} onClick={() => setSend(n.id)}>Send on WhatsApp…</button>
           <button className="btn sm alt" onClick={() => run(async () => { await api(`/notices/${n.id}/withdraw`, { method: "POST" }); await reload(); })}>Withdraw</button></div>}
       </div>)}
       {!data.length && <p className="mut">No notices.</p>}
+      {readers && <Readers notice={readers} onClose={() => setReaders(null)} />}
       {send && <Approval kind="notice" extra={{ notice_id: send }} ids={students.data.filter((s) => s.active).map((s) => s.id)} title="Send notice" onClose={() => setSend(null)} />}
     </>
   );

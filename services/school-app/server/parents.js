@@ -7,6 +7,7 @@ import express from "express";
 import { ApiError, bad, text, whole, date, phone, token, sha, today, daysBetween, hashPassword, checkPassword } from "./util.js";
 import { can, audit } from "./access.js";
 import { PAUSED } from "./platform.js";
+import { readUpload, storeFile, filesBy, sendFile } from "./files.js";
 import { current, reaches } from "./notices.js";
 import { resultFor } from "./academics.js";
 import { yearOf } from "./final.js";
@@ -136,6 +137,35 @@ export function parentRoutes({ db, limit, env }) {
     res.json({ ok: true });
   });
 
+  /* Opening the Notices page marks what is on it as read, so the school can see who has not seen a notice. */
+  router.post("/notices/read", async (req, res) => {
+    const kids = await children(req.parent);
+    const seen = (await current(db.query, req.parent.school_id)).filter((n) => kids.some((c) => reaches(n.audience, c)));
+    for (const n of seen) await db.query("INSERT INTO notice_reads (notice_id, guardian_id, school_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [n.id, req.parent.id, req.parent.school_id]);
+    res.json({ ok: true, read: seen.length });
+  });
+
+  /* A parent may open a file only if it belongs to homework or a notice for their child's class, or to their own child's leave request. */
+  router.get("/files/:id", async (req, res) => {
+    const id = whole(req.params.id, "File", { min: 1 });
+    const sid = req.parent.school_id;
+    const f = await one(db.query, "SELECT kind, ref_id FROM files WHERE id=$1 AND school_id=$2", [id, sid]);
+    const kids = await children(req.parent);
+    let ok = false;
+    if (f?.kind === "homework") {
+      const h = await one(db.query, "SELECT cls, section FROM homework WHERE id=$1 AND school_id=$2 AND NOT withdrawn", [f.ref_id, sid]);
+      ok = Boolean(h) && kids.some((c) => c.cls === h.cls && (!h.section || h.section === c.section));
+    } else if (f?.kind === "notice") {
+      const n = (await current(db.query, sid)).find((x) => x.id === f.ref_id);
+      ok = Boolean(n) && kids.some((c) => reaches(n.audience, c));
+    } else if (f?.kind === "leave") {
+      const l = await one(db.query, "SELECT student_id FROM leave_requests WHERE id=$1 AND school_id=$2", [f.ref_id, sid]);
+      ok = Boolean(l) && kids.some((c) => c.id === l.student_id);
+    }
+    if (!ok) throw new ApiError(404, "Not found.");
+    await sendFile(res, db.query, id, sid);
+  });
+
   router.get("/children/:id", async (req, res) => {
     const c = await child(req);
     const sid = req.parent.school_id;
@@ -153,20 +183,24 @@ export function parentRoutes({ db, limit, env }) {
       results.push({ name: e.name, date: e.date, since, attendance: a.days ? a : null, ...(await resultFor(db.query, sid, e.id, c.id)) });
     }
     const fees = await req.app.locals.account(db.query, sid, c.id);
+    const notices = (await current(db.query, sid)).filter((n) => reaches(n.audience, c));
+    const opened = new Set((await db.query("SELECT notice_id FROM notice_reads WHERE guardian_id=$1 AND school_id=$2", [req.parent.id, sid])).map((r) => r.notice_id));
+    const leave = await db.query("SELECT id, from_date, to_date, reason, status, decision_note FROM leave_requests WHERE student_id=$1 AND school_id=$2 ORDER BY id DESC LIMIT 20", [c.id, sid]);
+    const [homeworkFiles, noticeFiles, leaveFiles] = [await filesBy(db.query, sid, "homework", homework.map((h) => h.id)), await filesBy(db.query, sid, "notice", notices.map((n) => n.id)), await filesBy(db.query, sid, "leave", leave.map((l) => l.id))];
     // Papers still to come, for this child's class.
     const papers = await db.query(`SELECT e.id, e.name, s.subject, s.paper_date, s.start_time, s.end_time FROM exams e JOIN exam_subjects s ON s.exam_id = e.id
       WHERE e.school_id=$1 AND e.cls=$2 AND (e.section='' OR e.section=$3) AND s.paper_date >= $4 ORDER BY s.paper_date, s.start_time, s.subject`, [sid, c.cls, c.section, today()]);
     const datesheet = [...new Set(papers.map((p) => p.id))].map((id) => ({ name: papers.find((p) => p.id === id).name,
       papers: papers.filter((p) => p.id === id).map(({ subject, paper_date, start_time, end_time }) => ({ subject, paper_date, start_time, end_time })) }));
     res.json({
-      attendance: days, homework, results, datesheet, student: { parent: c.parent, admission_no: c.admission_no },
+      attendance: days, homework: homework.map((h) => ({ ...h, files: homeworkFiles(h.id) })), results, datesheet, student: { parent: c.parent, admission_no: c.admission_no },
       fees: {
         balance: fees.balance,
         lines: fees.lines.map((l) => ({ title: l.title, net: l.net, open: l.open, due_date: l.due_date })),
         payments: fees.payments.filter((p) => !p.cancelled_reason).map((p) => ({ receipt_no: p.receipt_no, amount: p.amount, mode: p.mode, date: p.date })),
       },
-      notices: (await current(db.query, sid)).filter((n) => reaches(n.audience, c)).map(({ id, title, body }) => ({ id, title, body })),
-      leave: await db.query("SELECT id, from_date, to_date, reason, status, decision_note FROM leave_requests WHERE student_id=$1 AND school_id=$2 ORDER BY id DESC LIMIT 20", [c.id, sid]),
+      notices: notices.map(({ id, title, body, urgent }) => ({ id, title, body, urgent, read: opened.has(id), files: noticeFiles(id) })),
+      leave: leave.map((l) => ({ ...l, files: leaveFiles(l.id) })),
     });
   });
 
@@ -177,13 +211,15 @@ export function parentRoutes({ db, limit, env }) {
     if (from < today()) throw bad("Leave cannot start in the past.");
     if (to < from || daysBetween(from, to) > 90) throw bad("Leave must be from 1 to 91 days.");
     const reason = text(req.body.reason, "Reason", { max: 300 });
+    const file = req.body.file ? readUpload(req.body.file) : null; // a medical note or letter, if the parent attached one
     await db.tx(async (q) => {
       await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.parent.school_id]);
       if (await one(q, "SELECT 1 FROM leave_requests WHERE student_id=$1 AND status <> 'rejected' AND from_date <= $2 AND to_date >= $3", [c.id, to, from])) {
         throw new ApiError(409, "There is already leave for these dates.");
       }
-      await q("INSERT INTO leave_requests (school_id, student_id, from_date, to_date, reason, guardian_id) VALUES ($1,$2,$3,$4,$5,$6)",
+      const made = await q("INSERT INTO leave_requests (school_id, student_id, from_date, to_date, reason, guardian_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
         [req.parent.school_id, c.id, from, to, reason, req.parent.id]);
+      if (file) await storeFile(q, { env, schoolId: req.parent.school_id, kind: "leave", refId: made[0].id, label: "From the parent", file, guardianId: req.parent.id });
       await q("INSERT INTO audit_events (school_id, guardian_id, action, entity, entity_id, detail) VALUES ($1,$2,'leave.requested','student',$3,$4)",
         [req.parent.school_id, req.parent.id, c.id, JSON.stringify({ from, to })]);
     });

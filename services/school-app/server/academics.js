@@ -3,6 +3,7 @@ import { ApiError, bad, text, whole, oneOf, date, today } from "./util.js";
 import { KINDS } from "./final.js";
 import { can, allowed, teaches, audit } from "./access.js";
 import { notify } from "./notify.js";
+import { filesBy } from "./files.js";
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const className = (v) => text(v, "Class", { max: 12 }).replace(/^class\s*/i, "");
@@ -104,7 +105,9 @@ export function academicRoutes(api, { db }) {
   api.get("/homework", async (req, res) => {
     const rows = await db.query(`SELECT h.id, h.cls, h.section, h.subject, h.title, h.details, h.due_date, u.name AS who FROM homework h
       LEFT JOIN users u ON u.id = h.created_by WHERE h.school_id=$1 AND NOT h.withdrawn ORDER BY h.id DESC LIMIT 100`, [req.user.school_id]);
-    res.json(await visible(db.query, req.user, rows));
+    const list = await visible(db.query, req.user, rows);
+    const files = await filesBy(db.query, req.user.school_id, "homework", list.map((h) => h.id));
+    res.json(list.map((h) => ({ ...h, files: files(h.id) })));
   });
   api.post("/homework", async (req, res) => {
     const b = req.body;
@@ -114,13 +117,14 @@ export function academicRoutes(api, { db }) {
     const title = text(b.title, "Homework", { max: 150 });
     const due = date(b.due_date, "Due date");
     if (due < today()) throw bad("The due date has passed.");
-    await db.tx(async (q) => {
+    const made = await db.tx(async (q) => {
       const { id } = await one(q, "INSERT INTO homework (school_id, cls, section, subject, title, details, due_date, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
         [req.user.school_id, target.cls, target.section, subject, title, text(b.details, "Details", { required: false, max: 1000 }), due, req.user.id]);
       await notify(q, req.user.school_id, (await studentsOf(q, req.user.school_id, target.cls, target.section)).map((s) => s.id), "homework", `${subject} homework: ${title}`);
       await audit(q, req.user, "homework.published", "homework", id, { ...target, subject, title });
+      return id;
     });
-    res.json({ ok: true });
+    res.json({ ok: true, id: made });
   });
   api.post("/homework/:id/withdraw", async (req, res) => {
     const id = whole(req.params.id, "Homework", { min: 1 });

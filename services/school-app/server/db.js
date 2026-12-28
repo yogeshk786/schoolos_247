@@ -135,6 +135,16 @@ CREATE TABLE IF NOT EXISTS request_stats (
   day TEXT NOT NULL, school_id INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, ms BIGINT NOT NULL DEFAULT 0,
   slow INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, school_id));
 CREATE TABLE IF NOT EXISTS platform_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now());
+/* Small files kept with a record: a student's documents, a medical note on a leave request, a sheet with homework or a notice. */
+CREATE TABLE IF NOT EXISTS files (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), kind TEXT NOT NULL CHECK (kind IN ('student','leave','homework','notice')),
+  ref_id INTEGER NOT NULL, label TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BYTEA NOT NULL,
+  uploaded_by INTEGER REFERENCES users(id), guardian_id INTEGER REFERENCES guardians(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS files_ref ON files (school_id, kind, ref_id);
+/* Which parent has opened which notice. */
+CREATE TABLE IF NOT EXISTS notice_reads (
+  notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE, guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
+  school_id INTEGER NOT NULL REFERENCES schools(id), read_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (notice_id, guardian_id));
 `;
 
 /* Changes to tables that already exist. Each is safe to run again. */
@@ -148,6 +158,13 @@ ALTER TABLE automation_runs ADD COLUMN IF NOT EXISTS failed BOOLEAN NOT NULL DEF
 ALTER TABLE optouts ADD COLUMN IF NOT EXISTS school_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS message_allowance INTEGER;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+ALTER TABLE students ADD COLUMN IF NOT EXISTS medical TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS qualification TEXT NOT NULL DEFAULT '';
+ALTER TABLE classes ADD COLUMN IF NOT EXISTS capacity INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS admission_prefix TEXT NOT NULL DEFAULT '';
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS admission_last INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS attendance_minimum INTEGER NOT NULL DEFAULT 75;
+ALTER TABLE notices ADD COLUMN IF NOT EXISTS urgent BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS suspended_reason TEXT NOT NULL DEFAULT '';
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS support_school INTEGER REFERENCES ${SCHEMA}.schools(id);
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS billed BOOLEAN NOT NULL DEFAULT FALSE;
@@ -232,7 +249,7 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
-  "platform_events", "request_log", "request_stats", "platform_notes"];
+  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

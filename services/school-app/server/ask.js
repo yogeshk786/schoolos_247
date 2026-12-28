@@ -7,6 +7,7 @@
 import { allowed } from "./access.js";
 import { reaches } from "./notices.js";
 import { todayList } from "./today.js";
+import { attendanceReport, isMonth } from "./attendance.js";
 import { createOpenRouter, routerKey } from "./openrouter.js";
 import { ApiError, bad, text, whole, oneOf, date, today, daysBetween } from "./util.js";
 
@@ -24,6 +25,8 @@ export const TOOLS = [
   tool("list_owing", "Students who owe fees, largest overdue first. Pass a class such as 5 or 5-A, or an empty string for the whole school.", { class_name: str("Class, or empty") }),
   tool("today_summary", "What is waiting today: overdue fees, absent children, classes without attendance, leave requests and admission call-backs.", {}),
   tool("money_received", "Fees received between two dates, by payment mode.", { from: str("YYYY-MM-DD"), to: str("YYYY-MM-DD") }),
+  tool("attendance_below", "Students whose attendance in one month is below a percentage. Use for questions such as: who is below 75% attendance.",
+    { percent: int("Percentage, for example 75"), month: str("YYYY-MM, or empty for this month"), class_name: str("Class, or empty") }),
   tool("propose_payment", "Prepare a fee payment for the user to confirm. Use only when the user says money was paid.",
     { student_id: int("From find_students"), amount: int("Rupees"), mode: { type: "string", enum: MODES }, reference: str("UPI, cheque or bank reference, or empty") }),
   tool("propose_leave", "Prepare a leave request for one student, for the user to confirm.",
@@ -67,6 +70,13 @@ async function run(name, input, { db, accounts, user, proposals }) {
     return { overdue_students: t.overdue.count, overdue_amount: t.overdue.amount, absent_today: t.absent.count, classes_without_attendance: t.unmarked,
       leave_requests: t.leave.map(({ name: n, from_date, to_date }) => ({ name: n, from_date, to_date })), admission_calls_due: t.calls.map(({ child, parent }) => ({ child, parent })),
       unpublished_exams: t.exams.map((e) => ({ exam: e.name, class: cls(e), marks_missing: e.missing, missing_by_subject: e.gaps.map((g) => ({ subject: g.subject, marks: g.n, teachers: g.teachers })) })) };
+  }
+  if (name === "attendance_below") {
+    const percent = whole(input.percent, "Percentage", { min: 1, max: 100 });
+    const month = isMonth(input.month) ? input.month : today().slice(0, 7);
+    const wanted = text(input.class_name, "Class", { required: false, max: 20 });
+    const low = (await attendanceReport(db.query, user.school_id, month)).filter((s) => s.percent !== null && s.percent < percent && reaches(wanted, s)).sort((a, b) => a.percent - b.percent);
+    return { month, below_percent: percent, total_students: low.length, students: low.slice(0, 50).map((s) => ({ name: s.name, class: cls(s), percent: s.percent, present: s.present, absent: s.absent })) };
   }
   if (name === "money_received") {
     return db.query("SELECT mode, sum(amount)::int AS total, count(*)::int AS receipts FROM payments WHERE school_id=$1 AND date >= $2 AND date <= $3 AND cancelled_reason IS NULL GROUP BY mode",

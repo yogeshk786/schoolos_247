@@ -15,14 +15,15 @@ const studentForm = (s = {}) => (
     <Field label="Emergency phone" name="emergency_phone" defaultValue={s.emergency_phone} inputMode="tel" />
     <Field label="Parent's email (optional)" name="email" type="email" defaultValue={s.email} />
     <Field label="Date of birth" name="dob" type="date" defaultValue={s.dob} />
-    <Field label="Admission no." name="admission_no" defaultValue={s.admission_no} />
+    <Field label="Admission no." name="admission_no" defaultValue={s.admission_no} placeholder="Empty: next number, if set in Settings" />
     <Field label="Fee discount %" name="discount_percent" type="number" min="0" max="100" defaultValue={s.discount_percent ?? 0} />
+    <Field label="Medical notes (allergies, conditions)" name="medical" defaultValue={s.medical} maxLength="300" />
   </div>
 );
 const studentBody = (f) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
 
 const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(?!.*(phone|mobile|whatsapp|contact))(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
-  phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admission_no: /^(admission|adm)/i, discount_percent: /discount/i,
+  phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admission_no: /^(admission|adm)/i, discount_percent: /discount/i, medical: /(medical|allerg|health)/i,
   opening_due: /(pending|balance|due amount|outstanding)/i, due_date: /^due ?date/i };
 
 /* Matches spreadsheet columns by their headings, in any order. */
@@ -52,7 +53,7 @@ function Import({ onDone }) {
   };
   return (
     <div>
-      <p className="mut">Headings in the first row: Student name, Class, Parent name. Optional: Section, Phone, Emergency phone, Date of birth (YYYY-MM-DD), Admission no, Discount, Pending fee, Due date.</p>
+      <p className="mut">Headings in the first row: Student name, Class, Parent name. Optional: Section, Phone, Emergency phone, Date of birth (YYYY-MM-DD), Admission no, Discount, Medical notes, Pending fee, Due date.</p>
       <label>Excel file (.xlsx)<input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; if (file) { setPreview(null); run(async () => check(await readSheet(file))); } }} /></label>
       <label>Or copy the cells in Excel and paste them here<textarea rows="4" value={paste} onChange={(e) => { setPaste(e.target.value); setPreview(null); }} /></label>
       <button className="btn alt" disabled={busy || !paste.trim()} onClick={() => run(() => check(paste.trim().split("\n").map((l) => l.split(l.includes("\t") ? "\t" : ","))))}>Check pasted rows</button>
@@ -124,7 +125,7 @@ export function MyClasses() {
       <h2>My classes</h2>
       {!classes.length && <p className="mut">No class is assigned to you yet. Ask the school owner to add one.</p>}
       {classes.map((c) => <div className="card" key={c}><h3>Class {c}</h3><div className="wrap"><table><tbody>
-        {data.filter((s) => classOf(s) === c).map((s) => <tr key={s.id}><td>{s.name}</td><td>{s.admission_no}</td><td>{s.parent}</td></tr>)}
+        {data.filter((s) => classOf(s) === c).map((s) => <tr key={s.id}><td>{s.name}{s.medical && <div className="mut"><span className="tag amb">Medical</span> {s.medical}</div>}</td><td>{s.admission_no}</td><td>{s.parent}</td></tr>)}
       </tbody></table></div></div>)}
     </>
   );
@@ -178,7 +179,8 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "user.classes_changed": "Changed a teacher's classes", "report.exported": "Downloaded a report", "enquiry.added": "Added an enquiry", "attendance.corrected": "Corrected attendance",
   "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
   "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice", "parent.invited": "Gave a parent a login code", "parent.access_removed": "Stopped a parent's access",
-  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login", "automation.changed": "Switched an automation", "user.phone_changed": "Changed a staff phone number", "channel.connected": "Connected a sending channel", "channel.disconnected": "Disconnected a sending channel", "platform.allowance_changed": "Changed a school's message allowance",
+  "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login", "automation.changed": "Switched an automation", "user.phone_changed": "Changed a staff phone number", "channel.connected": "Connected a sending channel", "channel.disconnected": "Disconnected a sending channel", "platform.allowance_changed": "Changed a school's message allowance", "students.promoted": "Moved classes up for the new year", "class.seats_changed": "Changed the seats in a class",
+  "file.added": "Added a file", "file.removed": "Removed a file", "notice.urgent": "Sent an urgent notice", "user.profile_changed": "Changed a staff phone or qualification",
   "support.opened": "Opened this school in support view (look only)", "support.owner_password": "Gave the owner a temporary password", "support.paused": "Paused this school's account", "support.resumed": "Resumed this school's account" };
 
 export function Activity() {
@@ -195,16 +197,53 @@ export function Activity() {
   );
 }
 
-function Structure() {
+/* The next class up: 5 goes to 6, Nursery to LKG, LKG to UKG, UKG to 1. Anything else is left for the person to fill in. */
+const nextClass = (cls, top) => (/^\d+$/.test(cls) ? (Number(cls) >= top ? "" : String(Number(cls) + 1)) : { nursery: "LKG", lkg: "UKG", ukg: "1", kg: "1", "pre-primary": "1" }[cls.toLowerCase()] ?? cls);
+
+/* Moves every class up at the start of a new academic year. Nothing changes until the check has been seen. */
+function NewYear({ classes, year, onDone }) {
+  const names = [...new Set(classes.filter((c) => c.students > 0).map((c) => c.cls))].sort(byClass);
+  const top = Math.max(0, ...names.filter((c) => /^\d+$/.test(c)).map(Number));
+  const [moves, setMoves] = useState(() => Object.fromEntries(names.map((c) => [c, nextClass(c, top)])));
+  const [next, setNext] = useState("");
+  const [preview, setPreview] = useState(null);
+  const { run, busy, notice } = useAction();
+  if (!names.length) return null;
+  const send = (dryRun) => api("/students/promote", { method: "POST", body: { moves, year: next, dryRun } });
+  return (
+    <div className="card"><h3>New academic year</h3>
+      <p className="mut">Moves every student up one class in a single step. Fees, marks and attendance stay with each student. A class that moves to nothing has finished school: its students become "Passed out".</p>
+      <div className="form">{names.map((c) => <label key={c}>Class {c} moves to<input value={moves[c]} placeholder="Nothing: passed out" onChange={(e) => { setMoves({ ...moves, [c]: e.target.value }); setPreview(null); }} /></label>)}
+        <label>New academic year<input value={next} placeholder={year ? `Now ${year}` : "2027-28"} onChange={(e) => setNext(e.target.value)} /></label></div>
+      {notice}
+      {!preview && <button className="btn alt" disabled={busy} onClick={() => run(async () => { setPreview((await send(true)).moves); })}>Check before moving</button>}
+      {preview && <div className="card note amb">
+        {preview.sort((a, b) => byClass(a.from, b.from)).map((m) => <p key={m.from}><b>{m.students}</b> student(s) in Class {m.from} {m.to === m.from ? "stay where they are" : m.to ? `move to Class ${m.to}` : "finish school (Passed out)"}.</p>)}
+        <p className="mut">A child who is repeating a year: move everyone, then change that child's class back in Students.</p>
+        <div className="row"><button className="btn" disabled={busy} onClick={() => { if (confirm("Move every class now? This cannot be undone in one step.")) run(async () => { await send(false); setPreview(null); await onDone(); return "Done. Every class has moved."; }); }}>Move {preview.reduce((t, m) => t + m.students, 0)} students now</button>
+          <button className="btn alt" onClick={() => setPreview(null)}>Cancel</button></div></div>}
+    </div>
+  );
+}
+
+function Structure({ me, onChange }) {
   const { data, error, reload } = useLoad("/structure");
   if (!data) return <Loading error={error} />;
   return (
     <>
-      <div className="card"><h3>Classes and sections</h3>
-        <div className="row">{data.classes.map((c) => <span className="tag" key={classOf(c)}>Class {classOf(c)} · {c.students}</span>)}</div>
-        <Form button="Add class" onSubmit={async (f) => { await api("/classes", { method: "POST", body: f }); await reload(); return "Added."; }}>
-          <div className="form"><Field label="Class" name="cls" required /><Field label="Sections (for example A, B)" name="sections" /></div>
+      <div className="card"><h3>Classes, sections and seats</h3>
+        <div className="wrap"><table className="cards"><tbody>
+          <tr><th>Class</th><th>Students</th><th>Seats</th><th></th></tr>
+          {data.classes.map((c) => { const full = c.capacity > 0 && c.students >= c.capacity; return (
+            <tr key={classOf(c)}><td><b>Class {classOf(c)}</b></td><td data-label="Students">{c.students}</td>
+              <td data-label="Seats">{c.capacity ? <span className={`tag ${full ? "red" : ""}`}>{full ? "Full" : `${c.capacity - c.students} free`} · {c.capacity} seats</span> : <span className="mut">Not set</span>}</td>
+              <td className="inline-form"><Form button="Save" reset={false} onSubmit={async (f) => { await api("/classes/capacity", { method: "PUT", body: { cls: c.cls, section: c.section, capacity: Number(f.capacity || 0) } }); await reload(); return "Saved."; }}>
+                <input aria-label={`Seats in class ${classOf(c)}`} name="capacity" type="number" min="0" max="5000" inputMode="numeric" defaultValue={c.capacity || ""} placeholder="Seats" /></Form></td></tr>); })}
+        </tbody></table></div>
+        <Form button="Add class" onSubmit={async (f) => { await api("/classes", { method: "POST", body: { ...f, capacity: Number(f.capacity || 0) } }); await reload(); return "Added."; }}>
+          <div className="form"><Field label="Class" name="cls" required /><Field label="Sections (for example A, B)" name="sections" /><Field label="Seats in each section (optional)" name="capacity" type="number" min="0" max="5000" /></div>
         </Form></div>
+      <NewYear classes={data.classes} year={me.school.academic_year} onDone={async () => { await reload(); await onChange(); }} />
       <div className="card"><h3>Subjects</h3>
         <div className="row">{data.subjects.map((s) => <span className="tag" key={s.id}>{s.name}</span>)}</div>
         <Form button="Add subject" onSubmit={async (f) => { await api("/subjects", { method: "POST", body: f }); await reload(); return "Added."; }}><Field label="Subject" name="name" required /></Form></div>
@@ -224,8 +263,9 @@ function Staff({ me }) {
       <div className="wrap"><table><tbody>{users.data?.map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{ROLE[u.role]}{!u.active && " (removed)"}</td>
         <td>{u.role === "teacher" && u.active && <Form button="Save classes" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/classes`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
           <input aria-label={`Classes for ${u.name}`} name="classes" defaultValue={u.classes} placeholder="5-A, 6" /></Form>}</td>
-        <td>{u.active && <Form button="Save phone" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/phone`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
-          <input aria-label={`WhatsApp number for ${u.name}`} name="phone" inputMode="tel" defaultValue={u.phone} placeholder="WhatsApp number" /></Form>}</td>
+        <td>{u.active && <Form button="Save" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/profile`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
+          <input aria-label={`WhatsApp number for ${u.name}`} name="phone" inputMode="tel" defaultValue={u.phone} placeholder="WhatsApp number" />
+          <input aria-label={`Qualification of ${u.name}`} name="qualification" defaultValue={u.qualification} placeholder="Qualification, e.g. B.Ed" maxLength="120" /></Form>}</td>
         <td>{u.active && u.id !== me.user.id && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { setGiven({ name: u.name, ...(await api(`/users/${u.id}/reset-password`, { method: "POST" })) }); })}>New password</button>}{" "}
           {u.role !== "owner" && u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/disable`, { method: "POST" }); await users.reload(); })}>Remove</button>}
           {!u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/enable`, { method: "POST" }); await users.reload(); })}>Restore</button>}</td></tr>)}</tbody></table></div>
@@ -235,7 +275,7 @@ function Staff({ me }) {
         <p className="mut">It is shown only this once. Their old password no longer works, and they have been signed out everywhere.</p></Modal>}
       <Form button="Add login" onSubmit={async (f) => { await api("/users", { method: "POST", body: f }); await users.reload(); return "Added."; }}>
         <div className="form"><Field label="Name" name="name" required /><Field label="Email" name="email" type="email" required /><Field label="Password (8+ characters)" name="password" type="password" minLength="8" autoComplete="new-password" required />
-          <Field label="WhatsApp number (for nudges)" name="phone" inputMode="tel" />
+          <Field label="WhatsApp number (for nudges)" name="phone" inputMode="tel" /><Field label="Qualification (optional)" name="qualification" placeholder="B.Ed, M.Sc" />
           <Field label="Role" name="role" value={role} onChange={(e) => setRole(e.target.value)} options={["teacher", "staff", "principal"].map((r) => [r, ROLE[r]])} />
           {role === "teacher" && <Field label="Classes (for example 5-A, 6)" name="classes" />}</div>
       </Form></div>
@@ -253,9 +293,12 @@ export function Settings({ me, onChange }) {
             <Field label="Address" name="address" defaultValue={me.school.address} /><Field label="UPI ID for parents to pay" name="upi_id" defaultValue={me.school.upi_id} placeholder="school@bank" />
             <Field label="Teachers must save attendance by" name="attendance_cutoff" type="time" defaultValue={me.school.attendance_cutoff} />
             <Field label="Grades (name:lowest %)" name="grade_scale" defaultValue={me.school.grade_scale} />
+            <Field label="Admission number starts with (empty: type each one)" name="admission_prefix" defaultValue={me.school.admission_prefix} placeholder="GV/2027/" maxLength="20" />
+            <Field label="Next admission number" name="admission_next" type="number" min="1" defaultValue={me.school.admission_next} />
+            <Field label="Minimum attendance % (for shortage letters)" name="attendance_minimum" type="number" min="0" max="100" defaultValue={me.school.attendance_minimum} />
             <Field label="Message language" name="lang" defaultValue={me.school.lang} options={[["en", "English"], ["hi", "Hindi"]]} /></div>
         </Form></div>}
-      {me.can.structure && <Structure />}
+      {me.can.structure && <Structure me={me} onChange={onChange} />}
       {me.can.setup && <Staff me={me} />}
     </>
   );

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { STAGE } from "./daily.jsx";
 import { ACTIONS } from "./school.jsx";
 import { Icon } from "./shell.jsx";
-import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
+import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, Files, FileField, attach } from "./lib.jsx";
+import qrcode from "qrcode-generator";
 
 const Meter = ({ label, value, share }) => (
   <div className="meter" title={`${label}: ${value}`}>
@@ -109,6 +110,35 @@ function History({ studentId }) {
   );
 }
 
+/* A square code a phone camera can read. It opens the address it is given. */
+function Qr({ text, size = 108 }) {
+  const code = qrcode(0, "M");
+  code.addData(text);
+  code.make();
+  const n = code.getModuleCount();
+  const cells = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (code.isDark(r, c)) cells.push(`M${c} ${r}h1v1h-1z`);
+  return <svg className="qr" width={size} height={size} viewBox={`-2 -2 ${n + 4} ${n + 4}`} role="img" aria-label="QR code"><rect x="-2" y="-2" width={n + 4} height={n + 4} fill="#fff" /><path d={cells.join("")} fill="#000" /></svg>;
+}
+
+const DOCUMENTS = ["Birth certificate", "Transfer certificate", "Aadhaar or ID proof", "Photo", "Previous marksheet", "Other"];
+
+/* Papers kept with the student: certificates, ID proof, a photo. */
+function Documents({ studentId, list, reload }) {
+  const { run, notice } = useAction();
+  return (
+    <div className="card"><h3>Documents</h3>
+      {!list.length && <p className="mut">Nothing kept yet. Add a birth certificate, transfer certificate or ID proof.</p>}
+      <Files list={list} onRemove={(f) => { if (confirm(`Remove ${f.name}?`)) run(async () => { await api(`/files/${f.id}/delete`, { method: "POST" }); await reload(); }); }} />
+      {notice}
+      <details><summary className="mut">Add a document</summary>
+        <Form button="Add document" onSubmit={async (f) => { if (!(await attach("student", studentId, f.file, f.label))) throw new Error("Choose a file first."); await reload(); return "Added."; }}>
+          <div className="form"><Field label="What is it?" name="label" options={DOCUMENTS} /><FileField label="PDF or photo" /></div>
+        </Form><p className="mut">Photos are made smaller before they are sent. A PDF can be up to 1.3 MB.</p></details>
+    </div>
+  );
+}
+
 export function StudentAccount({ id, me, onClose }) {
   const { data: a, error, reload } = useLoad(`/students/${id}`);
   const { run, notice } = useAction();
@@ -126,16 +156,19 @@ export function StudentAccount({ id, me, onClose }) {
           <tr><th>Date</th><td>{nice(receipt.date)}</td></tr><tr><th>Student</th><td>{s.name}, Class {s.cls}</td></tr><tr><th>Parent</th><td>{s.parent}</td></tr>
           <tr><th>Amount received</th><td><b>{rs(receipt.amount)}</b></td></tr><tr><th>Mode</th><td>{receipt.mode} {receipt.ref}</td></tr><tr><th>Balance now</th><td>{rs(a.balance)}</td></tr>
         </tbody></table>
+        <div className="row qr-row"><Qr text={a.statement} /><span className="mut">Scan to check this receipt and see the fee statement.</span></div>
         <p className="noprint"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button></p>
       </Modal>
     );
   }
   return (
     <Modal title={`${s.name} · Class ${classOf(s)}`} onClose={onClose}>
-      <div className="mut">{s.parent} · {s.phone || "no phone"}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
+      <div className="mut">{s.parent} · {s.phone || "no phone"}{s.admission_no && ` · Adm. no. ${s.admission_no}`}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
+      {s.medical && <div className="card note amb"><p><b>Medical:</b> {s.medical}</p></div>}
       <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
       <Guardians studentId={id} list={a.guardians} reload={reload} me={me} />
       <History studentId={id} />
+      <Documents studentId={id} list={a.documents} reload={reload} />
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>
         {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">{l.net === 0 && l.waived ? "Waived" : "Paid"}</span>}{me.can.fees && l.open > 0 && <button className="btn sm alt" onClick={() => setWaiving(l)}>Waive</button>}</td></tr>)}

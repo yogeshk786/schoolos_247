@@ -49,7 +49,12 @@ export function admissionRoutes(api, { db }) {
   api.get("/leads/report", async (req, res) => {
     const by = (column) => db.query(`SELECT ${column} AS name, count(*)::int AS total, count(*) FILTER (WHERE status='admitted')::int AS admitted
       FROM leads WHERE school_id=$1 GROUP BY ${column} ORDER BY total DESC`, [req.user.school_id]);
-    res.json({ stages: await by("status"), sources: await by("source") });
+    // Seats: for every class that has a seat count, how many are taken and how many enquiries are still open.
+    const seats = await db.query(`SELECT c.cls, sum(c.capacity)::int AS capacity,
+        (SELECT count(*)::int FROM students s WHERE s.school_id=$1 AND s.active AND lower(s.cls)=lower(c.cls)) AS students,
+        (SELECT count(*)::int FROM leads l WHERE l.school_id=$1 AND lower(l.cls)=lower(c.cls) AND l.status NOT IN ('admitted','lost')) AS enquiries
+      FROM classes c WHERE c.school_id=$1 GROUP BY c.cls HAVING sum(c.capacity) > 0 ORDER BY c.cls`, [req.user.school_id]);
+    res.json({ stages: await by("status"), sources: await by("source"), seats });
   });
 
   api.get("/leads/:id/events", async (req, res) => res.json(await db.query(

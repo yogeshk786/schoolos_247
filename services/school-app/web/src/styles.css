@@ -281,3 +281,19 @@ td .tag{margin-left:8px}td[data-label] .tag,td:first-child+td .tag{margin-left:0
 .action-card{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;margin-bottom:10px}.action-card>div:first-child{min-width:0;flex:1}.action-card p{margin:3px 0 8px}.action-card .btn{white-space:nowrap}
 .given{padding:10px 12px;border-radius:9px;background:var(--green-bg)}.given code{font-size:17px;font-weight:650;letter-spacing:.06em;user-select:all}
 @media (max-width:720px){.support-bar{padding:8px 12px}.action-card{flex-direction:column}}
+
+/* Attachments, the attendance calendar, urgent notices, letters and the receipt code */
+.files{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.file{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:8px;padding:3px 9px;background:var(--g2);font-size:13px;max-width:100%}
+.file a{color:var(--g-strong);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file a:hover{text-decoration:underline}
+.file .x{border:0;background:none;color:var(--mut);font-size:16px;line-height:1;padding:0 2px}.file .x:hover{color:var(--red)}
+label.check{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:6px 0 10px}label.check input{width:auto;margin-top:3px}
+.linkish{border:0;background:none;padding:0;color:var(--g-strong);font-weight:600;text-decoration:underline}
+.tabs{margin:-4px 0 12px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:10px 0}
+.cal span{display:grid;place-items:center;aspect-ratio:1;border-radius:9px;font-size:13px;font-weight:600}.cal .wd{aspect-ratio:auto;color:var(--mut);font-weight:500;font-size:12px}
+.day{background:var(--hover);color:var(--mut)}.day.present{background:var(--green-bg);color:var(--green)}.day.absent{background:var(--red-bg);color:var(--red)}.day.late,.day.excused{background:var(--amb-bg);color:var(--amb)}
+.legend{font-size:13px;color:var(--mut)}.legend .day{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;font-size:11px;font-weight:600}
+.card.urgent{display:block;width:100%;text-align:left;border-color:color-mix(in srgb,var(--red) 45%,var(--line));background:var(--red-bg);color:var(--ink)}.card.urgent b{display:block;color:var(--red)}
+.letter{padding:8px 4px;line-height:1.6}.letter h3{margin:18px 0 8px;font-size:16px}.letter .signs{display:flex;justify-content:space-between;gap:16px;margin-top:64px}.letter .signs span{flex:1;border-top:1px solid var(--ink);padding-top:6px;text-align:center;font-size:13px}
+.qr-row{margin:12px 0;align-items:center}.qr{flex:none;border:1px solid var(--line);border-radius:8px}

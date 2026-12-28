@@ -19,6 +19,7 @@ import { automationRoutes, createRunner } from "./automations.js";
 import { createOutbox, NOT_CANCELLED } from "./outbox.js";
 import { createChannels } from "./channels.js";
 import { createUsage, createWatch, platformRoutes, isPlatformAdmin, PAUSED } from "./platform.js";
+import { fileRoutes, listFiles } from "./files.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -197,7 +198,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   }
 
   api.get("/me", async (req, res) => {
-    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule FROM schools WHERE id = $1", [req.user.school_id]);
+    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule, admission_prefix, admission_last + 1 AS admission_next, attendance_minimum FROM schools WHERE id = $1", [req.user.school_id]);
     res.json({ user: req.user, can: { ...allowed(req.user.role), platform: isPlatformAdmin(env, req.user.email) && !req.user.support }, support: Boolean(req.user.support), school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
   });
 
@@ -213,6 +214,15 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     await db.query("UPDATE schools SET name=$1, lang=$2, phone=$3, address=$4, upi_id=$5, academic_year=$6 WHERE id=$7", [
       text(b.name, "School name"), oneOf(b.lang, ["en", "hi"], "Language"), text(b.phone, "Phone", { required: false, max: 20 }),
       text(b.address, "Address", { required: false, max: 300 }), upi, text(b.academic_year, "Academic year", { required: false, max: 20 }), req.user.school_id]);
+    // Sent only by the newer settings screen, so older callers change nothing here.
+    if (b.admission_prefix !== undefined) {
+      const prefix = text(b.admission_prefix, "Admission number prefix", { required: false, max: 20 });
+      const next = b.admission_next === undefined || b.admission_next === "" ? null : whole(b.admission_next, "Next admission number", { min: 1, max: 9_999_999 });
+      await db.query("UPDATE schools SET admission_prefix=$1, admission_last=COALESCE($2::int - 1, admission_last) WHERE id=$3", [prefix, next, req.user.school_id]);
+    }
+    if (b.attendance_minimum !== undefined && b.attendance_minimum !== "") {
+      await db.query("UPDATE schools SET attendance_minimum=$1 WHERE id=$2", [whole(b.attendance_minimum, "Minimum attendance %", { max: 100 }), req.user.school_id]);
+    }
     await audit(db.query, req.user, "school.updated", "school", req.user.school_id);
     res.json({ ok: true });
   });
@@ -229,7 +239,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   admissionRoutes(api, { db });
   attendanceRoutes(api, { db, after: (req) => { runner.forget(req.user.school_id); return runner.nudge(req); } });
   feeRoutes(api, { db });
-  noticeRoutes(api, { db });
+  noticeRoutes(api, { db, urgent: (req, id) => sendUrgent(req, id) });
+  fileRoutes(api, { db, env });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
   todayRoutes(api, { db, accounts, before: runner.nudge, allowance: outbox.allowance });
@@ -242,7 +253,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       [a.student.id, req.user.school_id]);
     const guardians = await db.query(`SELECT g.id, g.name, g.phone, l.relation, l.is_primary, l.verified_at, COALESCE(p.password_hash <> '', FALSE) AS signed_up FROM student_guardians l
       JOIN guardians g ON g.id = l.guardian_id LEFT JOIN parent_accounts p ON p.guardian_id = g.id WHERE l.student_id = $1 AND l.school_id = $2 ORDER BY l.is_primary DESC, g.id`, [a.student.id, req.user.school_id]);
-    res.json({ ...a, guardians, messages, statement: link(req, `/s/${a.student.share_token}`) });
+    const documents = (await listFiles(db.query, req.user.school_id, "student", [a.student.id])).map(({ id, label, name, size, created_at }) => ({ id, label, name, size, created_at }));
+    res.json({ ...a, guardians, messages, documents, statement: link(req, `/s/${a.student.share_token}`) });
   });
 
   /* ---------- messages ---------- */
@@ -264,7 +276,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     }
     let chosen = (await accounts(req.user.school_id)).filter((s) => ids.includes(s.id) && s.active);
     let notice;
-    if (kind === "notice") {
+    if (kind === "notice" || kind === "urgent") {
       notice = (await current(db.query, req.user.school_id)).find((n) => n.id === noticeId);
       if (!notice) throw new ApiError(404, "Notice not found.");
       // One message to each phone number, even with brothers and sisters.
@@ -278,6 +290,22 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     return chosen.map((s) => { const v = { parent: s.parent, name: s.name, cls: s.cls, balance: s.overdue, due: kind === "absent" ? undefined : s.oldestDue, date: today(),
       school: school.name, title: notice?.title, text: notice?.body, link: link(req, `/s/${s.share_token}`) };
       return { id: s.id, studentId: s.id, kind, recipient: s.parent, phone: s.phone, email: s.email, label: `${s.parent} (${s.name})`, body: compose(kind, school.lang, { ...v, due: s.oldestDue }), vars: variables(v) }; });
+  }
+
+  /* An urgent notice is written to every parent it reaches at once: no second approval, and it is not held back at night. */
+  async function sendUrgent(req, noticeId) {
+    const ids = (await db.query("SELECT id FROM students WHERE school_id=$1 AND active", [req.user.school_id])).map((s) => s.id);
+    if (!ids.length) return 0;
+    const list = (await drafts(req, "urgent", ids, noticeId)).filter(await reachable(req.user.school_id));
+    const saved = await db.tx(async (q) => {
+      const out = [];
+      for (const d of list) out.push(await saveMessage(q, req.user, d));
+      await audit(q, req.user, "messages.approved", "message", null, { kind: "urgent", count: out.length });
+      return out;
+    });
+    await outbox.push(saved);
+    await outbox.drain({ schoolId: req.user.school_id });
+    return saved.length;
   }
 
   api.post("/messages/preview", can("message"), async (req, res) => {
