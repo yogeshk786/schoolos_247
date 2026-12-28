@@ -2,6 +2,7 @@
 import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassword, tempPassword } from "./util.js";
 import { ROLES, can, teaches, audit } from "./access.js";
 import { SCHEMA } from "./db.js";
+import { chargeStudent, lockSchool } from "./charging.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
 const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email", "medical", "admitted_on"];
@@ -135,8 +136,13 @@ export function peopleRoutes(api, { db, accounts }) {
     res.json(rows.filter(mine));
   });
   api.post("/students", async (req, res) => {
-    const id = await db.tx((q) => createStudent(q, req.user, req.body));
-    res.json({ id, enrolment_no: (await one(db.query, "SELECT enrolment_no FROM students WHERE id=$1", [id])).enrolment_no });
+    // The student and their first fees are saved together, or neither is.
+    const { id, fees } = await db.tx(async (q) => {
+      if (req.body.fees) await lockSchool(q, req.user.school_id);
+      const made = await createStudent(q, req.user, req.body);
+      return { id: made, fees: await chargeStudent(q, req.user, made, req.body.fees) };
+    });
+    res.json({ id, fees, enrolment_no: (await one(db.query, "SELECT enrolment_no FROM students WHERE id=$1", [id])).enrolment_no });
   });
   /* Which transport route a student is on. Null takes them off transport. */
   api.put("/students/:id/route", async (req, res) => {
@@ -150,8 +156,13 @@ export function peopleRoutes(api, { db, accounts }) {
   });
   api.put("/students/:id", async (req, res) => {
     const id = whole(req.params.id, "Student", { min: 1 });
-    await db.tx((q) => updateStudent(q, req.user, id, req.body));
-    res.json({ ok: true });
+    const { fees, ...body } = req.body;
+    const charged = await db.tx(async (q) => {
+      if (fees) await lockSchool(q, req.user.school_id);
+      await updateStudent(q, req.user, id, body);
+      return chargeStudent(q, req.user, id, fees);
+    });
+    res.json({ ok: true, fees: charged });
   });
 
   /*

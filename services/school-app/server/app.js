@@ -152,7 +152,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       school, student: { name: a.student.name, cls: a.student.cls },
       lines: a.lines.map((l) => ({ title: l.title, net: l.net, open: l.open, due_date: l.due_date })),
       payments: a.payments.filter((p) => !p.cancelled_reason).map((p) => ({ receipt_no: p.receipt_no, amount: p.amount, mode: p.mode, date: p.date })),
-      balance: a.balance,
+      balance: a.balance, charged: a.charged,
       notices: (await current(db.query, s.school_id)).filter((n) => reaches(n.audience, s)).map(({ id, title, body }) => ({ id, title, body })),
     });
   });

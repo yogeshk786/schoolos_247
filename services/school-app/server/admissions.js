@@ -2,6 +2,7 @@
 import { ApiError, bad, text, whole, oneOf, date, phone, today } from "./util.js";
 import { audit } from "./access.js";
 import { createStudent } from "./people.js";
+import { chargeStudent, lockSchool } from "./charging.js";
 
 export const STAGES = ["new", "contacted", "visit", "applied", "documents", "offered", "admitted", "lost"];
 const PRIORITIES = ["low", "normal", "high"];
@@ -100,7 +101,8 @@ export function admissionRoutes(api, { db }) {
   api.put("/leads/:id", async (req, res) => {
     const id = whole(req.params.id, "Enquiry", { min: 1 });
     const b = req.body;
-    await db.tx(async (q) => {
+    const fees = await db.tx(async (q) => {
+      if (b.fees) await lockSchool(q, req.user.school_id);
       const lead = await one(q, "SELECT * FROM leads WHERE id=$1 AND school_id=$2 FOR UPDATE", [id, req.user.school_id]);
       if (!lead) throw new ApiError(404, "Enquiry not found.");
       if (lead.status === "admitted") throw new ApiError(409, "This child is already admitted.");
@@ -121,10 +123,12 @@ export function admissionRoutes(api, { db }) {
         await audit(q, req.user, "enquiry.updated", "lead", id, { status: [lead.status, next.status] });
       }
       if (next.status === "admitted") {
-        await createStudent(q, req.user, { name: lead.child, cls: lead.cls, section: b.section, parent: lead.parent, phone: lead.phone, admission_no: b.admission_no });
+        const student = await createStudent(q, req.user, { name: lead.child, cls: lead.cls, section: b.section, parent: lead.parent, phone: lead.phone, admission_no: b.admission_no });
+        return chargeStudent(q, req.user, student, b.fees);
       }
+      return null;
     });
-    res.json({ ok: true });
+    res.json({ ok: true, fees });
   });
 
   /* A call, visit or message, and when to get back to the family. */

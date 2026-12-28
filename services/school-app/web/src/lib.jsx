@@ -174,7 +174,7 @@ export function Form({ onSubmit, button, children, reset = true }) {
     }}>
       {children}
       {notice}
-      <button className="btn" disabled={busy}>{button}</button>
+      {button && <button className="btn" disabled={busy}>{button}</button>}
     </form>
   );
 }

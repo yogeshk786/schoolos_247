@@ -70,9 +70,10 @@ export function SectionField({ cls, name = "section", label = "Section", none = 
   return <Pick label={label} name={name} none={none} maxLength={8} {...rest} other={only ? null : undefined} groups={[{ items: known }, { label: known.length ? "Other sections" : undefined, items: only ? [] : without(LETTERS, known) }]} />;
 }
 /* A class and its section together: the list of sections follows the class. */
-export function ClassAndSection({ cls = "", section = "", required }) {
+export function ClassAndSection({ cls = "", section = "", required, onPick, none }) {
   const [now, setNow] = useState(cls);
-  return <><ClassField start={cls} required={required} onPick={setNow} /><SectionField key={now} cls={now} start={now === cls ? section : ""} /></>;
+  const first = (c) => (c === cls ? section : "");
+  return <><ClassField start={cls} required={required} onPick={(c) => { setNow(c); onPick?.(c, first(c)); }} /><SectionField key={now} cls={now} start={first(now)} none={none} onPick={(s) => onPick?.(now, s)} /></>;
 }
 
 export function SubjectField({ label = "Subject", name = "subject", skip = [], ...rest }) {

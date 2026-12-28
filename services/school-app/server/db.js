@@ -398,6 +398,16 @@ DO $$ DECLARE s RECORD; BEGIN
   END LOOP;
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS students_enrolment ON students (school_id, enrolment_no) WHERE enrolment_no <> '';
+/* A fee can be for one section of a class. One saved as "2-A" before that was possible reached nobody: it now means section A of class 2. */
+ALTER TABLE fee_plans ADD COLUMN IF NOT EXISTS section TEXT NOT NULL DEFAULT '';
+ALTER TABLE fee_plans DROP CONSTRAINT IF EXISTS fee_plans_school_id_cls_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS fee_plans_one ON fee_plans (school_id, cls, section, name);
+DO $$ DECLARE p RECORD; BEGIN
+  FOR p IN SELECT DISTINCT ON (f.id) f.id, s.cls, s.section FROM fee_plans f JOIN students s ON s.school_id = f.school_id AND s.section <> '' AND lower(f.cls) = lower(s.cls || '-' || s.section)
+    WHERE f.section = '' AND NOT EXISTS (SELECT 1 FROM students x WHERE x.school_id = f.school_id AND lower(x.cls) = lower(f.cls)) ORDER BY f.id LOOP
+    BEGIN UPDATE fee_plans SET cls = p.cls, section = p.section WHERE id = p.id; EXCEPTION WHEN unique_violation THEN NULL; END;
+  END LOOP;
+END $$;
 `;
 
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",

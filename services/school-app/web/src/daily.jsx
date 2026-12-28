@@ -3,6 +3,7 @@ import { ClassField, SectionField, ClassesField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
 import { Approval } from "./fees.jsx";
+import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 
 export const STAGE = { new: "New", contacted: "Contacted", visit: "Visit booked", applied: "Applied", documents: "Documents pending", offered: "Offered", admitted: "Admitted", lost: "Not joining" };
 const EVENT = { call: "Phone call", visit: "Visit", message: "Message", note: "Note", stage: "Stage" };
@@ -11,6 +12,8 @@ const open = (l) => l.status !== "admitted" && l.status !== "lost";
 function Enquiry({ lead, me, people, onChange, onClose }) {
   const events = useLoad(`/leads/${lead.id}/events`);
   const [stage, setStage] = useState(lead.status);
+  const [section, setSection] = useState("");
+  const [done, setDone] = useState("");
   const [message, setMessage] = useState(false);
   const changed = async () => { await onChange(); await events.reload(); };
   return (
@@ -21,18 +24,19 @@ function Enquiry({ lead, me, people, onChange, onClose }) {
         <p>Date of birth: {nice(lead.dob)}{lead.previous_school && ` · Now at: ${lead.previous_school}`}</p><p>Address: {lead.address}{lead.email && ` · Email: ${lead.email}`}</p>
         <p className="mut">Ask for the birth certificate and the last report card, then move the stage to Documents in.</p></div>}
       {lead.lost_reason && <p className="err">Not joining: {lead.lost_reason}</p>}
-      {lead.status === "admitted" && <p className="ok" role="status">Admitted. The child is now in Students.</p>}
+      {lead.status === "admitted" && <p className="ok" role="status">Admitted. The child is now in Students.{done}</p>}
       {lead.status !== "admitted" && (
         <>
-          <Form button="Save" reset={false} onSubmit={async (f) => { await api(`/leads/${lead.id}`, { method: "PUT", body: f }); await changed(); return f.status === "admitted" ? "Admitted. The child is now in Students." : "Saved."; }}>
+          <Form button="Save" reset={false} onSubmit={async (f) => { const { fees } = await api(`/leads/${lead.id}`, { method: "PUT", body: feesIn(f) }); setDone(chargedText(fees)); await changed(); return f.status === "admitted" ? "Admitted. The child is now in Students." : "Saved."; }}>
             <div className="form">
               <Field label="Stage" name="status" value={stage} onChange={(e) => setStage(e.target.value)} options={Object.entries(STAGE)} />
               <Field label="Followed up by" name="owner_id" defaultValue={lead.owner_id ?? ""} options={[["", "Nobody yet"], ...people.map((p) => [p.id, p.name])]} />
               <Field label="Next follow-up" name="follow_up" type="date" defaultValue={lead.follow_up} />
               <Field label="Priority" name="priority" defaultValue={lead.priority} options={[["normal", "Normal"], ["high", "High"], ["low", "Low"]]} />
-              {stage === "admitted" && <><SectionField cls={lead.cls} /><Field label="Your own register number (optional)" name="admission_no" /></>}
+              {stage === "admitted" && <><SectionField cls={lead.cls} onPick={setSection} /><Field label="Your own register number (optional)" name="admission_no" /></>}
               {stage === "lost" && lead.status !== "lost" && <Field label="Why are they not joining?" name="lost_reason" required />}
             </div>
+            {stage === "admitted" && <FeesToCharge me={me} cls={lead.cls} section={section} />}
           </Form>
           <h3>Record a call or visit</h3>
           <Form button="Add to history" onSubmit={async (f) => { await api(`/leads/${lead.id}/events`, { method: "POST", body: f }); await changed(); return "Recorded."; }}>

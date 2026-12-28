@@ -127,6 +127,13 @@ Each of these has its own server file, its own screen file and its own test file
 
 Not built, because each needs an account only the school's owner can open: a payment gateway (parents pay by the UPI link and the office records it), a listing in the Play Store or App Store, push notifications, and a connected WhatsApp number.
 
+### Charging fees to students
+
+- **Who a fee is for** (`server/charging.js`): a class, or one section of it. A section's fee takes the place of the class's fee of the same name.
+- **New students**: adding or admitting a child shows the class's fees, ticked, and charges them in the same save. The owner can untick one or change the amount and date. Office staff can charge the usual fees or leave them for the owner.
+- **Not charged yet** is shown instead of ₹0 for a child nobody has charged. Fee structure counts the students a bill missed, and charges them only when the button is pressed.
+- Nobody is charged twice for the same fee and period, however the charge is made.
+
 ### Enrolment numbers, photos, results and seating
 
 - **Enrolment number** (`next_enrolment` in `server/db.js`): every student gets one when they are admitted, from the database itself, and it never changes. `26 0137 4` is the school year they joined (April to March), their turn in that year, and a Luhn check digit. Students who were there before get theirs in the order they joined, the first time the app starts after the update. A school's own register number stays separate and optional (`admission_no`).

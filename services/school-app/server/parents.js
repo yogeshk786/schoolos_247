@@ -205,7 +205,7 @@ export function parentRoutes({ db, limit, env, live }) {
     res.json({
       attendance: days, homework: homework.map((h) => ({ ...h, files: homeworkFiles(h.id) })), results, datesheet, student: { parent: c.parent, admission_no: c.admission_no, enrolment_no: c.enrolment_no },
       fees: {
-        balance: fees.balance,
+        balance: fees.balance, charged: fees.charged,
         lines: fees.lines.map((l) => ({ title: l.title, net: l.net, open: l.open, due_date: l.due_date })),
         payments: fees.payments.filter((p) => !p.cancelled_reason).map((p) => ({ receipt_no: p.receipt_no, amount: p.amount, mode: p.mode, date: p.date })),
       },

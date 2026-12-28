@@ -34,7 +34,7 @@ const Home = ({ d, go }) => {
     {urgent.map((n) => <button className="card urgent" key={n.id} onClick={() => go("Notices")}><b>Urgent: {n.title}</b><span className="pre">{n.body}</span></button>)}
     <div className="grid">
       {tile("Attendance", "Attendance", d.attendance.length ? `${Math.round((present / d.attendance.length) * 100)}%` : "–", `${present} of ${d.attendance.length} days`, "Attendance")}
-      {tile("money", "Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : "All paid", "Fees")}
+      {tile("money", "Fees pending", rs(d.fees.balance), d.fees.balance ? "Tap for details" : d.fees.charged ? "All paid" : "No fees added yet", "Fees")}
       {tile("Homework", "Homework", d.homework.length, d.homework[0]?.title || "Nothing yet", "Homework")}
       {tile("Exams", d.datesheet.length ? "Exams coming" : "Results", d.datesheet.length ? d.datesheet[0].papers.length : d.results.length,
         d.datesheet.length ? `${d.datesheet[0].name}: first paper ${dayOf(d.datesheet[0].papers[0].paper_date)}` : d.results[0]?.name || "Nothing published", "Results")}
@@ -77,7 +77,7 @@ function Fees({ d, school, child }) {
     <>
       <div className="card"><div className="num">{rs(d.fees.balance)}</div><div className="mut">pending</div>
         {upi && <p><a className="btn" href={upi}>Pay with UPI</a><br /><span className="mut">The school confirms your payment with a receipt.</span></p>}</div>
-      <div className="card"><h3>Fees</h3>{d.fees.lines.map((l, i) => <div className="item" key={i}><b>{l.title}</b><div>{rs(l.net)} · {l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</div></div>)}{!d.fees.lines.length && <p className="mut">Nothing billed yet.</p>}</div>
+      <div className="card"><h3>Fees</h3>{d.fees.lines.map((l, i) => <div className="item" key={i}><b>{l.title}</b><div>{rs(l.net)} · {l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</div></div>)}{!d.fees.lines.length && <p className="mut">The school has not added any fees yet.</p>}</div>
       <div className="card"><h3>Receipts</h3>{d.fees.payments.map((p) => <div className="item" key={p.receipt_no}><b>Receipt #{p.receipt_no}</b><div>{nice(p.date)} · {p.mode} · {rs(p.amount)}</div></div>)}{!d.fees.payments.length && <p className="mut">No payments yet.</p>}
         <button className="btn alt noprint" onClick={() => window.print()}>Print or save as PDF</button></div>
     </>

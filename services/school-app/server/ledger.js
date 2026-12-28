@@ -16,6 +16,7 @@ export function settle(dues, payments, on = today()) {
   const late = (l) => daysBetween(l.due_date, on);
   return {
     lines,
+    charged: lines.length > 0, // nothing pending can mean all paid, or never charged
     billed: lines.reduce((sum, l) => sum + l.net, 0),
     paid,
     balance: total(open),

@@ -2,22 +2,11 @@
 import { ApiError, bad, text, whole, oneOf, date, today, token } from "./util.js";
 import { can, audit } from "./access.js";
 import { settle } from "./ledger.js";
+import { planOverview, feesFor, chargeStudent, chargeClass, chargeMissed } from "./charging.js";
+
+export { addMonths, siblingsAfterFirst } from "./charging.js";
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
-
-/* The same day in a later month, or that month's last day if it is shorter. */
-export function addMonths(iso, n) {
-  const [y, m, d] = iso.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
-}
-/* Whole rupees that add up exactly; the first parts carry the remainder. */
-const split = (total, parts) => Array.from({ length: parts }, (_, i) => Math.floor(total / parts) + (i < total % parts ? 1 : 0));
-
-/* Students who share a guardian with a child who joined the school before them. */
-export const siblingsAfterFirst = `SELECT DISTINCT l.student_id FROM student_guardians l JOIN students s ON s.id = l.student_id
-  WHERE l.school_id=$1 AND s.active AND EXISTS (SELECT 1 FROM student_guardians o JOIN students t ON t.id = o.student_id
-    WHERE o.guardian_id = l.guardian_id AND o.school_id = l.school_id AND t.active AND o.student_id < l.student_id)`;
 
 export function feeRoutes(api, { db }) {
   /* ---------- transport: routes, who is on them, and billing a route ---------- */
@@ -61,14 +50,28 @@ export function feeRoutes(api, { db }) {
     res.json({ billed });
   });
 
-  api.get("/plans", async (req, res) => res.json(await db.query("SELECT * FROM fee_plans WHERE school_id=$1 ORDER BY cls, name", [req.user.school_id])));
+  /* Every fee, with who it reaches, the newest period charged and who was missed. */
+  api.get("/plans", async (req, res) => res.json(await planOverview(db.query, req.user.school_id)));
+  /* What a student joining this class would be charged. */
+  api.get("/plans/for", async (req, res) => {
+    const joined = req.query.joined ? date(req.query.joined, "Date of admission") : "";
+    res.json(await feesFor(db.query, req.user.school_id, { cls: text(req.query.cls, "Class", { max: 20 }), section: text(req.query.section, "Section", { required: false, max: 8 }), joined, student: req.query.student ? whole(req.query.student, "Student", { min: 1 }) : 0 }));
+  });
   api.post("/plans", can("fees"), async (req, res) => {
     const b = req.body;
-    const plan = [text(b.cls, "Class", { max: 12 }).replace(/^class\s*/i, ""), text(b.name, "Fee name"), oneOf(b.frequency, ["monthly", "quarterly", "annual"], "Frequency"), whole(b.amount, "Amount", { min: 1 })];
+    let cls = text(b.cls, "Class", { max: 12 }).replace(/^class\s*/i, "");
+    let section = text(b.section, "Section", { required: false, max: 8 }).toUpperCase();
+    const [name, frequency, amount] = [text(b.name, "Fee name"), oneOf(b.frequency, ["monthly", "quarterly", "annual"], "Frequency"), whole(b.amount, "Amount", { min: 1 })];
     await db.tx(async (q) => {
-      await q(`INSERT INTO fee_plans (school_id, cls, name, frequency, amount) VALUES ($1,$2,$3,$4,$5)
-               ON CONFLICT (school_id, cls, name) DO UPDATE SET frequency=excluded.frequency, amount=excluded.amount`, [req.user.school_id, ...plan]);
-      await audit(q, req.user, "fee.saved", "fee_plan", null, { cls: plan[0], name: plan[1], amount: plan[3] });
+      // "2-A" typed as a class means section A of class 2, unless the school really has a class called 2-A.
+      if (!section && cls.includes("-")) {
+        const known = await q("SELECT cls, section FROM classes WHERE school_id=$1 UNION SELECT cls, section FROM students WHERE school_id=$1 AND active", [req.user.school_id]);
+        const hit = !known.some((k) => k.cls.toLowerCase() === cls.toLowerCase()) && known.find((k) => k.section && `${k.cls}-${k.section}`.toLowerCase() === cls.toLowerCase());
+        if (hit) ({ cls, section } = hit);
+      }
+      await q(`INSERT INTO fee_plans (school_id, cls, section, name, frequency, amount) VALUES ($1,$2,$3,$4,$5,$6)
+               ON CONFLICT (school_id, cls, section, name) DO UPDATE SET frequency=excluded.frequency, amount=excluded.amount`, [req.user.school_id, cls, section, name, frequency, amount]);
+      await audit(q, req.user, "fee.saved", "fee_plan", null, { cls: cls + (section && `-${section}`), name, amount });
     });
     res.json({ ok: true });
   });
@@ -80,37 +83,26 @@ export function feeRoutes(api, { db }) {
   });
 
   /*
-   * Bills one period of a fee to every active student in its class, optionally in monthly instalments.
+   * Bills one period of a fee to every active student it reaches, optionally in monthly instalments.
    * A student already billed for that period is skipped, however many parts it was split into.
    */
   api.post("/plans/:id/generate", can("fees"), async (req, res) => {
-    const planId = whole(req.params.id, "Fee", { min: 1 });
-    const period = text(req.body.period, "Period", { max: 30 });
-    const firstDue = date(req.body.due_date, "Due date");
-    const parts = whole(req.body.instalments || 1, "Instalments", { min: 1, max: 12 });
-    const billed = await db.tx(async (q) => {
-      await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.user.school_id]);
-      const plan = await one(q, "SELECT * FROM fee_plans WHERE id=$1 AND school_id=$2", [planId, req.user.school_id]);
-      if (!plan) throw new ApiError(404, "Fee not found.");
-      const key = `${plan.name.toLowerCase()}|${period.toLowerCase()}`;
-      const students = await q(`SELECT s.id, s.discount_percent FROM students s WHERE s.school_id=$1 AND lower(s.cls)=lower($2) AND s.active
-        AND NOT EXISTS (SELECT 1 FROM dues d WHERE d.student_id = s.id AND (d.key = $3 OR starts_with(d.key, $3 || '|')))`, [req.user.school_id, plan.cls.replace(/^class\s*/i, ""), key]);
-      const amounts = split(plan.amount, parts);
-      // The child of a family who joined first pays in full. Brothers and sisters after them get the school's sibling discount, if it is more than their own.
-      const { sibling_discount: sibling } = await one(q, "SELECT sibling_discount FROM schools WHERE id=$1", [req.user.school_id]);
-      const younger = sibling ? new Set((await q(siblingsAfterFirst, [req.user.school_id])).map((r) => r.student_id)) : new Set();
-      for (const s of students) {
-        const discounts = split(Math.floor((plan.amount * Math.max(s.discount_percent, younger.has(s.id) ? sibling : 0)) / 100), parts);
-        for (let i = 0; i < parts; i++) {
-          await q(`INSERT INTO dues (school_id, student_id, plan_id, key, title, amount, discount, due_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-            [req.user.school_id, s.id, plan.id, parts === 1 ? key : `${key}|${i + 1}`,
-              `${plan.name} · ${period}${parts === 1 ? "" : ` (${i + 1}/${parts})`}`, amounts[i], Math.min(discounts[i], amounts[i]), addMonths(firstDue, i)]);
-        }
-      }
-      await audit(q, req.user, "fee.billed", "fee_plan", plan.id, { period, instalments: parts, billed: students.length });
-      return students.length;
-    });
-    res.json({ billed });
+    const id = whole(req.params.id, "Fee", { min: 1 });
+    const bill = { period: text(req.body.period, "Period", { max: 30 }), due: date(req.body.due_date, "Due date"), parts: whole(req.body.instalments || 1, "Instalments", { min: 1, max: 12 }) };
+    res.json(await db.tx((q) => chargeClass(q, req.user, id, bill)));
+  });
+  /* Charges the newest period to the students named, who joined later or were left out. */
+  api.post("/plans/:id/missed", can("fees"), async (req, res) => {
+    const id = whole(req.params.id, "Fee", { min: 1 });
+    const ids = (Array.isArray(req.body.student_ids) ? req.body.student_ids : []).map((v) => whole(v, "Student", { min: 1 }));
+    if (!ids.length) throw bad("Choose at least one student.");
+    const bill = { ids, period: text(req.body.period, "Period", { max: 30 }), due: date(req.body.due_date, "Due date") };
+    res.json(await db.tx((q) => chargeMissed(q, req.user, id, bill)));
+  });
+  /* Charges one student who is already here the fees of their class. */
+  api.post("/students/:id/fees", can("fees"), async (req, res) => {
+    const id = whole(req.params.id, "Student", { min: 1 });
+    res.json({ ok: true, fees: await db.tx((q) => chargeStudent(q, req.user, id, req.body.fees)) });
   });
 
   /* A one-off charge for one student, such as a late fee or a lost book. */

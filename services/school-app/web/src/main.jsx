@@ -140,7 +140,7 @@ function Statement({ token }) {
     <div className="narrow"><h2>{d.school.name}</h2><div className="mut">{d.school.address} {d.school.phone}</div>
       <div className="card"><h3>{d.student.name} · Class {d.student.cls}</h3><div className="num">{rs(d.balance)}</div><div className="mut">pending</div>
         {upi && <p className="noprint"><a className="btn" href={upi}>Pay with UPI</a><br /><span className="mut">Or pay to {d.school.upi_id}. The school confirms your payment with a receipt.</span></p>}</div>
-      <div className="card"><h3>Fees</h3><table><tbody>{d.lines.map((l, i) => <tr key={i}><td>{l.title}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</td></tr>)}</tbody></table></div>
+      <div className="card"><h3>Fees</h3><table><tbody>{d.lines.map((l, i) => <tr key={i}><td>{l.title}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} due ${nice(l.due_date)}` : "Paid"}</td></tr>)}</tbody></table>{!d.lines.length && <p className="mut">The school has not added any fees yet.</p>}</div>
       {d.notices.length > 0 && <div className="card"><h3>Notices</h3>{d.notices.map((n) => <div key={n.id}><b>{n.title}</b><div className="pre">{n.body}</div></div>)}</div>}
       <div className="card"><h3>Receipts</h3><table><tbody>{d.payments.map((p) => <tr key={p.receipt_no}><td>#{p.receipt_no}</td><td>{nice(p.date)}</td><td>{p.mode}</td><td>{rs(p.amount)}</td></tr>)}</tbody></table>{!d.payments.length && <p className="mut">No payments yet.</p>}</div>
       <p className="noprint"><button className="btn alt" onClick={() => window.print()}>Print or save as PDF</button></p>

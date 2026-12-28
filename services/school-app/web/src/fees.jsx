@@ -1,5 +1,6 @@
 import { PhotoBox, Performance } from "./performance.jsx";
-import { ClassField } from "./pick.jsx";
+import { ClassAndSection } from "./pick.jsx";
+import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 import { useEffect, useState } from "react";
 import { STAGE } from "./daily.jsx";
 import { ACTIONS } from "./school.jsx";
@@ -253,14 +254,15 @@ export function StudentAccount({ id, me, onClose, start = "overview" }) {
         <div className="card figures three">
           <button className="figure" onClick={() => setTab("exams")}><span className="mut">{latest ? `Latest exam: ${latest.name}` : "Exam results"}</span><b className="num">{latest ? `${latest.percent}%` : "None yet"}</b>{latest && <span className="mut">Grade {latest.grade} · {latest.place} of {latest.of} in class</span>}</button>
           <div className="figure"><span className="mut">Attendance</span><b className="num">{counted ? `${Math.round(((seen.present + seen.late) / counted) * 100)}%` : "Not marked"}</b>{counted > 0 && <span className="mut">{seen.present + seen.late} of {counted} days</span>}</div>
-          <button className="figure" onClick={() => setTab("fees")}><span className="mut">Fees pending</span><b className={`num ${a.balance > 0 ? "red" : ""}`}>{rs(a.balance)}</b><span className="mut">Paid {rs(a.paid)}</span></button>
+          <button className="figure" onClick={() => setTab("fees")}><span className="mut">Fees pending</span><b className={`num ${a.balance > 0 ? "red" : ""}`}>{a.charged ? rs(a.balance) : "Not charged"}</b><span className="mut">{a.charged ? `Paid ${rs(a.paid)}` : "No fee has been charged yet"}</span></button>
         </div>
         <Guardians studentId={id} list={a.guardians} reload={reload} me={me} />
         <History data={days.data} />
       </>}
       {tab === "exams" && <Performance d={results.data} error={results.error} />}
       {tab === "fees" && <>
-      <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
+      {a.charged ? <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
+        : <div className="card note amb"><b>Not charged yet</b><p>No fee has been charged to {s.name}, so nothing shows as pending.{!me.can.fees && " The owner can charge it from here or from Fee structure."}</p></div>}
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>
         {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">{l.net === 0 && l.waived ? "Waived" : "Paid"}</span>}{me.can.fees && l.open > 0 && <button className="btn sm alt" onClick={() => setWaiving(l)}>Waive</button>}</td></tr>)}
@@ -279,6 +281,7 @@ export function StudentAccount({ id, me, onClose, start = "overview" }) {
           <div className="form"><Field label="Amount to waive" name="amount" type="number" min="1" max={waiving.open} defaultValue={waiving.open} required /><Field label="Reason" name="reason" required /></div>
         </Form>
       )}
+      {me.can.fees && s.active && <ChargeLater a={a} me={me} reload={reload} />}
       {me.can.fees && <details><summary className="mut">Add a one-off charge</summary>
         <Form button="Add charge" onSubmit={async (f) => { await api(`/students/${id}/charges`, { method: "POST", body: { ...f, amount: Number(f.amount) } }); await reload(); return "Added."; }}>
           <div className="form"><Field label="What for" name="title" required /><Field label="Amount" name="amount" type="number" min="1" required /><Field label="Due date" name="due_date" type="date" defaultValue={me.today} /></div>
@@ -308,6 +311,18 @@ export function StudentAccount({ id, me, onClose, start = "overview" }) {
         <Certificates studentId={id} me={me} reload={reload} />
       </>}
     </Modal>
+  );
+}
+
+/* The fees of the class for a student who is already here. There is nothing to press until a fee is ticked. */
+function ChargeLater({ a, me, reload }) {
+  const [count, setCount] = useState(0);
+  const s = a.student;
+  return (
+    <details open={!a.charged || undefined}><summary className="mut">Charge the fees of Class {classOf(s)}</summary>
+      <Form button={count ? "Charge these fees" : null} reset={false} onSubmit={async (f) => { const { fees } = await api(`/students/${s.id}/fees`, { method: "POST", body: feesIn(f) }); await reload(); return chargedText(fees).trim(); }}>
+        <FeesToCharge key={a.lines.length} me={me} cls={s.cls} section={s.section} joined={s.admitted_on} student={s.id} onCount={setCount} />
+      </Form></details>
   );
 }
 
@@ -412,30 +427,61 @@ function Routes({ owner }) {
   );
 }
 
+const OFTEN = { monthly: "Every month", quarterly: "Every quarter", annual: "Once a year" };
+/* The students a bill did not reach, such as those who joined after it was made. Nothing is charged until the button is pressed. */
+function Missed({ plan, me, onDone, onClose }) {
+  const { last } = plan;
+  const [picked, setPicked] = useState(() => new Set(last.missing.map((s) => s.id)));
+  const { run, busy, notice } = useAction();
+  const [due, setDue] = useState(() => { const d = new Date(`${me.today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); });
+  const toggle = (id) => setPicked((now) => { const next = new Set(now); if (!next.delete(id)) next.add(id); return next; });
+  return (
+    <Modal title={`${plan.name} ${last.period}, Class ${classOf(plan)}`} onClose={onClose}>
+      <p>{last.missing.length === 1 ? "This student is in the class but has" : "These students are in the class but have"} not been charged {rs(plan.amount)} for {last.period}. Untick anyone who should not be. Each student's own discount comes off.</p>
+      <fieldset className="picklist"><legend>{picked.size} of {last.missing.length} chosen</legend>
+        <div className="scrollbox">{last.missing.map((s) => <label className="check" key={s.id}><input type="checkbox" checked={picked.has(s.id)} onChange={() => toggle(s.id)} />{s.name} <span className="mut">{classOf(s)}</span></label>)}</div></fieldset>
+      <div className="form"><label>{last.parts > 1 ? "Due date for the parts already due" : "Due date"}<input type="date" min={me.today} value={due} onChange={(e) => setDue(e.target.value)} /></label></div>
+      {notice}
+      <button className="btn" disabled={busy || !picked.size || !due} onClick={() => run(async () => {
+        const { billed } = await api(`/plans/${plan.id}/missed`, { method: "POST", body: { period: last.period, due_date: due, student_ids: [...picked] } });
+        await onDone(`Charged ${billed} student${billed === 1 ? "" : "s"} for ${plan.name} ${last.period}.`);
+      })}>Charge {picked.size} student{picked.size === 1 ? "" : "s"}</button>
+    </Modal>
+  );
+}
+
 export function FeeStructure({ me }) {
   const { data, error, reload } = useLoad("/plans");
   const [billing, setBilling] = useState(null);
+  const [missed, setMissed] = useState(null);
+  const [done, setDone] = useState("");
   const owner = me.can.fees;
   if (!data) return <Loading error={error} />;
+  const reached = (p) => (!p.students ? <span className="mut">No student is in this class</span>
+    : !p.last ? <span className="mut">Not charged to anyone yet</span>
+      : <>{p.last.period}: {p.last.charged} of {p.students}{p.last.missing.length > 0 && <div>{owner ? <button className="btn sm alt" onClick={() => { setDone(""); setMissed(p); }}>Charge {p.last.missing.length} not charged yet</button> : <span className="tag amb">{p.last.missing.length} not charged yet</span>}</div>}</>);
   return (
     <>
       <h2>Fee structure</h2>
-      <div className="card"><div className="wrap"><table><tbody>
-        <tr><th>Class</th><th>Fee</th><th>How often</th><th>Amount</th><th></th></tr>
-        {data.map((p) => <tr key={p.id}><td>{p.cls}</td><td>{p.name}</td><td>{p.frequency}</td><td>{rs(p.amount)}</td>
-          <td>{owner && <><button className="btn sm" onClick={() => setBilling(p)}>Bill a period</button> <button className="btn sm alt" onClick={async () => { await api(`/plans/${p.id}`, { method: "DELETE" }); reload(); }}>Remove</button></>}</td></tr>)}
+      {done && <p className="ok" role="status">{done}</p>}
+      <div className="card"><div className="wrap"><table className="cards"><tbody>
+        <tr><th>Class</th><th>Fee</th><th>How often</th><th>Amount</th><th>Students charged</th><th></th></tr>
+        {data.map((p) => <tr key={p.id}><td><b>{classOf(p)}</b></td><td data-label="Fee">{p.name}</td><td data-label="How often">{OFTEN[p.frequency]}</td><td data-label="Amount">{rs(p.amount)}</td><td data-label="Charged"><div>{reached(p)}</div></td>
+          <td>{owner && <><button className="btn sm" onClick={() => { setDone(""); setBilling(p); }}>Bill a period</button> <button className="btn sm alt" onClick={async () => { await api(`/plans/${p.id}`, { method: "DELETE" }); reload(); }}>Remove</button></>}</td></tr>)}
       </tbody></table></div>{!data.length && <p className="mut">No fees set up yet.</p>}</div>
       {owner && <div className="card"><h3>Add or change a fee</h3>
+        <p className="mut">Choose a section only if it pays a different amount from the rest of the class.</p>
         <Form button="Save fee" onSubmit={async (f) => { await api("/plans", { method: "POST", body: { ...f, amount: Number(f.amount) } }); await reload(); return "Saved."; }}>
-          <div className="form"><ClassField required /><Field label="Fee name" name="name" placeholder="Tuition" required />
-            <Field label="How often" name="frequency" options={["monthly", "quarterly", "annual"]} /><Field label="Amount per period (₹)" name="amount" type="number" min="1" required /></div>
+          <div className="form"><ClassAndSection required none="Whole class" /><Field label="Fee name" name="name" placeholder="Tuition" required />
+            <Field label="How often" name="frequency" options={Object.entries(OFTEN)} /><Field label="Amount each time (₹)" name="amount" type="number" min="1" required /></div>
         </Form></div>}
       <Routes owner={owner} />
-      {billing && <Modal title={`Bill ${billing.name}, Class ${billing.cls}`} onClose={() => setBilling(null)}>
-        <p className="mut">Adds {rs(billing.amount)} (less each student's discount) to every student in the class. A period is never billed twice.</p>
-        <Form button="Bill students" reset={false} onSubmit={async (f) => `Billed ${(await api(`/plans/${billing.id}/generate`, { method: "POST", body: f })).billed} student(s).`}>
-          <div className="form"><Field label="Period" name="period" placeholder={billing.frequency === "monthly" ? "Jan 2027" : billing.frequency === "quarterly" ? "Q4 2026-27" : "2027-28"} required />
-            <Field label="Due date" name="due_date" type="date" required />
+      {missed && <Missed plan={missed} me={me} onClose={() => setMissed(null)} onDone={async (text) => { await reload(); setMissed(null); setDone(text); }} />}
+      {billing && <Modal title={`Bill ${billing.name}, Class ${classOf(billing)}`} onClose={() => setBilling(null)}>
+        <p className="mut">Adds {rs(billing.amount)} (less each student's discount) to {billing.students === 1 ? "the 1 student" : `all ${billing.students} students`} it is for. A period is never billed twice.</p>
+        <Form button="Bill students" reset={false} onSubmit={async (f) => { const { billed } = await api(`/plans/${billing.id}/generate`, { method: "POST", body: f }); await reload(); return `Billed ${billed} student(s).`; }}>
+          <div className="form"><Field label="Period" name="period" defaultValue={billing.next.period} required />
+            <Field label="Due date" name="due_date" type="date" defaultValue={billing.next.due} required />
             <Field label="Monthly instalments" name="instalments" type="number" min="1" max="12" defaultValue="1" /></div>
         </Form></Modal>}
     </>

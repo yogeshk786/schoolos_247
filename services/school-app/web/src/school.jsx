@@ -1,5 +1,6 @@
 import { ClassAndSection } from "./pick.jsx";
 import { Face } from "./performance.jsx";
+import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 import { useState } from "react";
 import { readSheet } from "read-excel-file/browser";
 import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, toPhoto } from "./lib.jsx";
@@ -7,23 +8,41 @@ import { StudentAccount } from "./fees.jsx";
 
 const STUDENT_STATUS = [["active", "Studying here"], ["applicant", "Applicant"], ["transferred", "Transferred"], ["withdrawn", "Left"], ["alumni", "Passed out"]];
 
-const studentForm = (s = {}) => (
+/* status is what the student will be once saved. Someone taken in just now, whether new or an applicant until now, is charged their class's fees. */
+function StudentFields({ s = {}, me, status = "active", children }) {
+  const [at, setAt] = useState({ cls: s.cls || "", section: s.section || "" });
+  const [joined, setJoined] = useState(s.admitted_on || "");
+  const fresh = status === "active" && (!s.id || s.status === "applicant");
+  return <>
   <div className="form">
     <Field label="Student name" name="name" defaultValue={s.name} required />
-    <ClassAndSection cls={s.cls} section={s.section} required />
+    <ClassAndSection cls={s.cls} section={s.section} required onPick={(cls, section) => setAt({ cls, section })} />
     <Field label="Parent name" name="parent" defaultValue={s.parent} required />
     <Field label="Parent's WhatsApp number" name="phone" defaultValue={s.phone} inputMode="tel" />
     <Field label="Emergency phone" name="emergency_phone" defaultValue={s.emergency_phone} inputMode="tel" />
     <Field label="Parent's email (optional)" name="email" type="email" defaultValue={s.email} />
     <Field label="Date of birth" name="dob" type="date" defaultValue={s.dob} />
-    <Field label="Date of admission" name="admitted_on" type="date" defaultValue={s.admitted_on} />
+    <Field label="Date of admission" name="admitted_on" type="date" value={joined} onChange={(e) => setJoined(e.target.value)} />
     <Field label="Your own register number (optional)" name="admission_no" defaultValue={s.admission_no} />
     <Field label="Fee discount %" name="discount_percent" type="number" min="0" max="100" defaultValue={s.discount_percent ?? 0} />
     <Field label="Medical notes (allergies, conditions)" name="medical" defaultValue={s.medical} maxLength="300" />
     {!s.id && <label>Photo (optional)<input type="file" name="photo" accept="image/*" /></label>}
+    {children}
   </div>
-);
-const studentBody = ({ photo: _, ...f }) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
+  {fresh && <FeesToCharge me={me} cls={at.cls} section={at.section} joined={joined} student={s.id} />}
+  </>;
+}
+const studentBody = ({ photo: _, ...f }) => ({ ...feesIn(f), discount_percent: Number(f.discount_percent || 0) });
+function EditStudent({ s, me, onDone }) {
+  const [status, setStatus] = useState(s.status);
+  return (
+    <Form button="Save changes" reset={false} onSubmit={async (f) => { const { fees } = await api(`/students/${s.id}`, { method: "PUT", body: studentBody(f) }); await onDone(); return `Saved.${chargedText(fees)}`; }}>
+      <StudentFields s={s} me={me} status={status}><Field label="Status" name="status" options={STUDENT_STATUS} value={status} onChange={(e) => setStatus(e.target.value)} /></StudentFields>
+    </Form>
+  );
+}
+/* Nothing pending can mean everything is paid, or that nobody has charged this student anything. The two must not look the same. */
+const pendingText = (s) => (s.charged ? rs(s.balance) : s.status === "active" ? <span className="tag amb">Not charged yet</span> : "–");
 
 const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(?!.*(phone|mobile|whatsapp|contact))(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
   phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admitted_on: /(admission date|date of admission|admitted on)/i, admission_no: /^(admission|adm)(?!.*date)/i, discount_percent: /discount/i, medical: /(medical|allerg|health)/i,
@@ -82,7 +101,7 @@ function Import({ onDone }) {
 const NO_FILTER = { cls: "", status: "", fees: "", transport: "" };
 const passes = (s, f) => (!f.cls || (f.cls.startsWith("all:") ? s.cls === f.cls.slice(4) : classOf(s) === f.cls))
   && (!f.status || s.status === f.status)
-  && (!f.fees || (f.fees === "pending" ? s.balance > 0 : f.fees === "overdue" ? s.overdue > 0 : !(s.balance > 0)))
+  && (!f.fees || (f.fees === "pending" ? s.balance > 0 : f.fees === "overdue" ? s.overdue > 0 : f.fees === "uncharged" ? !s.charged && s.status === "active" : s.charged && !(s.balance > 0)))
   && (!f.transport || (f.transport === "on") === Boolean(s.route_id));
 /* Every class in the list. A class with more than one section can be chosen whole or one section at a time. */
 function classChoices(students) {
@@ -102,6 +121,7 @@ export function Students({ me, sub }) {
   const [edit, setEdit] = useState(null);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(sub === "add");
+  const [added, setAdded] = useState(0); // a fresh form for the next student
   const [importing, setImporting] = useState(false);
   // Filters narrow the list; the search box then looks inside what is left.
   const [filter, setFilter] = useState(NO_FILTER);
@@ -128,26 +148,23 @@ export function Students({ me, sub }) {
           <input className="find" type="search" aria-label="Search students" placeholder="Search by name, number, parent or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
           {pick("cls", "Class", classChoices(all))}
           {new Set(all.map((s) => s.status)).size > 1 && pick("status", "Status", [["", "Any status"], ...STUDENT_STATUS.filter(([key]) => all.some((s) => s.status === key))])}
-          {pick("fees", "Fees", [["", "Any fees"], ["pending", "Fees pending"], ["overdue", "Fees overdue"], ["clear", "Nothing pending"]])}
+          {pick("fees", "Fees", [["", "Any fees"], ["pending", "Fees pending"], ["overdue", "Fees overdue"], ["clear", "Nothing pending"], ["uncharged", "Not charged yet"]])}
           {all.some((s) => s.route_id) && pick("transport", "Transport", [["", "Any transport"], ["on", "Uses school transport"], ["off", "No school transport"]])}
           {narrowed && <button className="btn sm alt" onClick={() => { setFilter(NO_FILTER); setQuery(""); }}>Clear</button>}
         </div>
         {narrowed && <p className="mut tally">{list.length} of {all.length} students{list.some((s) => s.balance > 0) && <> · {rs(list.reduce((t, s) => t + Math.max(0, s.balance), 0))} pending between them</>}</p>}
         <div className="wrap"><table className="cards"><tbody>
           <tr><th>Name</th><th>Class</th><th>Parent</th><th>Phone</th><th>Pending</th><th></th></tr>
-          {shown.map((s) => <tr key={s.id}><td><span className="named"><Face s={s} /><span><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}{s.enrolment_no && <small>{s.enrolment_no}</small>}</span></span></td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{rs(s.balance)}</td>
+          {shown.map((s) => <tr key={s.id}><td><span className="named"><Face s={s} /><span><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}{s.enrolment_no && <small>{s.enrolment_no}</small>}</span></span></td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{pendingText(s)}</td>
             <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Open</button> <button className="btn sm alt" onClick={() => setEdit(s)}>Edit</button></td></tr>)}
         </tbody></table></div>
         {more}
         {!list.length && <p className="mut">{data.length ? "No student matches this. Change the search or the filters." : "No students yet. Press Add a student."}</p>}
       </div>
       {edit && <Modal title={`Edit ${edit.name}`} onClose={() => setEdit(null)}>
-        <Form key={edit.id} button="Save changes" reset={false} onSubmit={async (f) => { await api(`/students/${edit.id}`, { method: "PUT", body: studentBody(f) }); await reload(); return "Saved."; }}>
-          {studentForm(edit)}
-          <Field label="Status" name="status" options={STUDENT_STATUS} defaultValue={edit.status} />
-        </Form></Modal>}
+        <EditStudent key={edit.id} s={edit} me={me} onDone={reload} /></Modal>}
       {adding && <Modal title="Add a student" onClose={stopAdding}>
-        <Form button="Add student" onSubmit={async (f) => { const file = f.photo?.size ? await toPhoto(f.photo) : null; const made = await api("/students", { method: "POST", body: studentBody(f) }); if (file) await api(`/students/${made.id}/photo`, { method: "POST", body: { file } }); await reload(); return made.enrolment_no ? `Added. The enrolment number is ${made.enrolment_no}.` : "Added."; }}>{studentForm()}</Form></Modal>}
+        <Form button="Add student" onSubmit={async (f) => { const file = f.photo?.size ? await toPhoto(f.photo) : null; const made = await api("/students", { method: "POST", body: studentBody(f) }); if (file) await api(`/students/${made.id}/photo`, { method: "POST", body: { file } }); await reload(); setAdded((n) => n + 1); return `Added.${made.enrolment_no ? ` The enrolment number is ${made.enrolment_no}.` : ""}${chargedText(made.fees)}`; }}><StudentFields key={added} me={me} /></Form></Modal>}
       {importing && <Modal title="Import from Excel" onClose={() => setImporting(false)}><Import onDone={reload} /></Modal>}
       {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); history.replaceState(null, "", "#/Students"); reload(); }} />}
     </>
