@@ -141,6 +141,15 @@ CREATE TABLE IF NOT EXISTS files (
   ref_id INTEGER NOT NULL, label TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, data BYTEA NOT NULL,
   uploaded_by INTEGER REFERENCES users(id), guardian_id INTEGER REFERENCES guardians(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS files_ref ON files (school_id, kind, ref_id);
+/* Transport: a route has a fee, and a student may be on one route. */
+CREATE TABLE IF NOT EXISTS routes (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, stops TEXT NOT NULL DEFAULT '',
+  fee INTEGER NOT NULL DEFAULT 0 CHECK (fee >= 0), vehicle TEXT NOT NULL DEFAULT '', active BOOLEAN NOT NULL DEFAULT TRUE, UNIQUE (school_id, name));
+/* Bonafide, character and transfer certificates, numbered by kind. */
+CREATE TABLE IF NOT EXISTS certificates (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
+  kind TEXT NOT NULL CHECK (kind IN ('bonafide','character','transfer')), serial INTEGER NOT NULL, issued_on TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '{}', issued_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (school_id, kind, serial));
 /* Which parent has opened which notice. */
 CREATE TABLE IF NOT EXISTS notice_reads (
   notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE, guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
@@ -159,6 +168,9 @@ ALTER TABLE optouts ADD COLUMN IF NOT EXISTS school_id INTEGER NOT NULL DEFAULT 
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS message_allowance INTEGER;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
 ALTER TABLE students ADD COLUMN IF NOT EXISTS medical TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS admitted_on TEXT NOT NULL DEFAULT '';
+ALTER TABLE students ADD COLUMN IF NOT EXISTS route_id INTEGER REFERENCES ${SCHEMA}.routes(id);
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS sibling_discount INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS qualification TEXT NOT NULL DEFAULT '';
 ALTER TABLE classes ADD COLUMN IF NOT EXISTS capacity INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS admission_prefix TEXT NOT NULL DEFAULT '';
@@ -249,7 +261,7 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
-  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads"];
+  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

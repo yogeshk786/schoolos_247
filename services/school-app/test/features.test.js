@@ -163,20 +163,23 @@ test("the month's attendance shows who is short, and a class teacher decides lea
   const ravi = await s.add("Ravi", "5", "9800000002");
   const neha = await s.add("Neha", "6", "9800000003");
   const month = today().slice(0, 7);
-  // Four days this month, put in directly: Asha present 4 of 4; Ravi present 1, absent 2, excused 1; Neha present 3 (one late), absent 1.
+  // Six days this month, put in directly: Asha present on all six; Ravi present 2, absent 3, excused 1; Neha present 4 (one late), absent 2.
+  // Kabir has a single absent day: too few days to call it a shortage.
+  const kabir = await s.add("Kabir", "6", "9800000004");
   const day = (n) => `${month}-0${n}`;
   const put = (id, n, status) => s.db.query("INSERT INTO attendance (school_id, student_id, date, present, status) VALUES (1,$1,$2,$3,$4)", [id, day(n), status === "present" || status === "late", status]);
-  for (const n of [1, 2, 3, 4]) await put(asha, n, "present");
-  for (const [n, st] of [[1, "present"], [2, "absent"], [3, "absent"], [4, "excused"]]) await put(ravi, n, st);
-  for (const [n, st] of [[1, "present"], [2, "late"], [3, "present"], [4, "absent"]]) await put(neha, n, st);
+  for (const n of [1, 2, 3, 4, 5, 6]) await put(asha, n, "present");
+  for (const [n, st] of [[1, "present"], [2, "absent"], [3, "absent"], [4, "excused"], [5, "absent"], [6, "present"]]) await put(ravi, n, st);
+  for (const [n, st] of [[1, "present"], [2, "late"], [3, "present"], [4, "absent"], [5, "present"], [6, "absent"]]) await put(neha, n, st);
+  await put(kabir, 1, "absent");
 
   const report = (await s.owner(`/attendance/report?month=${month}`)).body;
-  assert.deepEqual([report.month, report.minimum], [month, 75]);
-  // Ravi's excused day is not counted against him: 1 of 3 is 33%.
+  assert.deepEqual([report.month, report.minimum, report.enough], [month, 75, 5]);
+  // Ravi's excused day is not counted against him: 2 of 5 is 40%. Kabir is at 0% but has only one marked day, so he is not listed as short.
   assert.deepEqual(report.students.map((x) => [x.name, x.present, x.absent, x.excused, x.percent, x.short]),
-    [["Asha", 4, 0, 0, 100, false], ["Ravi", 1, 2, 1, 33, true], ["Neha", 3, 1, 0, 75, false]]);
-  await s.owner("/school", { ...school, attendance_minimum: 80 }, "PUT");
-  assert.deepEqual((await s.owner(`/attendance/report?month=${month}`)).body.students.filter((x) => x.short).map((x) => x.name), ["Ravi", "Neha"]);
+    [["Asha", 6, 0, 0, 100, false], ["Ravi", 2, 3, 1, 40, true], ["Kabir", 0, 1, 0, 0, false], ["Neha", 4, 2, 0, 67, true]]);
+  await s.owner("/school", { ...school, attendance_minimum: 50 }, "PUT");
+  assert.deepEqual((await s.owner(`/attendance/report?month=${month}`)).body.students.filter((x) => x.short).map((x) => x.name), ["Ravi"]);
   assert.equal((await s.owner("/attendance/report?month=2020-13")).body.month, month, "a wrong month falls back to this one");
 
   const teacher = await s.staff("teacher", "t5@example.test", { classes: "5" });

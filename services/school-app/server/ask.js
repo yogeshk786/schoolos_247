@@ -7,7 +7,7 @@
 import { allowed } from "./access.js";
 import { reaches } from "./notices.js";
 import { todayList } from "./today.js";
-import { attendanceReport, isMonth } from "./attendance.js";
+import { attendanceReport, isMonth, ENOUGH_DAYS } from "./attendance.js";
 import { createOpenRouter, routerKey } from "./openrouter.js";
 import { ApiError, bad, text, whole, oneOf, date, today, daysBetween } from "./util.js";
 
@@ -75,8 +75,8 @@ async function run(name, input, { db, accounts, user, proposals }) {
     const percent = whole(input.percent, "Percentage", { min: 1, max: 100 });
     const month = isMonth(input.month) ? input.month : today().slice(0, 7);
     const wanted = text(input.class_name, "Class", { required: false, max: 20 });
-    const low = (await attendanceReport(db.query, user.school_id, month)).filter((s) => s.percent !== null && s.percent < percent && reaches(wanted, s)).sort((a, b) => a.percent - b.percent);
-    return { month, below_percent: percent, total_students: low.length, students: low.slice(0, 50).map((s) => ({ name: s.name, class: cls(s), percent: s.percent, present: s.present, absent: s.absent })) };
+    const low = (await attendanceReport(db.query, user.school_id, month)).filter((s) => s.counted >= ENOUGH_DAYS && s.percent < percent && reaches(wanted, s)).sort((a, b) => a.percent - b.percent);
+    return { month, below_percent: percent, note: `Only students with at least ${ENOUGH_DAYS} marked days in the month are counted.`, total_students: low.length, students: low.slice(0, 50).map((s) => ({ name: s.name, class: cls(s), percent: s.percent, present: s.present, absent: s.absent })) };
   }
   if (name === "money_received") {
     return db.query("SELECT mode, sum(amount)::int AS total, count(*)::int AS receipts FROM payments WHERE school_id=$1 AND date >= $2 AND date <= $3 AND cancelled_reason IS NULL GROUP BY mode",

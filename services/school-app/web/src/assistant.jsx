@@ -76,7 +76,8 @@ export function Today({ list, me, go }) {
   if (!t) return <Loading error={error} />;
   const decide = (id, status) => run(async () => { await api(`/leave/${id}/decide`, { method: "POST", body: { status } }); await reload(); });
   const waiting = (t.trouble.messages > 0) + (t.trouble.runs > 0) + Boolean(t.trouble.allowance) + (t.overdue.count > 0) + (t.absent.tell.length > 0) + (t.unmarked.length > 0) + t.leave.length + (t.calls.length > 0) + t.exams.length;
-  const nothing = t.students && !t.trouble.messages && !t.trouble.runs && !t.trouble.allowance && !t.overdue.remind.length && !t.absent.tell.length && !t.unmarked.length && !t.leave.length && !t.calls.length && !t.exams.length;
+  const odd = t.unusual || [];
+  const nothing = t.students && !odd.length && !t.trouble.messages && !t.trouble.runs && !t.trouble.allowance && !t.overdue.remind.length && !t.absent.tell.length && !t.unmarked.length && !t.leave.length && !t.calls.length && !t.exams.length;
   return (
     <div className="card">
       <div className="row between"><h3><Icon name="bolt" /> Ready for you{waiting > 0 && <span className="count">{waiting}</span>}</h3>
@@ -88,6 +89,8 @@ export function Today({ list, me, go }) {
         <button className="btn" onClick={() => go("Messages")}>Open messages</button></Todo>}
       {t.trouble.runs > 0 && <Todo icon="bolt" tone="red" text="An automation stopped with an error today." sub="It will be tried again by itself. The history shows which one.">
         <button className="btn alt" onClick={() => go("Automations")}>Open automations</button></Todo>}
+      {odd.map((u, i) => <Todo key={`odd${i}`} icon="Activity" tone="amb" text={u.text} sub="Out of the ordinary. Worth a look.">
+        <button className="btn alt" onClick={() => go(u.page, u.sub)}>Look</button></Todo>)}
       {!t.students && <Todo icon="Students" text="There are no students yet."><button className="btn" onClick={() => go("Students", "add")}>Add students</button></Todo>}
       {t.overdue.count > 0 && <Todo icon="Pending fees" tone="red" sub={t.overdue.remind.length ? "Reminder messages are written. Nothing is sent until you approve." : ""} text={`${plural(t.overdue.count, "student")} ${t.overdue.count === 1 ? "is" : "are"} late with fees: ${rs(t.overdue.amount)}.`}>
         {t.overdue.remind.length > 0 && <button className="btn" onClick={() => setSend({ kind: "reminder", ids: t.overdue.remind, title: "Fee reminders" })}>Remind {plural(t.overdue.remind.length, "parent")}</button>}

@@ -5,6 +5,7 @@
 import { allowed } from "./access.js";
 import { pendingMarks } from "./academics.js";
 import { today } from "./util.js";
+import { unusual } from "./unusual.js";
 
 const REMIND_EVERY_DAYS = 7;
 
@@ -58,6 +59,8 @@ export async function todayList(db, accounts, user) {
     calls,
     exams: can.academics ? await pendingMarks(db.query, user) : [],
     students: students.length,
+    // Out-of-the-ordinary things, for the owner and principal only.
+    unusual: can.audit ? await unusual(db, school, on) : [],
     trouble: can.message ? {
       messages: (await db.query("SELECT count(*)::int AS n FROM messages WHERE school_id=$1 AND status='failed' AND created_at > now() - interval '3 days'", [school]))[0].n,
       // A failure that a later run the same day put right is no longer trouble.

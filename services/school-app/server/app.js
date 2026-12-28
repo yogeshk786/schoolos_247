@@ -20,6 +20,7 @@ import { createOutbox, NOT_CANCELLED } from "./outbox.js";
 import { createChannels } from "./channels.js";
 import { createUsage, createWatch, platformRoutes, isPlatformAdmin, PAUSED } from "./platform.js";
 import { fileRoutes, listFiles } from "./files.js";
+import { certificateRoutes } from "./certificates.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -198,7 +199,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   }
 
   api.get("/me", async (req, res) => {
-    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule, admission_prefix, admission_last + 1 AS admission_next, attendance_minimum FROM schools WHERE id = $1", [req.user.school_id]);
+    const school = await one(db.query, "SELECT name, slug, lang, phone, address, upi_id, academic_year, attendance_cutoff, grade_scale, result_rule, admission_prefix, admission_last + 1 AS admission_next, attendance_minimum, sibling_discount FROM schools WHERE id = $1", [req.user.school_id]);
     res.json({ user: req.user, can: { ...allowed(req.user.role), platform: isPlatformAdmin(env, req.user.email) && !req.user.support }, support: Boolean(req.user.support), school, whatsapp: (await outbox.auto(req.user.school_id)) ? "cloud" : "link", ask: Boolean(assistant), today: today() });
   });
 
@@ -219,6 +220,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
       const prefix = text(b.admission_prefix, "Admission number prefix", { required: false, max: 20 });
       const next = b.admission_next === undefined || b.admission_next === "" ? null : whole(b.admission_next, "Next admission number", { min: 1, max: 9_999_999 });
       await db.query("UPDATE schools SET admission_prefix=$1, admission_last=COALESCE($2::int - 1, admission_last) WHERE id=$3", [prefix, next, req.user.school_id]);
+    }
+    if (b.sibling_discount !== undefined && b.sibling_discount !== "") {
+      await db.query("UPDATE schools SET sibling_discount=$1 WHERE id=$2", [whole(b.sibling_discount, "Sibling discount %", { max: 100 }), req.user.school_id]);
     }
     if (b.attendance_minimum !== undefined && b.attendance_minimum !== "") {
       await db.query("UPDATE schools SET attendance_minimum=$1 WHERE id=$2", [whole(b.attendance_minimum, "Minimum attendance %", { max: 100 }), req.user.school_id]);
@@ -241,6 +245,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   feeRoutes(api, { db });
   noticeRoutes(api, { db, urgent: (req, id) => sendUrgent(req, id) });
   fileRoutes(api, { db, env });
+  certificateRoutes(api, { db, account });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
   todayRoutes(api, { db, accounts, before: runner.nudge, allowance: outbox.allowance });
@@ -254,7 +259,11 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     const guardians = await db.query(`SELECT g.id, g.name, g.phone, l.relation, l.is_primary, l.verified_at, COALESCE(p.password_hash <> '', FALSE) AS signed_up FROM student_guardians l
       JOIN guardians g ON g.id = l.guardian_id LEFT JOIN parent_accounts p ON p.guardian_id = g.id WHERE l.student_id = $1 AND l.school_id = $2 ORDER BY l.is_primary DESC, g.id`, [a.student.id, req.user.school_id]);
     const documents = (await listFiles(db.query, req.user.school_id, "student", [a.student.id])).map(({ id, label, name, size, created_at }) => ({ id, label, name, size, created_at }));
-    res.json({ ...a, guardians, messages, documents, statement: link(req, `/s/${a.student.share_token}`) });
+    // Brothers and sisters: other students who share a guardian. The one who joined first pays in full; the others get the sibling discount.
+    const siblings = await db.query(`SELECT DISTINCT s.id, s.name, s.cls, s.section FROM student_guardians mine JOIN student_guardians theirs ON theirs.guardian_id = mine.guardian_id AND theirs.school_id = mine.school_id
+      JOIN students s ON s.id = theirs.student_id WHERE mine.student_id=$1 AND mine.school_id=$2 AND s.id <> $1 AND s.active ORDER BY s.id`, [a.student.id, req.user.school_id]);
+    const route = a.student.route_id ? await one(db.query, "SELECT id, name, fee FROM routes WHERE id=$1", [a.student.route_id]) : null;
+    res.json({ ...a, guardians, messages, documents, siblings, siblingDiscount: siblings.some((s) => s.id < a.student.id), route, statement: link(req, `/s/${a.student.share_token}`) });
   });
 
   /* ---------- messages ---------- */

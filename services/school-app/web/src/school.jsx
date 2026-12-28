@@ -15,6 +15,7 @@ const studentForm = (s = {}) => (
     <Field label="Emergency phone" name="emergency_phone" defaultValue={s.emergency_phone} inputMode="tel" />
     <Field label="Parent's email (optional)" name="email" type="email" defaultValue={s.email} />
     <Field label="Date of birth" name="dob" type="date" defaultValue={s.dob} />
+    <Field label="Date of admission" name="admitted_on" type="date" defaultValue={s.admitted_on} />
     <Field label="Admission no." name="admission_no" defaultValue={s.admission_no} placeholder="Empty: next number, if set in Settings" />
     <Field label="Fee discount %" name="discount_percent" type="number" min="0" max="100" defaultValue={s.discount_percent ?? 0} />
     <Field label="Medical notes (allergies, conditions)" name="medical" defaultValue={s.medical} maxLength="300" />
@@ -23,7 +24,7 @@ const studentForm = (s = {}) => (
 const studentBody = (f) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
 
 const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(?!.*(phone|mobile|whatsapp|contact))(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
-  phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admission_no: /^(admission|adm)/i, discount_percent: /discount/i, medical: /(medical|allerg|health)/i,
+  phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admitted_on: /(admission date|date of admission|admitted on)/i, admission_no: /^(admission|adm)(?!.*date)/i, discount_percent: /discount/i, medical: /(medical|allerg|health)/i,
   opening_due: /(pending|balance|due amount|outstanding)/i, due_date: /^due ?date/i };
 
 /* Matches spreadsheet columns by their headings, in any order. */
@@ -53,7 +54,7 @@ function Import({ onDone }) {
   };
   return (
     <div>
-      <p className="mut">Headings in the first row: Student name, Class, Parent name. Optional: Section, Phone, Emergency phone, Date of birth (YYYY-MM-DD), Admission no, Discount, Medical notes, Pending fee, Due date.</p>
+      <p className="mut">Headings in the first row: Student name, Class, Parent name. Optional: Section, Phone, Emergency phone, Date of birth (YYYY-MM-DD), Admission no, Admission date, Discount, Medical notes, Pending fee, Due date.</p>
       <label>Excel file (.xlsx)<input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; if (file) { setPreview(null); run(async () => check(await readSheet(file))); } }} /></label>
       <label>Or copy the cells in Excel and paste them here<textarea rows="4" value={paste} onChange={(e) => { setPaste(e.target.value); setPreview(null); }} /></label>
       <button className="btn alt" disabled={busy || !paste.trim()} onClick={() => run(() => check(paste.trim().split("\n").map((l) => l.split(l.includes("\t") ? "\t" : ","))))}>Check pasted rows</button>
@@ -77,7 +78,8 @@ function Import({ onDone }) {
 
 export function Students({ me, sub }) {
   const { data, error, reload } = useLoad("/students");
-  const [open, setOpen] = useState(null);
+  // Coming from a warning on Home, the address names one student, and their record opens straight away.
+  const [open, setOpen] = useState(/^\d+$/.test(sub || "") ? Number(sub) : null);
   const [edit, setEdit] = useState(null);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(sub === "add");
@@ -111,7 +113,7 @@ export function Students({ me, sub }) {
       {adding && <Modal title="Add a student" onClose={stopAdding}>
         <Form button="Add student" onSubmit={async (f) => { await api("/students", { method: "POST", body: studentBody(f) }); await reload(); return "Added."; }}>{studentForm()}</Form></Modal>}
       {importing && <Modal title="Import from Excel" onClose={() => setImporting(false)}><Import onDone={reload} /></Modal>}
-      {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); reload(); }} />}
+      {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); history.replaceState(null, "", "#/Students"); reload(); }} />}
     </>
   );
 }
@@ -180,6 +182,7 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "leave.requested": "Added a leave request", "leave.decided": "Decided a leave request", "fee.charged": "Added a charge", "fee.waived": "Waived a fee",
   "notice.published": "Published a notice", "notice.withdrawn": "Withdrew a notice", "parent.invited": "Gave a parent a login code", "parent.access_removed": "Stopped a parent's access",
   "homework.published": "Set homework", "homework.withdrawn": "Withdrew homework", "exam.created": "Created an exam", "marks.entered": "Entered marks", "marks.corrected": "Corrected published marks", "results.published": "Published results", "subjects.assigned": "Gave a subject to a teacher", "subjects.removed": "Removed a subject teacher", "result.rule_changed": "Changed the result rule", "exam.type_changed": "Changed an exam type", "exam.scheduled": "Made a date sheet", "password.changed": "Changed their own password", "password.reset": "Gave a temporary password", "user.restored": "Restored a login", "automation.changed": "Switched an automation", "user.phone_changed": "Changed a staff phone number", "channel.connected": "Connected a sending channel", "channel.disconnected": "Disconnected a sending channel", "platform.allowance_changed": "Changed a school's message allowance", "students.promoted": "Moved classes up for the new year", "class.seats_changed": "Changed the seats in a class",
+  "certificate.issued": "Issued a certificate", "route.saved": "Saved a transport route", "route.billed": "Billed a transport route", "student.route_changed": "Changed a student's transport route",
   "file.added": "Added a file", "file.removed": "Removed a file", "notice.urgent": "Sent an urgent notice", "user.profile_changed": "Changed a staff phone or qualification",
   "support.opened": "Opened this school in support view (look only)", "support.owner_password": "Gave the owner a temporary password", "support.paused": "Paused this school's account", "support.resumed": "Resumed this school's account" };
 
@@ -251,28 +254,49 @@ function Structure({ me, onChange }) {
   );
 }
 
+/* Each login is one line that wraps on a small screen: who they are on the left, what you can do on the right.
+   Classes, WhatsApp number and qualification are changed in one small form, saved with one button. */
 function Staff({ me }) {
   const users = useLoad("/users");
   const { run, busy, notice } = useAction();
   const [given, setGiven] = useState(null);
   const [role, setRole] = useState("teacher");
+  const [edit, setEdit] = useState(null);
+  const list = users.data || [];
+  const removed = list.filter((u) => !u.active);
+  const about = (u) => [u.email, u.role === "teacher" && (u.classes ? `Classes ${u.classes}` : "No classes yet"), u.phone, u.qualification].filter(Boolean).join(" · ");
+  const act = (path) => run(async () => { await api(path, { method: "POST" }); await users.reload(); });
   return (
     <div className="card"><h3>Staff logins</h3>
       <p className="mut">Teachers see only their classes. Office staff handle students, fees received, enquiries and attendance. A principal can also import, message parents and see activity. Only you change fees and logins.</p>
       {notice}
-      <div className="wrap"><table><tbody>{users.data?.map((u) => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{ROLE[u.role]}{!u.active && " (removed)"}</td>
-        <td>{u.role === "teacher" && u.active && <Form button="Save classes" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/classes`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
-          <input aria-label={`Classes for ${u.name}`} name="classes" defaultValue={u.classes} placeholder="5-A, 6" /></Form>}</td>
-        <td>{u.active && <Form button="Save" reset={false} onSubmit={async (f) => { await api(`/users/${u.id}/profile`, { method: "PUT", body: f }); await users.reload(); return "Saved."; }}>
-          <input aria-label={`WhatsApp number for ${u.name}`} name="phone" inputMode="tel" defaultValue={u.phone} placeholder="WhatsApp number" />
-          <input aria-label={`Qualification of ${u.name}`} name="qualification" defaultValue={u.qualification} placeholder="Qualification, e.g. B.Ed" maxLength="120" /></Form>}</td>
-        <td>{u.active && u.id !== me.user.id && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { setGiven({ name: u.name, ...(await api(`/users/${u.id}/reset-password`, { method: "POST" })) }); })}>New password</button>}{" "}
-          {u.role !== "owner" && u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/disable`, { method: "POST" }); await users.reload(); })}>Remove</button>}
-          {!u.active && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api(`/users/${u.id}/enable`, { method: "POST" }); await users.reload(); })}>Restore</button>}</td></tr>)}</tbody></table></div>
+      {!users.data && <Loading error={users.error} />}
+      {list.filter((u) => u.active).map((u) => <div className="row between item person" key={u.id}>
+        <div><b>{u.name}</b><span className="tag">{ROLE[u.role]}</span><div className="mut">{about(u)}</div></div>
+        <div className="row">
+          <button className="btn sm alt" onClick={() => setEdit(u)}>Edit</button>
+          {u.id !== me.user.id && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { setGiven({ name: u.name, ...(await api(`/users/${u.id}/reset-password`, { method: "POST" })) }); })}>New password</button>}
+          {u.role !== "owner" && <button className="btn sm alt" disabled={busy} onClick={() => act(`/users/${u.id}/disable`)}>Remove</button>}
+        </div></div>)}
+      {removed.length > 0 && <details><summary>Removed logins ({removed.length})</summary>
+        {removed.map((u) => <div className="row between item person" key={u.id}>
+          <div><b>{u.name}</b><span className="tag off">{ROLE[u.role]}</span><div className="mut">{u.email}</div></div>
+          <button className="btn sm alt" disabled={busy} onClick={() => act(`/users/${u.id}/enable`)}>Restore</button></div>)}</details>}
+      {edit && <Modal title={`Edit ${edit.name}`} onClose={() => setEdit(null)}>
+        <Form button="Save" reset={false} onSubmit={async (f) => {
+          if (edit.role === "teacher") await api(`/users/${edit.id}/classes`, { method: "PUT", body: { classes: f.classes } });
+          await api(`/users/${edit.id}/profile`, { method: "PUT", body: { phone: f.phone, qualification: f.qualification } });
+          await users.reload(); return "Saved."; }}>
+          <div className="form">
+            {edit.role === "teacher" && <Field label="Classes (for example 5-A, 6)" name="classes" defaultValue={edit.classes} />}
+            <Field label="WhatsApp number (for nudges)" name="phone" inputMode="tel" defaultValue={edit.phone} />
+            <Field label="Qualification" name="qualification" defaultValue={edit.qualification} placeholder="B.Ed, M.Sc" maxLength="120" /></div>
+        </Form></Modal>}
       {given && <Modal title={`New password for ${given.name}`} onClose={() => setGiven(null)}>
         <p>Temporary password:</p><p className="num" style={{ userSelect: "all" }}>{given.password}</p>
         <p>Tell {given.name} in person or by phone. They will be asked to choose their own password when they sign in.</p>
         <p className="mut">It is shown only this once. Their old password no longer works, and they have been signed out everywhere.</p></Modal>}
+      <h3 className="sub">Add a login</h3>
       <Form button="Add login" onSubmit={async (f) => { await api("/users", { method: "POST", body: f }); await users.reload(); return "Added."; }}>
         <div className="form"><Field label="Name" name="name" required /><Field label="Email" name="email" type="email" required /><Field label="Password (8+ characters)" name="password" type="password" minLength="8" autoComplete="new-password" required />
           <Field label="WhatsApp number (for nudges)" name="phone" inputMode="tel" /><Field label="Qualification (optional)" name="qualification" placeholder="B.Ed, M.Sc" />
@@ -295,6 +319,7 @@ export function Settings({ me, onChange }) {
             <Field label="Grades (name:lowest %)" name="grade_scale" defaultValue={me.school.grade_scale} />
             <Field label="Admission number starts with (empty: type each one)" name="admission_prefix" defaultValue={me.school.admission_prefix} placeholder="GV/2027/" maxLength="20" />
             <Field label="Next admission number" name="admission_next" type="number" min="1" defaultValue={me.school.admission_next} />
+            <Field label="Sibling discount % (for a second child onwards)" name="sibling_discount" type="number" min="0" max="100" defaultValue={me.school.sibling_discount} />
             <Field label="Minimum attendance % (for shortage letters)" name="attendance_minimum" type="number" min="0" max="100" defaultValue={me.school.attendance_minimum} />
             <Field label="Message language" name="lang" defaultValue={me.school.lang} options={[["en", "English"], ["hi", "Hindi"]]} /></div>
         </Form></div>}

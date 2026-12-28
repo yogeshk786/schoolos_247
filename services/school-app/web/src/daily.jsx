@@ -115,7 +115,7 @@ function AttendanceReport({ me }) {
     <>
       <div className="card noprint">
         <label>Month<input type="month" value={month} max={me.today.slice(0, 7)} onChange={(e) => { if (e.target.value) setMonth(e.target.value); }} /></label>
-        <p className="mut">{short.length ? `${short.length} student(s) are below ${d.minimum}% in ${label}.` : `Nobody is below ${d.minimum}% in ${label}.`} A day of approved leave is not counted against a child.</p>
+        <p className="mut">{short.length ? `${short.length} student(s) are below ${d.minimum}% in ${label}.` : `Nobody is below ${d.minimum}% in ${label}.`} A child is listed only after {d.enough} marked days in the month, and a day of approved leave is not counted against them.</p>
       </div>
       {classes.map((c) => {
         const group = d.students.filter((s) => classOf(s) === c);
@@ -145,13 +145,13 @@ function AttendanceReport({ me }) {
   );
 }
 
-export function Attendance({ me }) {
+export function Attendance({ me, sub }) {
   const [report, setReport] = useState(false);
   const tabs = <div className="row noprint tabs"><button className={`btn sm ${report ? "alt" : ""}`} onClick={() => setReport(false)}>Mark attendance</button><button className={`btn sm ${report ? "" : "alt"}`} onClick={() => setReport(true)}>Monthly report</button></div>;
-  return report ? <><h2>Attendance report</h2>{tabs}<AttendanceReport me={me} /></> : <MarkAttendance me={me} tabs={tabs} />;
+  return report ? <><h2>Attendance report</h2>{tabs}<AttendanceReport me={me} /></> : <MarkAttendance me={me} tabs={tabs} start={sub} />;
 }
 
-function MarkAttendance({ me, tabs }) {
+function MarkAttendance({ me, tabs, start }) {
   const teacher = me.user.role === "teacher";
   const [day, setDay] = useState(me.today);
   const students = useLoad("/students?view=names");
@@ -164,7 +164,8 @@ function MarkAttendance({ me, tabs }) {
   if (!students.data || !marks.data) return <Loading error={students.error || marks.error} />;
   const active = students.data.filter((s) => s.active);
   const classes = [...new Set(active.map(classOf))].sort(byClass);
-  const current = cls || classes[0];
+  // Coming from a warning on Home, the address names the class to open.
+  const current = cls || (classes.includes(start) ? start : classes[0]);
   const group = active.filter((s) => classOf(s) === current);
   const saved = Object.fromEntries(marks.data.marks.map((m) => [m.student_id, m.status]));
   const mark = (id) => changes[id] ?? saved[id] ?? (marks.data.onLeave.includes(id) ? "excused" : "present");

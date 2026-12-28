@@ -297,3 +297,12 @@ label.check{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:6
 .card.urgent{display:block;width:100%;text-align:left;border-color:color-mix(in srgb,var(--red) 45%,var(--line));background:var(--red-bg);color:var(--ink)}.card.urgent b{display:block;color:var(--red)}
 .letter{padding:8px 4px;line-height:1.6}.letter h3{margin:18px 0 8px;font-size:16px}.letter .signs{display:flex;justify-content:space-between;gap:16px;margin-top:64px}.letter .signs span{flex:1;border-top:1px solid var(--ink);padding-top:6px;text-align:center;font-size:13px}
 .qr-row{margin:12px 0;align-items:center}.qr{flex:none;border:1px solid var(--line);border-radius:8px}
+
+/* Certificates and the transport picker on a student's record */
+.certificate p{font-size:15.5px;line-height:1.9;margin:22px 0}.certificate .report-head b{display:block;margin-top:8px;font-size:17px;letter-spacing:.04em;text-transform:uppercase}
+.certificate th{width:42%;text-align:left}
+.transport{margin:6px 0 12px}.transport label{flex:1;min-width:220px;margin:0}.transport select{width:100%}
+
+/* One login per line: details on the left, buttons on the right, and the buttons drop below on a narrow screen. */
+.person>div:first-child{flex:1 1 220px;min-width:0}.person .tag{margin-left:8px}.person .tag.off{background:var(--line);color:var(--mut)}.person .mut{font-size:12.5px;overflow-wrap:anywhere;margin-top:2px}
+h3.sub{margin-top:18px}

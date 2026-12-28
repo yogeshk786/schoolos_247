@@ -3,7 +3,7 @@ import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassw
 import { ROLES, can, teaches, audit } from "./access.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
-const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email", "medical"];
+const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email", "medical", "admitted_on"];
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const className = (v) => text(v, "Class", { max: 12 }).replace(/^class\s*/i, "");
@@ -37,6 +37,7 @@ function studentFields(body, current = {}) {
     emergency_phone: phone(b.emergency_phone),
     email: parentEmail(b.email),
     medical: text(b.medical, "Medical notes", { required: false, max: 300 }),
+    admitted_on: b.admitted_on ? date(b.admitted_on, "Date of admission") : "",
     dob: b.dob ? date(b.dob, "Date of birth") : "",
     status: oneOf(status, STUDENT_STATUSES, "Status"),
   };
@@ -76,6 +77,7 @@ async function nextAdmissionNo(q, schoolId) {
 export async function createStudent(q, user, body) {
   const f = studentFields(body);
   if (!f.admission_no && f.status !== "applicant") f.admission_no = await nextAdmissionNo(q, user.school_id);
+  if (!f.admitted_on && f.status === "active") f.admitted_on = today(); // needed later for a transfer certificate
   const duplicate = await findDuplicate(q, user.school_id, f);
   if (duplicate) throw new ApiError(409, `${duplicate.name} is already in Students with the same ${duplicate.by === "admission_no" ? "admission number" : "name, class and phone"}.`);
   const { id } = await one(q, `INSERT INTO students (school_id, ${FIELDS.join(", ")}, active, share_token)
@@ -126,6 +128,16 @@ export function peopleRoutes(api, { db, accounts }) {
     res.json(rows.filter(mine));
   });
   api.post("/students", async (req, res) => res.json({ id: await db.tx((q) => createStudent(q, req.user, req.body)) }));
+  /* Which transport route a student is on. Null takes them off transport. */
+  api.put("/students/:id/route", async (req, res) => {
+    const id = whole(req.params.id, "Student", { min: 1 });
+    const routeId = req.body.route_id === null || req.body.route_id === "" ? null : whole(req.body.route_id, "Route", { min: 1 });
+    if (routeId && !(await one(db.query, "SELECT 1 FROM routes WHERE id=$1 AND school_id=$2 AND active", [routeId, req.user.school_id]))) throw new ApiError(404, "Route not found.");
+    const rows = await db.query("UPDATE students SET route_id=$1 WHERE id=$2 AND school_id=$3 RETURNING id", [routeId, id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Student not found.");
+    await audit(db.query, req.user, "student.route_changed", "student", id, { route: routeId });
+    res.json({ ok: true });
+  });
   api.put("/students/:id", async (req, res) => {
     const id = whole(req.params.id, "Student", { min: 1 });
     await db.tx((q) => updateStudent(q, req.user, id, req.body));
@@ -146,6 +158,7 @@ export function peopleRoutes(api, { db, accounts }) {
         // Empty cells mean "no change" for a student who is already there.
         const filled = Object.fromEntries(Object.entries(r || {}).filter(([, v]) => v !== "" && v !== null));
         if (filled.dob) filled.dob = indianDate(filled.dob);
+        if (filled.admitted_on) filled.admitted_on = indianDate(filled.admitted_on);
         if (filled.due_date) filled.due_date = indianDate(filled.due_date);
         if (filled.opening_due !== undefined) filled.opening_due = plainAmount(filled.opening_due);
         const fields = studentFields(filled);

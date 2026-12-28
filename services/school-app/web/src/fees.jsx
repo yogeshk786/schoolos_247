@@ -139,6 +139,74 @@ function Documents({ studentId, list, reload }) {
   );
 }
 
+const CERTIFICATE = { bonafide: "Bonafide certificate", character: "Character certificate", transfer: "Transfer certificate" };
+const SERIAL = { bonafide: "BC", character: "CC", transfer: "TC" };
+
+/* The printed certificate. It uses the details kept on the day it was issued. */
+function Certificate({ c, school }) {
+  const d = c.details;
+  const cls = classOf(d);
+  return (
+    <section className="report letter certificate">
+      <div className="report-head"><h2>{school.name}</h2><div>{[school.address, school.phone].filter(Boolean).join(" · ")}</div><b>{CERTIFICATE[c.kind]}</b></div>
+      <div className="row between"><span>No. {SERIAL[c.kind]}/{String(c.serial).padStart(3, "0")}</span><span>Date: {nice(c.issued_on)}</span></div>
+      {c.kind === "bonafide" && <p>This is to certify that <b>{d.name}</b>, child of <b>{d.parent}</b>, is a bona fide student of this school, studying in Class <b>{cls}</b>{d.academic_year && ` in the academic year ${d.academic_year}`}.
+        {d.dob && ` Date of birth as per our records: ${nice(d.dob)}.`}{d.admission_no && ` Admission number: ${d.admission_no}.`}{d.purpose && ` This certificate is issued on request for: ${d.purpose}.`}</p>}
+      {c.kind === "character" && <p>This is to certify that <b>{d.name}</b>, child of <b>{d.parent}</b>, has been a student of this school in Class <b>{cls}</b>{d.admission_no && ` (admission number ${d.admission_no})`}.
+        To the best of our knowledge, the student's conduct and character have been <b>{d.conduct}</b>.{d.remarks && ` ${d.remarks}`}</p>}
+      {c.kind === "transfer" && <table><tbody>
+        <tr><th>Name of the student</th><td>{d.name}</td></tr><tr><th>Parent or guardian</th><td>{d.parent}</td></tr>
+        <tr><th>Date of birth</th><td>{d.dob ? nice(d.dob) : "Not on record"}</td></tr><tr><th>Admission number</th><td>{d.admission_no || "-"}</td></tr>
+        <tr><th>Date of admission</th><td>{d.admitted_on ? nice(d.admitted_on) : "Not on record"}</td></tr><tr><th>Class last studied</th><td>{cls}{d.academic_year && ` (${d.academic_year})`}</td></tr>
+        <tr><th>Date of leaving</th><td>{nice(d.left_on)}</td></tr><tr><th>Reason for leaving</th><td>{d.reason}</td></tr>
+        <tr><th>Conduct</th><td>{d.conduct}</td></tr><tr><th>School fees</th><td>{d.pending ? `${rs(d.pending)} still to be paid` : "All fees paid"}</td></tr>
+        {d.remarks && <tr><th>Remarks</th><td>{d.remarks}</td></tr>}
+      </tbody></table>}
+      <div className="signs"><span>Prepared by</span><span>Principal</span><span>School seal</span></div>
+    </section>
+  );
+}
+
+/* Certificates issued to this student, and a short form to issue a new one. */
+function Certificates({ studentId, me, reload }) {
+  const list = useLoad(`/students/${studentId}/certificates`);
+  const [kind, setKind] = useState("bonafide");
+  const [show, setShow] = useState(null);
+  if (show) return (
+    <Modal title={CERTIFICATE[show.kind]} onClose={() => setShow(null)}>
+      <p className="noprint"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button></p>
+      <Certificate c={show} school={me.school} />
+    </Modal>
+  );
+  return (
+    <div className="card"><h3>Certificates</h3>
+      {list.data?.map((c) => <div className="row between item" key={c.id}><span><b>{CERTIFICATE[c.kind]}</b> <span className="mut">No. {SERIAL[c.kind]}/{String(c.serial).padStart(3, "0")} · {nice(c.issued_on)}{c.issued_by && ` · ${c.issued_by}`}</span></span>
+        <button className="btn sm alt" onClick={() => setShow(c)}>Print</button></div>)}
+      {list.data && !list.data.length && <p className="mut">None issued yet.</p>}
+      {me.can.academics ? <details><summary className="mut">Issue a certificate</summary>
+        <Form key={kind} button={`Issue ${CERTIFICATE[kind].toLowerCase()}`} onSubmit={async (f) => { const made = await api(`/students/${studentId}/certificates`, { method: "POST", body: { ...f, kind, mark_left: f.mark_left === "on" } }); await list.reload(); if (made.kind === "transfer") await reload(); setShow(made); }}>
+          <div className="form"><Field label="Which certificate" name="pick" value={kind} onChange={(e) => setKind(e.target.value)} options={Object.entries(CERTIFICATE)} />
+            {kind === "bonafide" && <Field label="What is it for? (optional)" name="purpose" placeholder="Bank account, passport, scholarship" />}
+            {kind !== "bonafide" && <Field label="Conduct" name="conduct" defaultValue="Good" required />}
+            {kind === "transfer" && <><Field label="Date of leaving" name="left_on" type="date" defaultValue={me.today} max={me.today} required /><Field label="Reason for leaving" name="reason" required /></>}
+            {kind !== "bonafide" && <Field label="Remarks (optional)" name="remarks" />}</div>
+          {kind === "transfer" && <label className="check"><input type="checkbox" name="mark_left" defaultChecked /> Also mark this student as transferred, so they leave the class lists</label>}
+        </Form></details> : <p className="mut">The owner or principal issues certificates. You can print the ones above.</p>}
+    </div>
+  );
+}
+
+/* Which transport route the student is on. */
+function Transport({ studentId, route, reload }) {
+  const routes = useLoad("/routes");
+  const open = (routes.data || []).filter((r) => r.active || r.id === route?.id);
+  if (!routes.data || !open.length) return null;
+  return (
+    <div className="inline-form transport"><Form button="Save" reset={false} onSubmit={async (f) => { await api(`/students/${studentId}/route`, { method: "PUT", body: { route_id: f.route_id ? Number(f.route_id) : null } }); await reload(); return "Saved."; }}>
+      <label>Transport route<select name="route_id" defaultValue={route?.id ?? ""}><option value="">Not on school transport</option>{open.map((r) => <option key={r.id} value={r.id}>{r.name} ({rs(r.fee)})</option>)}</select></label></Form></div>
+  );
+}
+
 export function StudentAccount({ id, me, onClose }) {
   const { data: a, error, reload } = useLoad(`/students/${id}`);
   const { run, notice } = useAction();
@@ -165,10 +233,10 @@ export function StudentAccount({ id, me, onClose }) {
     <Modal title={`${s.name} · Class ${classOf(s)}`} onClose={onClose}>
       <div className="mut">{s.parent} · {s.phone || "no phone"}{s.admission_no && ` · Adm. no. ${s.admission_no}`}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
       {s.medical && <div className="card note amb"><p><b>Medical:</b> {s.medical}</p></div>}
+      {a.siblings.length > 0 && <div className="mut">Brothers and sisters here: {a.siblings.map((x) => `${x.name} (${classOf(x)})`).join(", ")}{a.siblingDiscount && me.school.sibling_discount > 0 && ` · gets the ${me.school.sibling_discount}% sibling discount on new bills`}</div>}
       <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
       <Guardians studentId={id} list={a.guardians} reload={reload} me={me} />
       <History studentId={id} />
-      <Documents studentId={id} list={a.documents} reload={reload} />
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>
         {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">{l.net === 0 && l.waived ? "Waived" : "Paid"}</span>}{me.can.fees && l.open > 0 && <button className="btn sm alt" onClick={() => setWaiving(l)}>Waive</button>}</td></tr>)}
@@ -209,6 +277,10 @@ export function StudentAccount({ id, me, onClose }) {
           </Form>
         </>
       )}
+      <h3 className="sub">Transport, documents and certificates</h3>
+      <Transport studentId={id} route={a.route} reload={reload} />
+      <Documents studentId={id} list={a.documents} reload={reload} />
+      <Certificates studentId={id} me={me} reload={reload} />
     </Modal>
   );
 }
@@ -257,6 +329,63 @@ export function Dues({ me }) {
   );
 }
 
+/* The children on one route. Anyone in the office can add a child or take one off. */
+function Riders({ id, routes, onClose, onChange }) {
+  const students = useLoad("/students?view=names");
+  const { run, busy, notice } = useAction();
+  const route = routes.find((r) => r.id === id);
+  const on = new Map(routes.flatMap((r) => r.riders.map((s) => [s.id, r.name])));
+  const put = (student, to) => api(`/students/${student}/route`, { method: "PUT", body: { route_id: to } });
+  const others = (students.data || []).filter((s) => s.active && !route.riders.some((r) => r.id === s.id));
+  return (
+    <Modal title={`Students on ${route.name}`} onClose={onClose}>
+      {route.riders.map((s) => <div className="row between item" key={s.id}><span><b>{s.name}</b> <span className="mut">Class {classOf(s)}</span></span>
+        <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await put(s.id, null); await onChange(); })}>Take off</button></div>)}
+      {!route.riders.length && <p className="mut">Nobody is on this route yet.</p>}
+      {notice}
+      {!students.data ? <Loading error={students.error} /> :
+        <Form button="Add to this route" onSubmit={async (f) => { await put(Number(f.student), id); await onChange(); return "Added."; }}>
+          <Field label="Add a student" name="student" required options={[["", "Choose a student"], ...others.map((s) => [s.id, `${s.name} (${classOf(s)})${on.has(s.id) ? ` · moves from ${on.get(s.id)}` : ""}`])]} />
+        </Form>}
+    </Modal>
+  );
+}
+
+/* Transport: each route has a fee for a period, and a list of the children who ride it. */
+function Routes({ owner }) {
+  const { data, error, reload } = useLoad("/routes");
+  const [billing, setBilling] = useState(null);
+  const [edit, setEdit] = useState(null);
+  const [riders, setRiders] = useState(null);
+  if (!data) return <Loading error={error} />;
+  const fields = (r = {}) => <div className="form"><Field label="Route name" name="name" defaultValue={r.name} placeholder="Route 1: Station Road" required /><Field label="Fee per period (₹)" name="fee" type="number" min="0" defaultValue={r.fee} required />
+    <Field label="Stops (optional)" name="stops" defaultValue={r.stops} placeholder="Station, Market, Temple" /><Field label="Vehicle (optional)" name="vehicle" defaultValue={r.vehicle} /></div>;
+  return (
+    <>
+      <div className="card"><h3>Transport routes</h3>
+        <div className="wrap"><table className="cards"><tbody>
+          <tr><th>Route</th><th>Fee</th><th>Students</th><th></th></tr>
+          {data.map((r) => <tr key={r.id}><td><b>{r.name}</b>{!r.active && <span className="tag amb">Closed</span>}<div className="mut">{[r.stops, r.vehicle].filter(Boolean).join(" · ")}</div></td><td data-label="Fee">{rs(r.fee)}</td><td data-label="Students"><button className="btn sm alt" onClick={() => setRiders(r.id)}>{r.students} · see or add</button></td>
+            <td>{owner && <><button className="btn sm" disabled={!r.students || !r.fee} onClick={() => setBilling(r)}>Bill a period</button> <button className="btn sm alt" onClick={() => setEdit(r)}>Change</button></>}</td></tr>)}
+        </tbody></table></div>
+        {!data.length && <p className="mut">No routes yet.{owner && " Add one below, then choose the route on each student's record."}</p>}
+        {data.length > 0 && <p className="mut">Press the number of students to see who is on a route, add a child or take one off. You can also choose the route on a child's own record.</p>}
+        {owner && <details><summary className="mut">Add a route</summary>
+          <Form button="Add route" onSubmit={async (f) => { await api("/routes", { method: "POST", body: { ...f, fee: Number(f.fee || 0) } }); await reload(); return "Added."; }}>{fields()}</Form></details>}
+      </div>
+      {edit && <Modal title={`Change ${edit.name}`} onClose={() => setEdit(null)}>
+        <Form button="Save route" reset={false} onSubmit={async (f) => { await api(`/routes/${edit.id}`, { method: "PUT", body: { ...f, fee: Number(f.fee || 0), active: f.active === "on" } }); await reload(); setEdit(null); }}>
+          {fields(edit)}<label className="check"><input type="checkbox" name="active" defaultChecked={edit.active} /> This route is running</label></Form></Modal>}
+      {riders && <Riders id={riders} routes={data} onClose={() => setRiders(null)} onChange={reload} />}
+      {billing && <Modal title={`Bill ${billing.name}`} onClose={() => setBilling(null)}>
+        <p className="mut">Adds {rs(billing.fee)} to each of the {billing.students} student(s) on this route. A period is never billed twice.</p>
+        <Form button="Bill students" reset={false} onSubmit={async (f) => `Billed ${(await api(`/routes/${billing.id}/bill`, { method: "POST", body: f })).billed} student(s).`}>
+          <div className="form"><Field label="Period" name="period" placeholder="Jan 2027" required /><Field label="Due date" name="due_date" type="date" required /></div>
+        </Form></Modal>}
+    </>
+  );
+}
+
 export function FeeStructure({ me }) {
   const { data, error, reload } = useLoad("/plans");
   const [billing, setBilling] = useState(null);
@@ -275,6 +404,7 @@ export function FeeStructure({ me }) {
           <div className="form"><Field label="Class" name="cls" required /><Field label="Fee name" name="name" placeholder="Tuition" required />
             <Field label="How often" name="frequency" options={["monthly", "quarterly", "annual"]} /><Field label="Amount per period (₹)" name="amount" type="number" min="1" required /></div>
         </Form></div>}
+      <Routes owner={owner} />
       {billing && <Modal title={`Bill ${billing.name}, Class ${billing.cls}`} onClose={() => setBilling(null)}>
         <p className="mut">Adds {rs(billing.amount)} (less each student's discount) to every student in the class. A period is never billed twice.</p>
         <Form button="Bill students" reset={false} onSubmit={async (f) => `Billed ${(await api(`/plans/${billing.id}/generate`, { method: "POST", body: f })).billed} student(s).`}>

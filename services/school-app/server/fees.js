@@ -14,7 +14,53 @@ export function addMonths(iso, n) {
 /* Whole rupees that add up exactly; the first parts carry the remainder. */
 const split = (total, parts) => Array.from({ length: parts }, (_, i) => Math.floor(total / parts) + (i < total % parts ? 1 : 0));
 
+/* Students who share a guardian with a child who joined the school before them. */
+export const siblingsAfterFirst = `SELECT DISTINCT l.student_id FROM student_guardians l JOIN students s ON s.id = l.student_id
+  WHERE l.school_id=$1 AND s.active AND EXISTS (SELECT 1 FROM student_guardians o JOIN students t ON t.id = o.student_id
+    WHERE o.guardian_id = l.guardian_id AND o.school_id = l.school_id AND t.active AND o.student_id < l.student_id)`;
+
 export function feeRoutes(api, { db }) {
+  /* ---------- transport: routes, who is on them, and billing a route ---------- */
+  api.get("/routes", async (req, res) => res.json(await db.query(`SELECT r.id, r.name, r.stops, r.fee, r.vehicle, r.active,
+      (SELECT count(*)::int FROM students s WHERE s.route_id = r.id AND s.active) AS students,
+      COALESCE((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'cls', s.cls, 'section', s.section) ORDER BY s.cls, s.name, s.id) FROM students s WHERE s.route_id = r.id AND s.active), '[]'::json) AS riders
+    FROM routes r WHERE r.school_id=$1 ORDER BY r.active DESC, r.name`, [req.user.school_id])));
+  const routeBody = (b) => [text(b.name, "Route name", { max: 60 }), text(b.stops, "Stops", { required: false, max: 300 }), whole(b.fee, "Fee", { max: 1_000_000 }), text(b.vehicle, "Vehicle", { required: false, max: 60 })];
+  api.post("/routes", can("fees"), async (req, res) => {
+    const r = routeBody(req.body);
+    if (await one(db.query, "SELECT 1 FROM routes WHERE school_id=$1 AND lower(name)=lower($2)", [req.user.school_id, r[0]])) throw new ApiError(409, "There is already a route with that name.");
+    const { id } = await one(db.query, "INSERT INTO routes (school_id, name, stops, fee, vehicle) VALUES ($1,$2,$3,$4,$5) RETURNING id", [req.user.school_id, ...r]);
+    await audit(db.query, req.user, "route.saved", "route", id, { name: r[0], fee: r[2] });
+    res.json({ ok: true, id });
+  });
+  api.put("/routes/:id", can("fees"), async (req, res) => {
+    const id = whole(req.params.id, "Route", { min: 1 });
+    const r = routeBody(req.body);
+    if (await one(db.query, "SELECT 1 FROM routes WHERE school_id=$1 AND lower(name)=lower($2) AND id<>$3", [req.user.school_id, r[0], id])) throw new ApiError(409, "There is already a route with that name.");
+    const rows = await db.query("UPDATE routes SET name=$1, stops=$2, fee=$3, vehicle=$4, active=$5 WHERE id=$6 AND school_id=$7 RETURNING id", [...r, req.body.active !== false, id, req.user.school_id]);
+    if (!rows.length) throw new ApiError(404, "Route not found.");
+    await audit(db.query, req.user, "route.saved", "route", id, { name: r[0], fee: r[2] });
+    res.json({ ok: true });
+  });
+  /* Bills one period of the route's fee to every student on it. A student already billed for that period is skipped. */
+  api.post("/routes/:id/bill", can("fees"), async (req, res) => {
+    const id = whole(req.params.id, "Route", { min: 1 });
+    const period = text(req.body.period, "Period", { max: 30 });
+    const due = date(req.body.due_date, "Due date");
+    const billed = await db.tx(async (q) => {
+      await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.user.school_id]);
+      const route = await one(q, "SELECT * FROM routes WHERE id=$1 AND school_id=$2", [id, req.user.school_id]);
+      if (!route) throw new ApiError(404, "Route not found.");
+      if (!route.fee) throw bad("Set a fee for this route first.");
+      const key = `transport|${period.toLowerCase()}`;
+      const riders = await q("SELECT s.id FROM students s WHERE s.school_id=$1 AND s.route_id=$2 AND s.active AND NOT EXISTS (SELECT 1 FROM dues d WHERE d.student_id = s.id AND d.key = $3)", [req.user.school_id, id, key]);
+      for (const s of riders) await q("INSERT INTO dues (school_id, student_id, key, title, amount, due_date) VALUES ($1,$2,$3,$4,$5,$6)", [req.user.school_id, s.id, key, `Transport · ${route.name} · ${period}`, route.fee, due]);
+      await audit(q, req.user, "route.billed", "route", id, { name: route.name, period, billed: riders.length });
+      return riders.length;
+    });
+    res.json({ billed });
+  });
+
   api.get("/plans", async (req, res) => res.json(await db.query("SELECT * FROM fee_plans WHERE school_id=$1 ORDER BY cls, name", [req.user.school_id])));
   api.post("/plans", can("fees"), async (req, res) => {
     const b = req.body;
@@ -50,8 +96,11 @@ export function feeRoutes(api, { db }) {
       const students = await q(`SELECT s.id, s.discount_percent FROM students s WHERE s.school_id=$1 AND lower(s.cls)=lower($2) AND s.active
         AND NOT EXISTS (SELECT 1 FROM dues d WHERE d.student_id = s.id AND (d.key = $3 OR starts_with(d.key, $3 || '|')))`, [req.user.school_id, plan.cls.replace(/^class\s*/i, ""), key]);
       const amounts = split(plan.amount, parts);
+      // The child of a family who joined first pays in full. Brothers and sisters after them get the school's sibling discount, if it is more than their own.
+      const { sibling_discount: sibling } = await one(q, "SELECT sibling_discount FROM schools WHERE id=$1", [req.user.school_id]);
+      const younger = sibling ? new Set((await q(siblingsAfterFirst, [req.user.school_id])).map((r) => r.student_id)) : new Set();
       for (const s of students) {
-        const discounts = split(Math.floor((plan.amount * s.discount_percent) / 100), parts);
+        const discounts = split(Math.floor((plan.amount * Math.max(s.discount_percent, younger.has(s.id) ? sibling : 0)) / 100), parts);
         for (let i = 0; i < parts; i++) {
           await q(`INSERT INTO dues (school_id, student_id, plan_id, key, title, amount, discount, due_date) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
             [req.user.school_id, s.id, plan.id, parts === 1 ? key : `${key}|${i + 1}`,
@@ -109,7 +158,7 @@ export function feeRoutes(api, { db }) {
     const to = req.query.to ? date(req.query.to, "To date") : today();
     res.json({
       from, to,
-      heads: await db.query(`SELECT COALESCE(p.name, CASE WHEN d.key = 'opening' THEN 'Pending from before' ELSE 'Other' END) AS name,
+      heads: await db.query(`SELECT COALESCE(p.name, CASE WHEN d.key = 'opening' THEN 'Pending from before' WHEN d.key LIKE 'transport|%' THEN 'Transport' ELSE 'Other' END) AS name,
           sum(d.amount - d.discount - d.waived)::int AS billed, sum(d.waived)::int AS waived
         FROM dues d LEFT JOIN fee_plans p ON p.id = d.plan_id WHERE d.school_id=$1 GROUP BY 1 ORDER BY 2 DESC`, [req.user.school_id]),
       collected: await db.query(`SELECT date, mode, sum(amount)::int AS total FROM payments

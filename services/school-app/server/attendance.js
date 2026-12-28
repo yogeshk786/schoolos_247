@@ -9,6 +9,8 @@ const DECISIONS = ["approved", "rejected", "clarify"];
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const clock = () => new Intl.DateTimeFormat("en-GB", { timeZone: process.env.SCHOOL_TZ || "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+/* A child is only called short of attendance once this many days have been marked for them in the month. One absent day is not a pattern. */
+export const ENOUGH_DAYS = 5;
 export const isMonth = (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || ""));
 
 /*
@@ -53,7 +55,7 @@ export function attendanceRoutes(api, { db, after }) {
     const { attendance_minimum: minimum } = await one(db.query, "SELECT attendance_minimum FROM schools WHERE id=$1", [req.user.school_id]);
     let students = await attendanceReport(db.query, req.user.school_id, month);
     if (req.user.role === "teacher") students = students.filter(await teaches(db.query, req.user));
-    res.json({ month, minimum, students: students.map((s) => ({ ...s, short: s.percent !== null && s.percent < minimum })) });
+    res.json({ month, minimum, enough: ENOUGH_DAYS, students: students.map((s) => ({ ...s, short: s.counted >= ENOUGH_DAYS && s.percent < minimum })) });
   });
 
   /*
