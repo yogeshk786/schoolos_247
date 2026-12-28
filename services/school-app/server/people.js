@@ -1,6 +1,7 @@
 /* Students, their families, the school's structure, staff logins and the activity log. */
 import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassword, tempPassword } from "./util.js";
 import { ROLES, can, teaches, audit } from "./access.js";
+import { SCHEMA } from "./db.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
 const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email", "medical", "admitted_on"];
@@ -63,6 +64,9 @@ async function linkGuardian(q, schoolId, studentId, f) {
            ON CONFLICT (student_id, guardian_id) DO UPDATE SET is_primary = TRUE`, [schoolId, studentId, guardian.id]);
 }
 
+/* The student's own number, made inside the database so two people adding students at once can never get the same one. */
+const enrolmentNo = async (q, schoolId, joined) => (await one(q, `SELECT ${SCHEMA}.next_enrolment($1::int, $2::text) AS no`, [schoolId, joined || today()])).no;
+
 /* A school that has set a prefix gets the next number by itself when the admission number is left empty. */
 async function nextAdmissionNo(q, schoolId) {
   for (let tries = 0; tries < 50; tries++) {
@@ -80,9 +84,10 @@ export async function createStudent(q, user, body) {
   if (!f.admitted_on && f.status === "active") f.admitted_on = today(); // needed later for a transfer certificate
   const duplicate = await findDuplicate(q, user.school_id, f);
   if (duplicate) throw new ApiError(409, `${duplicate.name} is already in Students with the same ${duplicate.by === "admission_no" ? "admission number" : "name, class and phone"}.`);
-  const { id } = await one(q, `INSERT INTO students (school_id, ${FIELDS.join(", ")}, active, share_token)
-    VALUES (${Array.from({ length: FIELDS.length + 3 }, (_, i) => `$${i + 1}`).join(",")}) RETURNING id`,
-    [user.school_id, ...FIELDS.map((k) => f[k]), f.status === "active", token()]);
+  const enrolment = f.status === "applicant" ? "" : await enrolmentNo(q, user.school_id, f.admitted_on);
+  const { id } = await one(q, `INSERT INTO students (school_id, ${FIELDS.join(", ")}, active, share_token, enrolment_no)
+    VALUES (${Array.from({ length: FIELDS.length + 4 }, (_, i) => `$${i + 1}`).join(",")}) RETURNING id`,
+    [user.school_id, ...FIELDS.map((k) => f[k]), f.status === "active", token(), enrolment]);
   await linkGuardian(q, user.school_id, id, f);
   await audit(q, user, "student.created", "student", id, { name: f.name, cls: f.cls });
   return id;
@@ -102,6 +107,8 @@ async function updateStudent(q, user, id, body) {
   }
   await q(`UPDATE students SET ${FIELDS.map((k, i) => `${k}=$${i + 1}`).join(", ")}, active=$${FIELDS.length + 1} WHERE id=$${FIELDS.length + 2}`,
     [...FIELDS.map((k) => f[k]), f.status === "active", id]);
+  // An applicant who is taken in gets a number then. Once given, a number never changes.
+  if (!current.enrolment_no && f.status !== "applicant") await q("UPDATE students SET enrolment_no=$1 WHERE id=$2", [await enrolmentNo(q, user.school_id, f.admitted_on), id]);
   if ("parent" in changed || "phone" in changed) {
     // A new parent name or phone has not been checked yet, so the old verified link goes.
     await q("DELETE FROM student_guardians WHERE student_id=$1 AND school_id=$2 AND is_primary", [id, user.school_id]);
@@ -119,15 +126,18 @@ export function peopleRoutes(api, { db, accounts }) {
       if (req.query.view === "names") return res.json(await db.query("SELECT id, name, cls, section, active FROM students WHERE school_id=$1 ORDER BY cls, name, id", [req.user.school_id]));
       const list = await accounts(req.user.school_id);
       if (req.query.view !== "owing") return res.json(list);
-      const keep = ["id", "name", "cls", "section", "parent", "phone", "active", "balance", "overdue", "daysLate", "oldestDue"];
+      const keep = ["id", "name", "cls", "section", "parent", "phone", "active", "balance", "overdue", "daysLate", "oldestDue", "enrolment_no", "photo_id"];
       return res.json(list.filter((s) => s.balance > 0).map((s) => Object.fromEntries(keep.map((k) => [k, s[k]]))));
     }
     // Teachers get their own classes only, with no fee or contact details.
     const mine = await teaches(db.query, req.user);
-    const rows = await db.query("SELECT id, name, cls, section, parent, admission_no, status, active, medical FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [req.user.school_id]);
+    const rows = await db.query("SELECT id, name, cls, section, parent, admission_no, enrolment_no, photo_id, status, active, medical FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [req.user.school_id]);
     res.json(rows.filter(mine));
   });
-  api.post("/students", async (req, res) => res.json({ id: await db.tx((q) => createStudent(q, req.user, req.body)) }));
+  api.post("/students", async (req, res) => {
+    const id = await db.tx((q) => createStudent(q, req.user, req.body));
+    res.json({ id, enrolment_no: (await one(db.query, "SELECT enrolment_no FROM students WHERE id=$1", [id])).enrolment_no });
+  });
   /* Which transport route a student is on. Null takes them off transport. */
   api.put("/students/:id/route", async (req, res) => {
     const id = whole(req.params.id, "Student", { min: 1 });
@@ -238,6 +248,20 @@ export function peopleRoutes(api, { db, accounts }) {
   });
 
   /* ---------- classes, sections and subjects ---------- */
+  /* Every class with its sections, and every subject in use, for the lists people pick from. A teacher gets the classes they teach.
+     A subject used once, in an exam, the timetable, the syllabus or homework, is in the list from then on. */
+  api.get("/lists", async (req, res) => {
+    const sid = [req.user.school_id];
+    const mine = req.user.role === "teacher" ? await teaches(db.query, req.user) : () => true;
+    const classes = await db.query("SELECT cls, section FROM classes WHERE school_id=$1 UNION SELECT cls, section FROM students WHERE school_id=$1 AND active", sid);
+    const names = await db.query(`SELECT name FROM subjects WHERE school_id=$1 UNION SELECT subject FROM exam_subjects WHERE school_id=$1 UNION SELECT subject FROM timetable WHERE school_id=$1
+      UNION SELECT subject FROM topics WHERE school_id=$1 UNION SELECT subject FROM homework WHERE school_id=$1 AND NOT withdrawn UNION SELECT subject FROM subject_teachers WHERE school_id=$1`, sid);
+    const order = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+    res.json({
+      classes: classes.filter(mine).sort((a, b) => order(a.cls, b.cls) || order(a.section, b.section)),
+      subjects: [...new Map(names.map((n) => [n.name.toLowerCase(), n.name])).values()].sort(order),
+    });
+  });
   api.get("/structure", async (req, res) => {
     const sid = [req.user.school_id];
     res.json({

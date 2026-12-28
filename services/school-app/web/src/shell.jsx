@@ -13,6 +13,7 @@ const ICONS = {
   Attendance: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M9 14l2 2 4-4",
   Leave: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M10 13l4 4M14 13l-4 4",
   Homework: "M6 4h12v16H6zM9 8h6M9 12h6M9 16h3",
+  Seating: "M4 5h16M5 9h4v3H5zM10 9h4v3h-4zM15 9h4v3h-4zM5 15h4v3H5zM10 15h4v3h-4zM15 15h4v3h-4z",
   "Online tests": "M5 4h14v16H5zM8.5 9l1.5 1.5L12.5 8M8.5 15l1.5 1.5 2.5-2.5M15 9.5h1.5M15 15.5h1.5",
   "Parent messages": "M4 5h12v8H9l-3 3v-3H4zM18 9h2v8h-2v3l-3-3h-5",
   Analytics: "M4 19h16M6 15l4-5 3 3 5-7M18 6h-3M18 6v3",
@@ -49,7 +50,7 @@ const ICONS = {
 };
 export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
-const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Online tests"]],
+const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Seating", "Online tests"]],
   ["Finance", ["Fee structure", "Pending fees", "Store", "Expenses", "Payroll", "Reports"]], ["Communication", ["Notices", "Parent messages", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
@@ -57,7 +58,7 @@ export const HELP = {
   Channels: "Connect your school's own WhatsApp Business, SMS and email, so messages go out by themselves.",
   Automations: "Switch on the work you want done by itself. Anything left off waits for your approval on Home.",
   "Collect fee": "Find the student, type the amount the parent gave, choose how they paid, then save.",
-  Students: "Press Open to see a student's fees and parents. Use the buttons at the top to add students.",
+  Students: "Press Open to see a student's exam results, fees and parents. Use the buttons at the top to add students.",
   Admissions: "Parents who asked about admission. Note each call so nobody is forgotten.",
   Attendance: "Everyone starts as Present. Tap Absent for children who did not come, then press Save attendance.",
   Leave: "Requests from parents. Press Approve or Refuse.",
@@ -71,6 +72,7 @@ export const HELP = {
   Messages: "Messages ready to send on WhatsApp.",
   Activity: "Who changed what, and when.",
   Settings: "Choose a topic. Each topic saves by itself.",
+  Seating: "Who sits where in each exam room. Classmates are kept apart, and the seat is printed on the hall ticket.",
   "Online tests": "Multiple-choice tests that students take from the parent app. They are marked by themselves.",
   "Parent messages": "What parents have written from the parent app, and your replies. One conversation is about one child.",
   Analytics: "The school's figures over time: money, attendance, admissions and exam results.",

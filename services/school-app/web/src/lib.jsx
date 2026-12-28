@@ -331,6 +331,21 @@ export async function toUpload(file) {
   return { name: file.name, mime: "application/pdf", data: await base64(file) };
 }
 
+/* A student's photo: cut to passport shape around the middle, a little above centre where a face is, and made small. */
+export async function toPhoto(file) {
+  const img = await createImageBitmap(file).catch(() => null);
+  if (!img) throw new Error("That picture could not be opened. Choose a JPG or PNG photo.");
+  const [w, h] = [400, 500];
+  const cut = Math.min(img.width / w, img.height / h);
+  const canvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, (img.width - w * cut) / 2, (img.height - h * cut) * 0.35, w * cut, h * cut, 0, 0, w, h);
+  const data = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+  return { name: "photo.jpg", mime: "image/jpeg", data };
+}
+
 /* Sends one file to be kept with a record. */
 export const attach = async (kind, refId, file, label = "") => {
   const ready = await toUpload(file);

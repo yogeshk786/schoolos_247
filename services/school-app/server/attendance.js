@@ -18,7 +18,7 @@ export const isMonth = (v) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(v || ""));
  * A day of approved leave (excused) is left out of the percentage, so it does not count against the child.
  */
 export async function attendanceReport(q, schoolId, month) {
-  const students = await q("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [schoolId]);
+  const students = await q("SELECT id, name, cls, section, parent, admission_no, enrolment_no FROM students WHERE school_id=$1 AND active ORDER BY cls, section, name", [schoolId]);
   const rows = await q(`SELECT student_id, count(*) FILTER (WHERE status IN ('present','late'))::int AS present, count(*) FILTER (WHERE status='absent')::int AS absent,
       count(*) FILTER (WHERE status='late')::int AS late, count(*) FILTER (WHERE status='excused')::int AS excused
     FROM attendance WHERE school_id=$1 AND date LIKE $2 GROUP BY student_id`, [schoolId, `${month}-%`]);

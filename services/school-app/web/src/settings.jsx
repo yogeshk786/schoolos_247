@@ -1,10 +1,11 @@
 /* Settings: one topic at a time. The list on the left picks the topic, and each topic saves by itself. */
+import { ClassField, SectionsField, SubjectField, STANDARD } from "./pick.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api, useLoad, useAction, Form, Field, Loading, byClass, classOf } from "./lib.jsx";
 
 const SECTIONS = [
   { key: "school", group: "School", needs: "setup", title: "School profile", about: "Your school's name and contact details. They are printed on receipts, report cards, certificates and messages to parents." },
-  { key: "admissions", group: "School", needs: "setup", title: "Admissions", about: "How a new student gets an admission number." },
+  { key: "admissions", group: "School", needs: "setup", title: "Admissions", about: "Every student gets an enrolment number by itself: there is nothing to set. These boxes are for your own register number, if you keep one." },
   { key: "fees", group: "School", needs: "setup", title: "Fees", about: "How parents pay you, and the discount for brothers and sisters." },
   { key: "attendance", group: "School", needs: "setup", title: "Attendance", about: "When attendance closes for the day, and how much attendance a student needs." },
   { key: "exams", group: "School", needs: "setup", title: "Exams and grades", about: "The grades printed on report cards." },
@@ -56,11 +57,11 @@ function Admissions({ me, onChange }) {
   const [next, setNext] = useState(String(me.school.admission_next || 1));
   return (
     <SchoolForm me={me} onChange={onChange}>
-      <Setting label="Admission numbers start with" hint="For example GV/2027/. Leave it empty to type each admission number yourself." name="admission_prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="GV/2027/" maxLength="20" />
-      <Setting label="Next number" hint="The next student you add gets this number. It goes up by one each time." name="admission_next" type="number" min="1" inputMode="numeric" value={next} onChange={(e) => setNext(e.target.value)} />
+      <Setting label="Your register numbers start with" hint="Only if your school keeps its own register numbers, for example GV/2027/. Leave it empty if you do not." name="admission_prefix" value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="GV/2027/" maxLength="20" />
+      <Setting label="Next number" hint="The next student you add gets this register number. It goes up by one each time." name="admission_next" type="number" min="1" inputMode="numeric" value={next} onChange={(e) => setNext(e.target.value)} />
       <p className="setnote">{prefix.trim()
         ? <>The next student you add will get <b>{prefix.trim()}{String(next || 1).padStart(4, "0")}</b>.</>
-        : "Admission numbers are typed by hand for each student."}</p>
+        : "The enrolment number is given by the app. A register number of your own can be typed on each student, or left empty."}</p>
     </SchoolForm>
   );
 }
@@ -131,7 +132,8 @@ function Classes() {
       </div>
       <div className="card setcard"><h3>Add a class</h3>
         <Form button="Add class" onSubmit={async (f) => { await api("/classes", { method: "POST", body: { ...f, capacity: Number(f.capacity || 0) } }); await reload(); return "Added."; }}>
-          <div className="form"><Field label="Class" name="cls" required /><Field label="Sections (for example A, B)" name="sections" /><Field label="Seats in each section (optional)" name="capacity" type="number" min="0" max="5000" /></div>
+          <div className="form"><ClassField required /><Field label="Seats in each section (optional)" name="capacity" type="number" min="0" max="5000" /></div>
+          <SectionsField />
         </Form></div>
       <p className="setnote">Seats are compared with admission enquiries on the <a href="#/Admissions">Admissions</a> page.</p>
     </>
@@ -145,7 +147,7 @@ function Subjects() {
     <div className="card setcard">
       <div className="row">{data.subjects.map((s) => <span className="tag plain" key={s.id}>{s.name}</span>)}</div>
       {!data.subjects.length && <p className="mut">No subjects yet.</p>}
-      <Form button="Add subject" onSubmit={async (f) => { await api("/subjects", { method: "POST", body: f }); await reload(); return "Added."; }}><Field label="New subject" name="name" required /></Form>
+      <Form button="Add subject" onSubmit={async (f) => { await api("/subjects", { method: "POST", body: f }); await reload(); return "Added."; }}><SubjectField label="New subject" name="name" required skip={data.subjects.map((s) => s.name)} /></Form>
     </div>
   );
 }
@@ -172,7 +174,7 @@ function Promote({ names, year, onDone }) {
   return (
     <div className="card setcard">
       <p className="mut">Every student moves up one class in a single step. Fees, marks and attendance stay with each student. A class that moves to nothing has finished school: its students become "Passed out".</p>
-      <div className="form">{names.map((c) => <label key={c}>Class {c} moves to<input value={moves[c] ?? ""} placeholder="Nothing: passed out" onChange={(e) => { setMoves({ ...moves, [c]: e.target.value }); setPreview(null); }} /></label>)}
+      <div className="form">{names.map((c) => <label key={c}>Class {c} moves to<select value={moves[c] ?? ""} onChange={(e) => { setMoves({ ...moves, [c]: e.target.value }); setPreview(null); }}><option value="">Nothing: passed out</option>{[...new Set([...STANDARD, ...names, moves[c]].filter(Boolean))].map((x) => <option key={x} value={x}>Class {x}</option>)}</select></label>)}
         <label>New academic year<input value={next} placeholder={year ? `Now ${year}` : "2027-28"} onChange={(e) => setNext(e.target.value)} /></label></div>
       {notice}
       {!preview && <button className="btn alt" disabled={busy} onClick={() => run(async () => { setPreview((await send(true)).moves); })}>Check before moving</button>}

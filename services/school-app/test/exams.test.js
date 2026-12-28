@@ -198,5 +198,6 @@ test("a parent gets the same report card as the school prints, only after publis
   const printed = (await owner(`/exams/${exam}/report-cards`)).body.cards[0];
   const r = seen.results[0];
   assert.deepEqual([r.total, r.max, r.percent, r.grade, r.attendance, r.since], [printed.total, printed.max, printed.percent, printed.grade, printed.attendance, "2026-04-01"]);
-  assert.deepEqual([r.total, r.attendance, seen.student], [40, { days: 2, present: 1 }, { parent: "Mr P", admission_no: "A-1" }]);
+  assert.deepEqual([r.total, r.attendance, seen.student], [40, { days: 2, present: 1 }, { parent: "Mr P", admission_no: "A-1", enrolment_no: printed.enrolment_no }]);
+  assert.match(printed.enrolment_no, /^\d{7}$/);
 });

@@ -1,5 +1,6 @@
 /* Online tests. A teacher writes multiple-choice questions and gives the test to a class.
    Each student takes it once from the parent app, against the clock, and sees the marks at once. */
+import { SectionField, SubjectField } from "./pick.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api, useLoad, useAction, Modal, Loading, nice, classOf } from "./lib.jsx";
 
@@ -17,10 +18,9 @@ function Maker({ lists, onClose, onSaved }) {
   return (
     <Modal title="Write a test" onClose={onClose}>
       <div className="form">
-        <label>Class<select value={f.cls} onChange={set("cls")}>{lists.classes.map((c) => <option key={c} value={c}>Class {c}</option>)}</select></label>
-        <label>Section (empty: every section)<input value={f.section} onChange={set("section")} maxLength="12" placeholder="A" /></label>
-        <label>Subject<input value={f.subject} onChange={set("subject")} list="quiz-subjects" required maxLength="60" /></label>
-        <datalist id="quiz-subjects">{lists.subjects.map((s) => <option key={s} value={s} />)}</datalist>
+        <label>Class<select value={f.cls} onChange={(e) => setF({ ...f, cls: e.target.value, section: "" })}>{lists.classes.map((c) => <option key={c} value={c}>Class {c}</option>)}</select></label>
+        <SectionField key={f.cls} cls={f.cls} none="Every section" only onPick={(section) => setF((x) => ({ ...x, section }))} />
+        <SubjectField value={f.subject} onPick={(subject) => setF((x) => ({ ...x, subject }))} required />
         <label>Name of the test<input value={f.title} onChange={set("title")} required maxLength="100" placeholder="Fractions quiz" /></label>
         <label>Minutes allowed<input type="number" min="1" max="180" value={f.minutes} onChange={set("minutes")} /></label>
         <label>Last day to take it (optional)<input type="date" value={f.closes_on} onChange={set("closes_on")} /></label>

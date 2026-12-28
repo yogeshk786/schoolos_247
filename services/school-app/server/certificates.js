@@ -29,10 +29,10 @@ export function certificateRoutes(api, { db, account }) {
     if (extra.left_on > today()) throw bad("The date of leaving cannot be in the future.");
     const made = await db.tx(async (q) => {
       await q("SELECT id FROM schools WHERE id=$1 FOR UPDATE", [req.user.school_id]); // serial numbers are given one at a time
-      const s = await one(q, "SELECT id, name, cls, section, parent, dob, admission_no, admitted_on FROM students WHERE id=$1 AND school_id=$2", [id, req.user.school_id]);
+      const s = await one(q, "SELECT id, name, cls, section, parent, dob, admission_no, enrolment_no, admitted_on FROM students WHERE id=$1 AND school_id=$2", [id, req.user.school_id]);
       if (!s) throw new ApiError(404, "Student not found.");
       const school = await one(q, "SELECT academic_year FROM schools WHERE id=$1", [req.user.school_id]);
-      const details = { name: s.name, cls: s.cls, section: s.section, parent: s.parent, dob: s.dob, admission_no: s.admission_no, admitted_on: s.admitted_on, academic_year: school.academic_year, ...extra };
+      const details = { name: s.name, cls: s.cls, section: s.section, parent: s.parent, dob: s.dob, admission_no: s.admission_no, enrolment_no: s.enrolment_no, admitted_on: s.admitted_on, academic_year: school.academic_year, ...extra };
       // A transfer certificate says whether fees are cleared; it is not refused if they are not.
       if (kind === "transfer") details.pending = (await account(q, req.user.school_id, id)).balance;
       const { serial } = await one(q, "SELECT COALESCE(max(serial), 0) + 1 AS serial FROM certificates WHERE school_id=$1 AND kind=$2", [req.user.school_id, kind]);

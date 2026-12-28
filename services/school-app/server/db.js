@@ -2,7 +2,7 @@
  * Tables live in their own schema so that Supabase's public REST API cannot reach them.
  * Every query names the schema itself: a pooled connection does not keep session settings.
  */
-const SCHEMA = "school_app";
+export const SCHEMA = "school_app";
 
 const TABLES = `
 CREATE TABLE IF NOT EXISTS schools (
@@ -225,6 +225,22 @@ CREATE INDEX IF NOT EXISTS orders_school ON orders (school_id, created_at);
 CREATE TABLE IF NOT EXISTS order_lines (
   school_id INTEGER NOT NULL REFERENCES schools(id), order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE, product_id INTEGER NOT NULL REFERENCES products(id),
   name TEXT NOT NULL, kind TEXT NOT NULL, qty INTEGER NOT NULL CHECK (qty > 0), price INTEGER NOT NULL, vendor_id INTEGER REFERENCES vendors(id), commission INTEGER NOT NULL DEFAULT 0);
+/* Enrolment numbers: how many have been given in each school year. The numbers themselves are made by next_enrolment, further down. */
+CREATE TABLE IF NOT EXISTS enrolment_counters (school_id INTEGER NOT NULL REFERENCES schools(id), year INTEGER NOT NULL, last INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (school_id, year));
+/* Exam seating: the school's rooms, each plan with its rooms as they were on the day, and who sits where. Row 1 is the front row. */
+CREATE TABLE IF NOT EXISTS exam_rooms (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, rows INTEGER NOT NULL, cols INTEGER NOT NULL, per_desk INTEGER NOT NULL DEFAULT 1,
+  door TEXT NOT NULL DEFAULT 'right', missing TEXT NOT NULL DEFAULT '[]', active BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE IF NOT EXISTS seating_plans (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), title TEXT NOT NULL, created_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS seating_exams (
+  school_id INTEGER NOT NULL REFERENCES schools(id), plan_id INTEGER NOT NULL REFERENCES seating_plans(id) ON DELETE CASCADE, exam_id INTEGER PRIMARY KEY REFERENCES exams(id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS seating_plan_rooms (
+  school_id INTEGER NOT NULL REFERENCES schools(id), plan_id INTEGER NOT NULL REFERENCES seating_plans(id) ON DELETE CASCADE, room_id INTEGER NOT NULL REFERENCES exam_rooms(id), seq INTEGER NOT NULL,
+  name TEXT NOT NULL, rows INTEGER NOT NULL, cols INTEGER NOT NULL, per_desk INTEGER NOT NULL, door TEXT NOT NULL, missing TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (plan_id, room_id));
+CREATE TABLE IF NOT EXISTS seating_seats (
+  school_id INTEGER NOT NULL REFERENCES schools(id), plan_id INTEGER NOT NULL REFERENCES seating_plans(id) ON DELETE CASCADE, room_id INTEGER NOT NULL, row_no INTEGER NOT NULL, pos INTEGER NOT NULL,
+  student_id INTEGER NOT NULL REFERENCES students(id), PRIMARY KEY (plan_id, room_id, row_no, pos), UNIQUE (plan_id, student_id));
 /* Which parent has opened which notice. */
 CREATE TABLE IF NOT EXISTS notice_reads (
   notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE, guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
@@ -336,6 +352,48 @@ DO $$ DECLARE s RECORD; g INTEGER; BEGIN
     INSERT INTO student_guardians (school_id, student_id, guardian_id, is_primary) VALUES (s.school_id, s.id, g, TRUE);
   END LOOP;
 END $$;
+/* A student's photo is a file of its own kind, one for each student. */
+ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_id INTEGER REFERENCES ${SCHEMA}.files(id) ON DELETE SET NULL;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = '${SCHEMA}.files'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%photo%') THEN
+    ALTER TABLE ${SCHEMA}.files DROP CONSTRAINT IF EXISTS files_kind_check;
+    ALTER TABLE ${SCHEMA}.files ADD CONSTRAINT files_kind_check CHECK (kind IN ('student','leave','homework','notice','photo'));
+  END IF;
+END $$;
+/*
+ * Enrolment numbers. Every student gets one, made here and nowhere else, and it never changes:
+ *   26 0137 4  =  the school year they joined (April 2026 to March 2027), their turn in that year, and a check digit.
+ * The check digit (Luhn, as on bank cards) catches any one wrong digit and nearly any two swapped, so a slip rarely turns into another student's number.
+ * Turns are counted by the two digits that are printed, so a joining date mistyped as 1926 or 0026 still cannot repeat a number given in 2026.
+ * This also runs when the app starts, so a date it cannot read counts as today and never stops the app from opening.
+ */
+ALTER TABLE students ADD COLUMN IF NOT EXISTS enrolment_no TEXT NOT NULL DEFAULT '';
+CREATE OR REPLACE FUNCTION ${SCHEMA}.next_enrolment(p_school INTEGER, p_joined TEXT) RETURNS TEXT LANGUAGE plpgsql SET search_path = ${SCHEMA} AS $$
+DECLARE
+  joined TEXT := CASE WHEN p_joined ~ '^[0-9][0-9][0-9][0-9]-(0[1-9]|1[0-2])-' THEN p_joined ELSE to_char(now() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') END;
+  school_year INTEGER := (substr(joined, 1, 4)::int - CASE WHEN substr(joined, 6, 2)::int < 4 THEN 1 ELSE 0 END + 100) % 100;
+  turn INTEGER;
+  body TEXT;
+  digit INTEGER;
+  total INTEGER := 0;
+BEGIN
+  INSERT INTO enrolment_counters AS c (school_id, year, last) VALUES (p_school, school_year, 1)
+    ON CONFLICT (school_id, year) DO UPDATE SET last = c.last + 1 RETURNING c.last INTO turn;
+  body := lpad(school_year::text, 2, '0') || lpad(turn::text, GREATEST(4, length(turn::text)), '0');
+  FOR i IN 1..length(body) LOOP
+    digit := substr(body, length(body) - i + 1, 1)::int;
+    IF i % 2 = 1 THEN digit := digit * 2; IF digit > 9 THEN digit := digit - 9; END IF; END IF;
+    total := total + digit;
+  END LOOP;
+  RETURN body || ((10 - total % 10) % 10)::text;
+END $$;
+/* Students who were here before numbers began get theirs in the order they joined. An applicant gets one when they are admitted. */
+DO $$ DECLARE s RECORD; BEGIN
+  FOR s IN SELECT id, school_id, admitted_on FROM students WHERE enrolment_no = '' AND status <> 'applicant' ORDER BY school_id, (admitted_on = ''), admitted_on, id LOOP
+    UPDATE students SET enrolment_no = next_enrolment(s.school_id, s.admitted_on) WHERE id = s.id;
+  END LOOP;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS students_enrolment ON students (school_id, enrolment_no) WHERE enrolment_no <> '';
 `;
 
 const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "dues", "payments", "leads", "messages", "attendance",
@@ -343,7 +401,8 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "lead_events", "leave_requests", "adjustments", "notices",
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
   "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions",
-  "periods", "timetable", "topics", "topic_done", "staff_attendance", "staff_leave", "payroll", "expenses", "budgets", "threads", "thread_messages", "quizzes", "quiz_questions", "quiz_attempts", "vendors", "products", "orders", "order_lines"];
+  "periods", "timetable", "topics", "topic_done", "staff_attendance", "staff_leave", "payroll", "expenses", "budgets", "threads", "thread_messages", "quizzes", "quiz_questions", "quiz_attempts", "vendors", "products", "orders", "order_lines",
+  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

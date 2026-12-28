@@ -395,3 +395,50 @@ h2 .count{height:auto;padding:1px 8px;font-size:12.5px;font-weight:600;backgroun
 /* The store: a number with a button on each side. */
 .stepper{flex-wrap:nowrap;gap:6px}.stepper b{min-width:22px;text-align:center}.stepper .btn{min-width:34px;padding:3px 0}label.sub{margin-top:14px}
 .written{font-size:14.5px;line-height:1.65;margin:8px 0 12px;max-width:760px}.card.note:not(.amb){box-shadow:none;background:var(--hover)}.card.note b{display:block;margin-bottom:4px}
+
+/* Picking from a list: one list, or several boxes to tick in a list that scrolls. */
+.picker>input{margin:-4px 0 10px}.filters .picker label{margin:0}.filters .picker>input{margin:0;width:180px}.filters .picker{display:flex;gap:8px}
+.picklist{border:0;padding:0;margin:0 0 12px;min-width:0}.picklist legend{font-size:13px;font-weight:500;color:var(--mut);padding:0;margin-bottom:4px}
+.scrollbox{max-height:176px;overflow-y:auto;border:1px solid var(--line);border-radius:var(--rc);background:var(--field);padding:4px 10px}
+.scrollbox label.check{margin:0;padding:5px 0;color:var(--ink);align-items:center;cursor:pointer}.scrollbox label.check input{margin:0}.scrollbox label.inner{padding-left:26px}
+.picklist>p{margin:4px 0 0;font-size:12.5px}.picklist>p:empty{display:none}
+.markrow{flex-wrap:nowrap;min-height:36px}.markrow label.inline input{width:84px;padding:4px 8px}.addone{margin-top:8px;flex-wrap:nowrap}.addone input{max-width:240px}.letters .btn{min-width:38px}
+
+/* A student's page: photo and number first. */
+.modal>div:has(.profile){width:min(800px,100%)}
+.profile{display:flex;gap:18px;align-items:flex-start;margin:6px 0 14px}.profile .about{flex:1;min-width:0;display:grid;gap:3px}.profile .medical{margin:4px 0 0}
+.photobox{flex:none;width:132px;text-align:center}.photobox img,.nophoto{display:grid;place-items:center;width:120px;height:150px;margin:0 auto 8px;object-fit:cover;border:1px solid var(--line);border-radius:var(--rc);background:var(--hover);color:var(--mut);font-size:30px;font-weight:600}
+.photobox .row{justify-content:center;gap:6px}
+.enrol .num{display:block;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+img.face{object-fit:cover;object-position:50% 20%}.named{display:flex;gap:10px;align-items:center}.named small,.childhead span.mut{display:block;font-size:12px;color:var(--mut);font-weight:400;font-variant-numeric:tabular-nums}
+.childhead{display:flex;gap:12px;align-items:center;margin-bottom:14px}.childhead h2{margin:0}.childhead .face{width:48px;height:48px;font-size:16px}
+.examrow{border-bottom:1px solid var(--line);padding:4px 0}.examrow:last-child{border:0}.examrow summary{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;list-style:none}.examrow summary::-webkit-details-marker{display:none}
+.examrow summary>span:first-child::before{content:"";display:inline-block;width:6px;height:6px;margin-right:9px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);vertical-align:2px}.examrow[open] summary>span:first-child::before{transform:rotate(45deg)}
+.ticketrow{display:flex;gap:14px;align-items:flex-start}.ticketrow>div{flex:1;min-width:0}.ticketphoto{width:84px;height:105px;object-fit:cover;border:1px solid var(--line);border-radius:4px;flex:none}
+
+/* An exam room from above. The wall runs all round; the door and the windows are cut into it; desks stand in rows with a chair behind each seat. */
+.roomwrap{overflow-x:auto;padding:6px 4px 10px;flex:1;min-width:0}
+.room{--wall:color-mix(in srgb,var(--ink) 42%,var(--line));--edge:color-mix(in srgb,var(--ink) 26%,var(--line));position:relative;width:max-content;min-width:min(100%,460px);margin:0 auto;border:5px solid var(--wall);border-radius:3px;background:var(--bg);padding:0 58px 26px}
+.roomfront{display:grid;justify-items:center;gap:16px;margin-bottom:26px}
+.blackboard{width:min(62%,440px);text-align:center;background:#23423a;color:#e3ede9;border:3px solid #8a6f52;border-top:0;border-radius:0 0 4px 4px;font-size:12px;padding:6px 0 5px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.teacherdesk{justify-self:center;width:112px;text-align:center;border:1px solid var(--edge);border-radius:4px;background:var(--card);font-size:12px;color:var(--mut);padding:7px 0}
+.door-right .teacherdesk{transform:translateX(-90px)}.door-left .teacherdesk{transform:translateX(90px)}
+.room .door{position:absolute;top:34px;width:46px;height:46px;font-size:11px;color:var(--mut);display:grid;place-items:center}
+.room .door::before{content:"";position:absolute;top:0;width:5px;height:100%;background:var(--card)}.room .door::after{content:"";position:absolute;inset:0;border:1px dashed var(--edge);border-top:3px solid var(--wall)}
+.door-right .door{right:-5px}.door-right .door::before{right:0}.door-right .door::after{border-right:0;border-bottom-left-radius:46px}
+.door-left .door{left:-5px}.door-left .door::before{left:0}.door-left .door::after{border-left:0;border-bottom-right-radius:46px}
+.windows{position:absolute;top:30px;bottom:30px;width:5px;display:flex;flex-direction:column;justify-content:space-around}.windows i{height:38px;background:#9ec9ee;print-color-adjust:exact;-webkit-print-color-adjust:exact}.door-right .windows{left:-5px}.door-left .windows{right:-5px}
+.deskrow{position:relative;display:flex;justify-content:center;gap:22px;margin-top:16px}.rowname{position:absolute;left:-34px;top:13px;font-size:12.5px;font-weight:600;color:var(--mut)}
+.desk{display:flex;border:0;background:none;padding:0}.seat{display:flex;flex-direction:column;align-items:center;width:84px;border:0;background:none;padding:0;color:inherit;font:inherit}
+.seat .place{display:grid;place-content:center;justify-items:center;width:100%;height:46px;background:var(--card);border:1px solid var(--edge);border-left-width:0;line-height:1.25}
+.desk .seat:first-child .place{border-left-width:1px;border-radius:5px 0 0 5px}.desk .seat:last-child .place{border-radius:0 5px 5px 0}.desk .seat:only-child .place{border-radius:5px}
+.seat b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}.seat small{font-size:11px;color:var(--mut)}
+.chair{width:36px;height:10px;margin-top:4px;border:1px solid var(--edge);border-radius:2px 2px 9px 9px;background:var(--hover)}.seat.free .chair{background:none;border-style:dashed}
+button.seat:hover .place{border-color:var(--g);background:var(--g2)}.seat.lit .place{background:var(--g2);border-color:var(--g)}.seat.dim{opacity:.35}
+.seat.picked .place,button.seat.picked:hover .place{background:var(--btn);border-color:var(--btn);color:#fff}.seat.picked small{color:#fff}.seat.target .place{border-style:dashed}
+button.desk{cursor:pointer}button.desk:hover .place{border-color:var(--g)}.desk.gone{min-width:84px}.nodesk{display:grid;place-items:center;width:100%;min-width:84px;height:46px;border:1px dashed var(--edge);border-radius:5px;font-size:11px;color:var(--mut)}
+.seatcols{display:flex;gap:16px;align-items:flex-start}.seatinfo{flex:none;width:190px;display:grid;gap:6px;justify-items:start;padding:10px 0}.seatinfo .face{width:64px;height:64px;font-size:20px}.roomtabs{margin:0 0 6px}
+@media (max-width:860px){.seatcols{flex-direction:column;gap:8px}.roomwrap{width:100%}.seatinfo{order:-1;width:100%;grid-template-columns:auto 1fr;column-gap:14px;align-items:center;padding:4px 0}.seatinfo>*{grid-column:2}.seatinfo>.face{grid-column:1;grid-row:1/span 3}.seatinfo>p:only-child{grid-column:1/-1}.seatinfo b.num{font-size:20px}}
+@media (max-width:600px){.profile{gap:12px}.photobox{width:112px}.photobox img,.nophoto{width:100px;height:125px}.photobox .row{flex-direction:column}}
+@media print{.sheet{break-after:page}.room{background:none;margin:0}.seat small{color:#333}}
+.picklist .scrollbox{max-width:560px}.ticketrow tr:last-child th{border-bottom:0}

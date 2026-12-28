@@ -1,5 +1,6 @@
 /* The school store. The school lists what it sells (things, courses and clubs, services), parents order from the parent app,
    and each order's amount goes onto the child's fees. The office marks an order ready and handed over. */
+import { ClassesField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, classOf } from "./lib.jsx";
 import { Bars } from "./charts.jsx";
@@ -100,10 +101,10 @@ function Catalogue({ d, reload }) {
             <Field label="Kind" name="kind" defaultValue={edit.kind || "item"} options={Object.entries(KIND)} />
             <Field label="Name" name="name" defaultValue={edit.name} required maxLength="80" placeholder="Class 5 book set" />
             <Field label="Price (₹)" name="price" type="number" min="0" required inputMode="numeric" defaultValue={edit.price ?? ""} />
-            <Field label="For classes (empty: every class)" name="classes" defaultValue={edit.classes} placeholder="5-A, 6" />
             <Field label="Sold by" name="vendor_id" defaultValue={edit.vendor_id || ""} options={[["", "The school itself"], ...d.vendors.filter((v) => v.active || v.id === edit.vendor_id).map((v) => [v.id, `${v.name} (school keeps ${v.commission}%)`])]} />
             {edit.id && <Field label="On sale" name="active" defaultValue={edit.active ? "yes" : "no"} options={[["yes", "Yes"], ["no", "No, take it off sale"]]} />}
           </div>
+          <ClassesField label="Who can order it" start={edit.classes} every="Every class" />
           <Field label="Details parents will see (optional)" name="details" defaultValue={edit.details} maxLength="300" placeholder="Saturdays 10 to 12, one term" />
         </Form></Modal>}
       {buyers && <Modal title={`Who ordered ${buyers.name}`} onClose={() => setBuyers(null)}><Buyers id={buyers.id} /></Modal>}

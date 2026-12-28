@@ -38,17 +38,17 @@ test("an exam is analysed, and the school's figures are drawn from the records",
   assert.equal(made.status, 200);
   const listed = (await owner("/exams")).body;
   const exam = (Array.isArray(listed) ? listed : listed.exams).find((e) => e.name === "Half yearly").id;
-  // Asha 45 + 40 = 85%. Ravi 20 + 10 = 30%, below the pass mark of 33. Neha sat only Maths: 25 of 50 = 50%.
+  // Asha 45 + 40 = 85%. Ravi 20 + 10 = 30%, below the pass mark of 33. Neha missed English, which counts as zero, as on the report card: 25 of 100 = 25%.
   const marks = [[asha, "Maths", "45"], [asha, "English", "40"], [ravi, "Maths", "20"], [ravi, "English", "10"], [neha, "Maths", "25"], [neha, "English", "AB"]]
     .map(([student_id, subject, score]) => ({ student_id, subject, score }));
   assert.equal((await owner(`/exams/${exam}/marks`, { marks }, "PUT")).status, 200);
 
   const a = (await owner(`/exams/${exam}/analysis`)).body;
-  assert.deepEqual([a.students, a.pass, a.average, a.highest, a.lowest, a.passed], [3, 33, 55, 85, 30, 66.7]);
-  assert.deepEqual(a.top.map((s) => [s.name, s.percent]), [["Asha", 85], ["Neha", 50], ["Ravi", 30]]);
-  assert.deepEqual(a.help.map((s) => s.name), ["Ravi"]);
+  assert.deepEqual([a.students, a.pass, a.average, a.highest, a.lowest, a.passed], [3, 33, 46.7, 85, 25, 33.3]);
+  assert.deepEqual(a.top.map((s) => [s.name, s.percent]), [["Asha", 85], ["Ravi", 30], ["Neha", 25]]);
+  assert.deepEqual(a.help.map((s) => s.name), ["Neha", "Ravi"]);
   assert.deepEqual(a.subjects.map((s) => [s.subject, s.sat, s.average, s.highest, s.lowest]), [["English", 2, 50, 40, 10], ["Maths", 3, 60, 45, 20]]);
-  assert.deepEqual(a.bands.map((b) => b.students), [0, 1, 0, 1, 1]);
+  assert.deepEqual(a.bands.map((b) => b.students), [0, 1, 0, 0, 2]);
 
   // A teacher sees it for a class of theirs, and not for another.
   const rao = await login("teacher", "Rao", "5-A");
@@ -75,8 +75,8 @@ test("an exam is analysed, and the school's figures are drawn from the records",
   assert.deepEqual(d.money.at(-1), { month: d.month, income: 2000, spent: 500, left: 1500 });
   assert.deepEqual(d.admissions.stages.find((s) => s.stage === "new"), { stage: "new", count: 1 });
   assert.deepEqual(d.admissions.months.at(-1), { month: d.month, asked: 1, admitted: 0 });
-  assert.deepEqual(d.classes.map((c) => [c.cls, c.students, c.attendance, c.pending, c.exam?.average ?? null]), [["5-A", 3, 66.7, 3000, 55], ["6-A", 1, 0, 0, null]]);
-  assert.deepEqual(d.exams.map((e) => [e.name, e.cls, e.students, e.average, e.passed]), [["Half yearly", "5-A", 3, 55, 66.7]]);
+  assert.deepEqual(d.classes.map((c) => [c.cls, c.students, c.attendance, c.pending, c.exam?.average ?? null]), [["5-A", 3, 66.7, 3000, 46.7], ["6-A", 1, 0, 0, null]]);
+  assert.deepEqual(d.exams.map((e) => [e.name, e.cls, e.students, e.average, e.passed]), [["Half yearly", "5-A", 3, 46.7, 33.3]]);
 
   // The principal sees everything except money.
   const principal = await login("principal", "Priya");

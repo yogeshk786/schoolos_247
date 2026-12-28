@@ -1,4 +1,5 @@
 /* What a parent sees, designed for a phone. */
+import { Face } from "./performance.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportCard } from "./report.jsx";
 import { Week, DAYS } from "./timetable.jsx";
@@ -88,7 +89,7 @@ function Results({ d, school, child }) {
   const shown = open !== null && d.results[open];
   return (
     <>
-      {d.datesheet.map((e) => <div className="card" key={e.name}><h3>{e.name}: date sheet</h3>
+      {d.datesheet.map((e) => <div className="card" key={e.name}><h3>{e.name}: date sheet</h3>{e.seat && <p><span className="tag plain">{e.seat.room}</span> <b>Seat {e.seat.seat}</b></p>}
         {e.papers.map((p) => <div className="item" key={p.subject}><b>{p.subject}</b><div>{dayOf(p.paper_date)}{timeOf(p) && ` · ${timeOf(p)}`}</div></div>)}</div>)}
       {d.results.map((r, i) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag plain">Grade {r.grade}</span></div>
         <div className="mut">{nice(r.date)} · {r.total} of {r.max} ({r.percent}%)</div>
@@ -185,7 +186,7 @@ export function Parent() {
       <main>
         {me.children.length > 1 && <div className="row">{me.children.map((c) => <button key={c.id} className={`btn sm ${c.id === child.id ? "" : "alt"}`} onClick={() => setChildId(c.id)}>{c.name}</button>)}</div>}
         {!child && <p>No child is linked to your login. Please contact the school.</p>}
-        {child && page !== "Messages" && <h2>{child.name} · Class {classOf(child)}</h2>}
+        {child && page !== "Messages" && <div className="childhead"><Face s={child} parent /><div><h2>{child.name} · Class {classOf(child)}</h2>{child.enrolment_no && <span className="mut">Enrolment no. {child.enrolment_no}</span>}</div></div>}
         {page === "Messages" ? <ParentThreads me={me} /> : page === "Alerts" ? <div className="card">{me.notifications.map((n) => <div className="item" key={n.id}>{n.read_at ? n.title : <b>{n.title}</b>}<div className="mut">{me.children.find((c) => c.id === n.student_id)?.name} · {new Date(n.created_at).toLocaleString("en-IN")}</div></div>)}{!me.notifications.length && <p className="mut">No alerts yet.</p>}</div>
           : child && <Child key={child.id} child={child} me={me} page={page} go={go} />}
       </main>

@@ -30,6 +30,8 @@ import { analyticsRoutes } from "./analytics.js";
 import { threadRoutes } from "./threads.js";
 import { quizRoutes } from "./quizzes.js";
 import { storeRoutes } from "./store.js";
+import { performanceRoutes } from "./performance.js";
+import { seatingRoutes } from "./seating.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -270,6 +272,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   threadRoutes(api, { db });
   quizRoutes(api, { db });
   storeRoutes(api, { db });
+  performanceRoutes(api, { db });
+  seatingRoutes(api, { db });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
   todayRoutes(api, { db, accounts, before: runner.nudge, allowance: outbox.allowance });

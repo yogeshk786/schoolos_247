@@ -1,5 +1,6 @@
 /* The timetable. Periods run down the side and days across the top. The owner or principal fills it in one box at a time;
    teachers see their own week, and parents see their child's. */
+import { SubjectField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, byClass, classOf } from "./lib.jsx";
 
@@ -96,8 +97,7 @@ function ClassWeek({ me }) {
           <Modal title={`Class ${current.name} · ${d.days[editing.day - 1]} · period ${editing.period.label}`} onClose={() => setEditing(null)}>
             <Form button="Save" reset={false} onSubmit={async (f) => { await api("/timetable/cell", { method: "PUT", body: { ...where, day: editing.day, period: editing.period.slot, subject: f.subject, user_id: f.user_id ? Number(f.user_id) : null } }); await week.reload(); setEditing(null); }}>
               <div className="form">
-                <label>Subject<input name="subject" list="timetable-subjects" defaultValue={now?.subject || ""} required maxLength="60" autoFocus /></label>
-                <datalist id="timetable-subjects">{d.subjects.map((s) => <option key={s} value={s} />)}</datalist>
+                <SubjectField start={now?.subject || ""} required />
                 <Field label="Teacher" name="user_id" defaultValue={now?.user_id || ""} options={[["", "No teacher yet"], ...d.teachers.map((t) => [t.id, t.name])]} />
               </div>
             </Form>

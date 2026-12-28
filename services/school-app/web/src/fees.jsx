@@ -1,3 +1,5 @@
+import { PhotoBox, Performance } from "./performance.jsx";
+import { ClassField } from "./pick.jsx";
 import { useEffect, useState } from "react";
 import { STAGE } from "./daily.jsx";
 import { ACTIONS } from "./school.jsx";
@@ -99,8 +101,7 @@ function Guardians({ studentId, list, reload, me }) {
   );
 }
 
-function History({ studentId }) {
-  const { data } = useLoad(`/students/${studentId}/attendance`);
+function History({ data }) {
   if (!data?.days.length) return null;
   const { present, late, absent, excused } = data.count;
   return (
@@ -151,12 +152,12 @@ function Certificate({ c, school }) {
       <div className="report-head"><h2>{school.name}</h2><div>{[school.address, school.phone].filter(Boolean).join(" · ")}</div><b>{CERTIFICATE[c.kind]}</b></div>
       <div className="row between"><span>No. {SERIAL[c.kind]}/{String(c.serial).padStart(3, "0")}</span><span>Date: {nice(c.issued_on)}</span></div>
       {c.kind === "bonafide" && <p>This is to certify that <b>{d.name}</b>, child of <b>{d.parent}</b>, is a bona fide student of this school, studying in Class <b>{cls}</b>{d.academic_year && ` in the academic year ${d.academic_year}`}.
-        {d.dob && ` Date of birth as per our records: ${nice(d.dob)}.`}{d.admission_no && ` Admission number: ${d.admission_no}.`}{d.purpose && ` This certificate is issued on request for: ${d.purpose}.`}</p>}
+        {d.dob && ` Date of birth as per our records: ${nice(d.dob)}.`}{(d.enrolment_no || d.admission_no) && ` ${d.enrolment_no ? `Enrolment number: ${d.enrolment_no}.` : ""}${d.admission_no ? ` Admission number: ${d.admission_no}.` : ""}`}{d.purpose && ` This certificate is issued on request for: ${d.purpose}.`}</p>}
       {c.kind === "character" && <p>This is to certify that <b>{d.name}</b>, child of <b>{d.parent}</b>, has been a student of this school in Class <b>{cls}</b>{d.admission_no && ` (admission number ${d.admission_no})`}.
         To the best of our knowledge, the student's conduct and character have been <b>{d.conduct}</b>.{d.remarks && ` ${d.remarks}`}</p>}
       {c.kind === "transfer" && <table><tbody>
         <tr><th>Name of the student</th><td>{d.name}</td></tr><tr><th>Parent or guardian</th><td>{d.parent}</td></tr>
-        <tr><th>Date of birth</th><td>{d.dob ? nice(d.dob) : "Not on record"}</td></tr><tr><th>Admission number</th><td>{d.admission_no || "-"}</td></tr>
+        <tr><th>Date of birth</th><td>{d.dob ? nice(d.dob) : "Not on record"}</td></tr><tr><th>Enrolment number</th><td>{[d.enrolment_no, d.admission_no && `register no. ${d.admission_no}`].filter(Boolean).join(" · ") || "-"}</td></tr>
         <tr><th>Date of admission</th><td>{d.admitted_on ? nice(d.admitted_on) : "Not on record"}</td></tr><tr><th>Class last studied</th><td>{cls}{d.academic_year && ` (${d.academic_year})`}</td></tr>
         <tr><th>Date of leaving</th><td>{nice(d.left_on)}</td></tr><tr><th>Reason for leaving</th><td>{d.reason}</td></tr>
         <tr><th>Conduct</th><td>{d.conduct}</td></tr><tr><th>School fees</th><td>{d.pending ? `${rs(d.pending)} still to be paid` : "All fees paid"}</td></tr>
@@ -207,8 +208,11 @@ function Transport({ studentId, route, reload }) {
   );
 }
 
-export function StudentAccount({ id, me, onClose }) {
+export function StudentAccount({ id, me, onClose, start = "overview" }) {
   const { data: a, error, reload } = useLoad(`/students/${id}`);
+  const results = useLoad(`/students/${id}/performance`);
+  const days = useLoad(`/students/${id}/attendance`);
+  const [tab, setTab] = useState(start);
   const { run, notice } = useAction();
   const [paid, setPaid] = useState(null);
   const [receipt, setReceipt] = useState(null);
@@ -216,6 +220,9 @@ export function StudentAccount({ id, me, onClose }) {
   const [waiving, setWaiving] = useState(null);
   if (!a) return <Modal title="Student" onClose={onClose}><Loading error={error} /></Modal>;
   const s = a.student;
+  const latest = results.data?.exams.at(-1);
+  const seen = days.data?.count || { present: 0, late: 0, absent: 0 };
+  const counted = seen.present + seen.late + seen.absent; // approved leave does not count against a child
   if (receipt) {
     return (
       <Modal title={`Receipt #${receipt.receipt_no}`} onClose={() => setReceipt(null)}>
@@ -231,12 +238,29 @@ export function StudentAccount({ id, me, onClose }) {
   }
   return (
     <Modal title={`${s.name} · Class ${classOf(s)}`} onClose={onClose}>
-      <div className="mut">{s.parent} · {s.phone || "no phone"}{s.admission_no && ` · Adm. no. ${s.admission_no}`}{s.discount_percent ? ` · ${s.discount_percent}% discount` : ""}</div>
-      {s.medical && <div className="card note amb"><p><b>Medical:</b> {s.medical}</p></div>}
-      {a.siblings.length > 0 && <div className="mut">Brothers and sisters here: {a.siblings.map((x) => `${x.name} (${classOf(x)})`).join(", ")}{a.siblingDiscount && me.school.sibling_discount > 0 && ` · gets the ${me.school.sibling_discount}% sibling discount on new bills`}</div>}
+      <div className="profile">
+        <PhotoBox s={s} onChange={reload} />
+        <div className="about">
+          <div className="enrol"><span className="mut">Enrolment number</span><b className="num">{s.enrolment_no || "Given on admission"}</b></div>
+          <div>{s.parent} · {s.phone || "no phone"}</div>
+          <div className="mut">{[s.dob && `Born ${nice(s.dob)}`, s.admitted_on && `Joined ${nice(s.admitted_on)}`, s.admission_no && `Register no. ${s.admission_no}`, s.discount_percent && `${s.discount_percent}% fee discount`].filter(Boolean).join(" · ")}</div>
+          {a.siblings.length > 0 && <div className="mut">Brothers and sisters here: {a.siblings.map((x) => `${x.name} (${classOf(x)})`).join(", ")}{a.siblingDiscount && me.school.sibling_discount > 0 && ` · gets the ${me.school.sibling_discount}% sibling discount on new bills`}</div>}
+          {s.medical && <p className="medical"><span className="tag amb">Medical</span> {s.medical}</p>}
+        </div>
+      </div>
+      <div className="row noprint tabs" role="tablist">{[["overview", "Overview"], ["exams", "Exam results"], ["fees", "Fees"], ["papers", "Documents and transport"]].map(([key, label]) => <button key={key} role="tab" aria-selected={tab === key} className={`btn sm ${tab === key ? "" : "alt"}`} onClick={() => setTab(key)}>{label}</button>)}</div>
+      {tab === "overview" && <>
+        <div className="card figures three">
+          <button className="figure" onClick={() => setTab("exams")}><span className="mut">{latest ? `Latest exam: ${latest.name}` : "Exam results"}</span><b className="num">{latest ? `${latest.percent}%` : "None yet"}</b>{latest && <span className="mut">Grade {latest.grade} · {latest.place} of {latest.of} in class</span>}</button>
+          <div className="figure"><span className="mut">Attendance</span><b className="num">{counted ? `${Math.round(((seen.present + seen.late) / counted) * 100)}%` : "Not marked"}</b>{counted > 0 && <span className="mut">{seen.present + seen.late} of {counted} days</span>}</div>
+          <button className="figure" onClick={() => setTab("fees")}><span className="mut">Fees pending</span><b className={`num ${a.balance > 0 ? "red" : ""}`}>{rs(a.balance)}</b><span className="mut">Paid {rs(a.paid)}</span></button>
+        </div>
+        <Guardians studentId={id} list={a.guardians} reload={reload} me={me} />
+        <History data={days.data} />
+      </>}
+      {tab === "exams" && <Performance d={results.data} error={results.error} />}
+      {tab === "fees" && <>
       <p>Billed <b>{rs(a.billed)}</b> · Paid <b>{rs(a.paid)}</b> · Pending <b>{rs(a.balance)}</b></p>
-      <Guardians studentId={id} list={a.guardians} reload={reload} me={me} />
-      <History studentId={id} />
       <div className="link">Parent's statement link: <a href={a.statement} target="_blank" rel="noreferrer">{a.statement}</a></div>
       <div className="wrap"><table><tbody>
         {a.lines.map((l) => <tr key={l.id}><td>{l.title}{l.discount ? ` (discount ${rs(l.discount)})` : ""}</td><td>due {nice(l.due_date)}</td><td>{rs(l.net)}</td><td>{l.open ? `${rs(l.open)} pending` : <span className="tag">{l.net === 0 && l.waived ? "Waived" : "Paid"}</span>}{me.can.fees && l.open > 0 && <button className="btn sm alt" onClick={() => setWaiving(l)}>Waive</button>}</td></tr>)}
@@ -277,10 +301,12 @@ export function StudentAccount({ id, me, onClose }) {
           </Form>
         </>
       )}
-      <h3 className="sub">Transport, documents and certificates</h3>
-      <Transport studentId={id} route={a.route} reload={reload} />
-      <Documents studentId={id} list={a.documents} reload={reload} />
-      <Certificates studentId={id} me={me} reload={reload} />
+      </>}
+      {tab === "papers" && <>
+        <Transport studentId={id} route={a.route} reload={reload} />
+        <Documents studentId={id} list={a.documents} reload={reload} />
+        <Certificates studentId={id} me={me} reload={reload} />
+      </>}
     </Modal>
   );
 }
@@ -323,7 +349,7 @@ export function Dues({ me }) {
         {more}
         {!list.length && <p className="mut">No pending fees.</p>}
       </div>
-      {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); reload(); }} />}
+      {open && <StudentAccount id={open} me={me} start="fees" onClose={() => { setOpen(null); reload(); }} />}
       {remind && <Approval kind="reminder" ids={late.map((s) => s.id)} title="Fee reminders" onClose={() => setRemind(false)} />}
     </>
   );
@@ -401,7 +427,7 @@ export function FeeStructure({ me }) {
       </tbody></table></div>{!data.length && <p className="mut">No fees set up yet.</p>}</div>
       {owner && <div className="card"><h3>Add or change a fee</h3>
         <Form button="Save fee" onSubmit={async (f) => { await api("/plans", { method: "POST", body: { ...f, amount: Number(f.amount) } }); await reload(); return "Saved."; }}>
-          <div className="form"><Field label="Class" name="cls" required /><Field label="Fee name" name="name" placeholder="Tuition" required />
+          <div className="form"><ClassField required /><Field label="Fee name" name="name" placeholder="Tuition" required />
             <Field label="How often" name="frequency" options={["monthly", "quarterly", "annual"]} /><Field label="Amount per period (₹)" name="amount" type="number" min="1" required /></div>
         </Form></div>}
       <Routes owner={owner} />

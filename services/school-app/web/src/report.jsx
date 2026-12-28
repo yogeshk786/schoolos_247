@@ -8,7 +8,7 @@ export function ReportCard({ school, exam, since, c }) {
         <b>Report card · {exam.name}{school.academic_year && ` · ${school.academic_year}`}</b></div>
       <table><tbody>
         <tr><th>Student</th><td>{c.name}</td><th>Class</th><td>{classOf(c)}</td></tr>
-        <tr><th>Parent</th><td>{c.parent}</td><th>Admission no.</th><td>{c.admission_no || "-"}</td></tr>
+        <tr><th>Parent</th><td>{c.parent}</td><th>Enrolment no.</th><td>{[c.enrolment_no, c.admission_no && `register no. ${c.admission_no}`].filter(Boolean).join(" · ") || "-"}</td></tr>
       </tbody></table>
       <table><tbody>
         <tr><th>Subject</th><th>Maximum</th><th>Marks</th></tr>

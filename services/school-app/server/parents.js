@@ -7,6 +7,7 @@ import { coverage } from "./syllabus.js";
 import { parentThreadRoutes } from "./threads.js";
 import { parentQuizRoutes } from "./quizzes.js";
 import { parentStoreRoutes } from "./store.js";
+import { seatFinder } from "./seating.js";
 import { randomInt } from "node:crypto";
 import express from "express";
 import { ApiError, bad, text, whole, date, phone, token, sha, today, daysBetween, hashPassword, checkPassword } from "./util.js";
@@ -123,7 +124,7 @@ export function parentRoutes({ db, limit, env, live }) {
   router.get("/live", async (req, res) => res.json(live.answer((await live.row(req.parent.school_id)).parent_version)));
   parentThreadRoutes(router, { db, limit });
 
-  const children = (p) => db.query(`SELECT s.id, s.name, s.cls, s.section, s.discount_percent, s.parent, s.admission_no FROM student_guardians l JOIN students s ON s.id = l.student_id
+  const children = (p) => db.query(`SELECT s.id, s.name, s.cls, s.section, s.discount_percent, s.parent, s.admission_no, s.enrolment_no, s.photo_id FROM student_guardians l JOIN students s ON s.id = l.student_id
     WHERE l.guardian_id=$1 AND l.school_id=$2 AND l.verified_at IS NOT NULL ORDER BY s.name`, [p.id, p.school_id]);
   /* Guessing another student's number gets the same answer as a number that does not exist. */
   async function child(req) {
@@ -138,7 +139,7 @@ export function parentRoutes({ db, limit, env, live }) {
     const notifications = await db.query(`SELECT n.id, n.student_id, n.kind, n.title, n.created_at, n.read_at FROM notifications n
       JOIN student_guardians l ON l.student_id = n.student_id AND l.guardian_id = n.guardian_id AND l.verified_at IS NOT NULL
       WHERE n.guardian_id=$1 AND n.school_id=$2 ORDER BY n.id DESC LIMIT 30`, [req.parent.id, req.parent.school_id]);
-    res.json({ name: req.parent.name, school, today: today(), children: (await children(req.parent)).map(({ id, name, cls, section }) => ({ id, name, cls, section })), notifications });
+    res.json({ name: req.parent.name, school, today: today(), children: (await children(req.parent)).map(({ id, name, cls, section, enrolment_no, photo_id }) => ({ id, name, cls, section, enrolment_no, photo_id })), notifications });
   });
   router.post("/notifications/read", async (req, res) => {
     await db.query("UPDATE notifications SET read_at = now() WHERE guardian_id=$1 AND school_id=$2 AND read_at IS NULL", [req.parent.id, req.parent.school_id]);
@@ -169,9 +170,9 @@ export function parentRoutes({ db, limit, env, live }) {
     } else if (f?.kind === "leave") {
       const l = await one(db.query, "SELECT student_id FROM leave_requests WHERE id=$1 AND school_id=$2", [f.ref_id, sid]);
       ok = Boolean(l) && kids.some((c) => c.id === l.student_id);
-    }
+    } else if (f?.kind === "photo") ok = kids.some((c) => c.id === f.ref_id);
     if (!ok) throw new ApiError(404, "Not found.");
-    await sendFile(res, db.query, id, sid);
+    await sendFile(res, db.query, id, sid, { keep: f.kind === "photo" });
   });
 
   router.get("/children/:id", async (req, res) => {
@@ -198,10 +199,11 @@ export function parentRoutes({ db, limit, env, live }) {
     // Papers still to come, for this child's class.
     const papers = await db.query(`SELECT e.id, e.name, s.subject, s.paper_date, s.start_time, s.end_time FROM exams e JOIN exam_subjects s ON s.exam_id = e.id
       WHERE e.school_id=$1 AND e.cls=$2 AND (e.section='' OR e.section=$3) AND s.paper_date >= $4 ORDER BY s.paper_date, s.start_time, s.subject`, [sid, c.cls, c.section, today()]);
-    const datesheet = [...new Set(papers.map((p) => p.id))].map((id) => ({ name: papers.find((p) => p.id === id).name,
+    const seat = await seatFinder(db.query, sid, [...new Set(papers.map((p) => p.id))]);
+    const datesheet = [...new Set(papers.map((p) => p.id))].map((id) => ({ seat: seat(id, c.id), name: papers.find((p) => p.id === id).name,
       papers: papers.filter((p) => p.id === id).map(({ subject, paper_date, start_time, end_time }) => ({ subject, paper_date, start_time, end_time })) }));
     res.json({
-      attendance: days, homework: homework.map((h) => ({ ...h, files: homeworkFiles(h.id) })), results, datesheet, student: { parent: c.parent, admission_no: c.admission_no },
+      attendance: days, homework: homework.map((h) => ({ ...h, files: homeworkFiles(h.id) })), results, datesheet, student: { parent: c.parent, admission_no: c.admission_no, enrolment_no: c.enrolment_no },
       fees: {
         balance: fees.balance,
         lines: fees.lines.map((l) => ({ title: l.title, net: l.net, open: l.open, due_date: l.due_date })),

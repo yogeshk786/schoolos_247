@@ -55,11 +55,11 @@ function Table({ head, rows }) {
 const Legend = ({ series }) => <div className="viz-legend">{series.map((s, i) => <span key={s}><i className={`s${i + 1}`} />{s}</span>)}</div>;
 
 /* Groups of columns: one group for each row, one column in it for each series (two at most). */
-export function Columns({ rows, series, format = (n) => String(n), tick = compact, label }) {
+export function Columns({ rows, series, format = (n) => String(n), tick = compact, label, ceiling }) {
   const [tip, setTip] = useState(null);
   const [box, W] = useWidth();
   const H = 230, left = 44, right = 8, top = 10, bottom = 26;
-  const { top: max, ticks } = scale(Math.max(0, ...rows.flatMap((r) => r.values)));
+  const { top: max, ticks } = scale(ceiling ?? Math.max(0, ...rows.flatMap((r) => r.values)));
   const band = (W - left - right) / Math.max(1, rows.length);
   const bar = Math.min(24, (band - 16) / series.length - 2);
   const y = (v) => top + (H - top - bottom) * (1 - v / max);

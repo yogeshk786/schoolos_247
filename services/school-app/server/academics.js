@@ -4,6 +4,7 @@ import { KINDS } from "./final.js";
 import { can, allowed, teaches, audit } from "./access.js";
 import { notify } from "./notify.js";
 import { filesBy } from "./files.js";
+import { seatFinder } from "./seating.js";
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const className = (v) => text(v, "Class", { max: 12 }).replace(/^class\s*/i, "");
@@ -199,7 +200,7 @@ export function academicRoutes(api, { db }) {
     const { classTeacher } = await markRights(db.query, req.user);
     const school = await one(db.query, "SELECT name, address, phone, academic_year, grade_scale FROM schools WHERE id=$1", [id]);
     const scale = parseScale(school.grade_scale);
-    const students = await db.query("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [id, exam.cls, exam.section]);
+    const students = await db.query("SELECT id, name, cls, section, parent, admission_no, enrolment_no FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [id, exam.cls, exam.section]);
     const subjects = await db.query("SELECT subject, max_marks FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [exam.id, id]);
     const marks = new Map((await db.query("SELECT student_id, subject, score, absent FROM marks WHERE exam_id=$1 AND school_id=$2", [exam.id, id])).map((m) => [`${m.student_id}|${m.subject}`, m]));
     // Indian school years start in April.
@@ -280,10 +281,11 @@ export function academicRoutes(api, { db }) {
     const { classTeacher } = await markRights(db.query, req.user);
     const papers = (await papersOf(db.query, school, exam.id)).filter((p) => p.paper_date);
     if (!papers.length) throw bad("Make the date sheet first.");
-    const all = await db.query("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [school, exam.cls, exam.section]);
+    const all = await db.query("SELECT id, name, cls, section, parent, admission_no, enrolment_no, photo_id FROM students WHERE school_id=$1 AND cls=$2 AND ($3 = '' OR section=$3) AND active ORDER BY name, id", [school, exam.cls, exam.section]);
     const students = all.filter(classTeacher);
     if (all.length && !students.length) throw new ApiError(403, "Only the class teacher or principal can print hall tickets.");
-    res.json({ school: await one(db.query, "SELECT name, address, phone FROM schools WHERE id=$1", [school]), exam, papers, students });
+    const seat = await seatFinder(db.query, school, [exam.id]); // shown once the seating plan is made
+    res.json({ school: await one(db.query, "SELECT name, address, phone FROM schools WHERE id=$1", [school]), exam, papers, students: students.map((s) => ({ ...s, seat: seat(exam.id, s.id) })) });
   });
 
   /* subjects: "Maths:100, English:50". One exam is made for each class chosen; a class that already has it is skipped. */

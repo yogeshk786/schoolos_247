@@ -126,3 +126,11 @@ Each of these has its own server file, its own screen file and its own test file
 | Home-screen app | `web/public/*.webmanifest` | `parent.jsx` | A phone can add the parent app or the staff app to its home screen. It is the same web app, not a store download. |
 
 Not built, because each needs an account only the school's owner can open: a payment gateway (parents pay by the UPI link and the office records it), a listing in the Play Store or App Store, push notifications, and a connected WhatsApp number.
+
+### Enrolment numbers, photos, results and seating
+
+- **Enrolment number** (`next_enrolment` in `server/db.js`): every student gets one when they are admitted, from the database itself, and it never changes. `26 0137 4` is the school year they joined (April to March), their turn in that year, and a Luhn check digit. Students who were there before get theirs in the order they joined, the first time the app starts after the update. A school's own register number stays separate and optional (`admission_no`).
+- **Photo** (`POST /students/:id/photo` in `server/files.js`): cut to passport shape in the browser, one for each student, under 400 KB. Seen by the office, the child's own teachers and their own parents.
+- **Results on the student's page** (`server/performance.js`, `performance.jsx`): each exam with place and class average, each subject over all exams, and online tests. A paper missed counts as zero, as on the report card; the exam analysis now uses the same rule.
+- **Seating** (`server/seating.js`, `seating.jsx`): rooms are described once; a plan keeps classmates apart as far as the numbers allow, and any two seats can be changed by hand. The room and seat are printed on the hall ticket and shown to the parent.
+- **Picking instead of typing** (`pick.jsx`, `GET /lists`): every box that asks for a class, section or subject is a list. A subject used once is in the list from then on.

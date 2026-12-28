@@ -32,7 +32,7 @@ export function CollectFee() {
 
   if (!student) {
     const q = search.trim().toLowerCase();
-    const matches = data.filter((s) => s.balance > 0 && (!q || `${s.name} ${s.parent} ${s.phone} ${classOf(s)}`.toLowerCase().includes(q)));
+    const matches = data.filter((s) => s.balance > 0 && (!q || `${s.name} ${s.parent} ${s.phone} ${classOf(s)} ${s.enrolment_no}`.toLowerCase().includes(q)));
     const found = matches.slice(0, 12);
     return (
       <>

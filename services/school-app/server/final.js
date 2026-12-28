@@ -49,7 +49,7 @@ export function finalRoutes(api, { db }) {
     const section = text(req.query.section, "Section", { required: false, max: 8 }).toUpperCase();
     const year = req.query.year ? whole(req.query.year, "Year", { min: 2000, max: 2100 }) : yearOf(today());
     const info = (await db.query("SELECT name, address, phone, grade_scale, result_rule FROM schools WHERE id=$1", [school]))[0];
-    const all = await db.query("SELECT id, name, cls, section, parent, admission_no FROM students WHERE school_id=$1 AND cls=$2 AND section=$3 AND active ORDER BY name, id", [school, cls, section]);
+    const all = await db.query("SELECT id, name, cls, section, parent, admission_no, enrolment_no FROM students WHERE school_id=$1 AND cls=$2 AND section=$3 AND active ORDER BY name, id", [school, cls, section]);
     const students = req.user.role === "teacher" ? all.filter(await teaches(db.query, req.user)) : all;
     if (all.length && !students.length) throw new ApiError(403, "Only the class teacher or principal can see this.");
 

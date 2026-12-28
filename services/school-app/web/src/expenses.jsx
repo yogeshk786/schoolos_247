@@ -1,4 +1,5 @@
 /* Expenses: what the school spends, by kind, against a budget and against last month. */
+import { Pick } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice } from "./lib.jsx";
 
@@ -29,8 +30,7 @@ export function Expenses({ me }) {
         <div className="card"><h3>Write down an expense</h3>
           <Form button="Save expense" onSubmit={async (f) => { await api("/expenses", { method: "POST", body: f }); await reload(); return "Saved."; }}>
             <div className="form">
-              <label>What it was for<input name="category" list="expense-kinds" required maxLength="40" placeholder="Electricity" /></label>
-              <datalist id="expense-kinds">{d.categories.map((c) => <option key={c} value={c} />)}</datalist>
+              <Pick label="What it was for" name="category" required maxLength={40} groups={[{ items: d.categories }]} />
               <Field label="Amount (₹)" name="amount" type="number" min="1" required inputMode="numeric" />
               <Field label="Date" name="date" type="date" defaultValue={new Date().toLocaleDateString("en-CA")} max={new Date().toLocaleDateString("en-CA")} />
               <Field label="Paid to" name="paid_to" maxLength="80" />

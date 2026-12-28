@@ -1,3 +1,5 @@
+import { ClassPick } from "./pick.jsx";
+import { Seating } from "./seating.jsx";
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
@@ -34,8 +36,8 @@ import { PasswordForm } from "./password.jsx";
   document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color", content: "#0f1e45" }));
 }
 
-const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
-const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, "Online tests": OnlineTests, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave };
+const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
+const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
 const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
 
@@ -116,7 +118,7 @@ function Enquiry({ slug }) {
         <><h3>{applying ? "Apply for admission" : "Admission enquiry"}</h3>
           <div className="row tabs"><button type="button" className={`btn sm ${applying ? "alt" : ""}`} aria-pressed={!applying} onClick={() => setApplying(false)}>I only want to ask</button><button type="button" className={`btn sm ${applying ? "" : "alt"}`} aria-pressed={applying} onClick={() => setApplying(true)}>I want to apply</button></div>
           <Form button={applying ? "Send application" : "Send enquiry"} onSubmit={async (f) => { await api(`/public/enquiry/${slug}`, { method: "POST", body: { ...f, apply: applying } }); setSent(true); }}>
-            <Field label="Child's name" name="child" required /><Field label="Class sought" name="cls" required /><Field label="Your name" name="parent" required />
+            <Field label="Child's name" name="child" required /><ClassPick label="Class sought" known={data.classes || []} required /><Field label="Your name" name="parent" required />
             <Field label="Your WhatsApp number" name="phone" inputMode="tel" required />
             {applying && <><Field label="Child's date of birth" name="dob" type="date" required max={new Date().toLocaleDateString("en-CA")} /><Field label="School the child goes to now (if any)" name="previous_school" maxLength="120" />
               <Field label="Home address" name="address" required maxLength="300" /><Field label="Your email (optional)" name="email" type="email" maxLength="120" /></>}

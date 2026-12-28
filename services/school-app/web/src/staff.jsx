@@ -1,4 +1,5 @@
 /* Staff: everyone who signs in for the school. One line each: who they are, what they can open, how to reach them. */
+import { ClassesField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading } from "./lib.jsx";
 import { initials } from "./shell.jsx";
@@ -74,8 +75,8 @@ function People({ me, tabs }) {
           <div className="form"><Field label="Name" name="name" required /><Field label="Email" name="email" type="email" required />
             <Field label="Password (8+ characters)" name="password" type="password" minLength="8" autoComplete="new-password" required />
             <Field label="Role" name="role" value={role} onChange={(e) => setRole(e.target.value)} options={["teacher", "staff", "principal"].map((r) => [r, ROLE[r]])} />
-            {role === "teacher" && <Field label="Classes (for example 5-A, 6)" name="classes" />}
             <Field label="WhatsApp number (for reminders)" name="phone" inputMode="tel" /><Field label="Qualification (optional)" name="qualification" placeholder="B.Ed, M.Sc" /></div>
+          {role === "teacher" && <ClassesField label="Classes they teach" />}
           <p className="mut">{CAN.find(([r]) => r === role)[1]}</p>
         </Form></Modal>}
 
@@ -86,10 +87,10 @@ function People({ me, tabs }) {
           if (Number(f.salary || 0) !== edit.salary) await api(`/users/${edit.id}/salary`, { method: "PUT", body: { salary: Number(f.salary || 0) } });
           await users.reload(); return "Saved."; }}>
           <div className="form">
-            {edit.role === "teacher" && <Field label="Classes (for example 5-A, 6)" name="classes" defaultValue={edit.classes} />}
             <Field label="WhatsApp number (for reminders)" name="phone" inputMode="tel" defaultValue={edit.phone} />
             <Field label="Qualification" name="qualification" defaultValue={edit.qualification} placeholder="B.Ed, M.Sc" maxLength="120" />
             <Field label="Monthly salary (₹), for Payroll" name="salary" type="number" min="0" inputMode="numeric" defaultValue={edit.salary || ""} /></div>
+          {edit.role === "teacher" && <ClassesField label="Classes they teach" start={edit.classes} />}
         </Form></Modal>}
 
       {given && <Modal title={`New password for ${given.name}`} onClose={() => setGiven(null)}>

@@ -3,30 +3,22 @@ import { ApiError, whole, today } from "./util.js";
 import { can } from "./access.js";
 import { moneyByMonth } from "./expenses.js";
 import { STAGES } from "./admissions.js";
+import { pct, passMark, percentages } from "./performance.js";
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const REPORT_MODEL = "claude-opus-5-6";
-const pct = (part, whole_) => (whole_ ? Math.round((part / whole_) * 1000) / 10 : 0);
 const before = (m, n) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)) - 1 - n, 1)).toISOString().slice(0, 7);
 const classOf = (r) => r.cls + (r.section ? `-${r.section}` : "");
-/* The last number of the school's result rule is the pass mark in percent. */
-const passMark = async (q, schoolId) => Number(String((await one(q, "SELECT result_rule FROM schools WHERE id=$1", [schoolId]))?.result_rule || "").split(",")[3]) || 33;
 
 /* How one exam went: every student's percentage, each subject's average, who did best and who needs help.
-   A student's percentage is their marks over the full marks of the papers they sat; a paper they missed is left out. */
+   A student's percentage is worked out as on the report card: a paper missed counts as zero. A mark not entered yet is left out. */
 export async function examStats(q, schoolId, examId, pass) {
   const subjects = await q("SELECT subject, max_marks FROM exam_subjects WHERE exam_id=$1 AND school_id=$2 ORDER BY subject", [examId, schoolId]);
   const full = new Map(subjects.map((s) => [s.subject, s.max_marks]));
-  const marks = await q(`SELECT m.student_id, s.name, m.subject, m.score FROM marks m JOIN students s ON s.id = m.student_id
-    WHERE m.exam_id=$1 AND m.school_id=$2 AND m.score IS NOT NULL AND NOT m.absent`, [examId, schoolId]);
-  const byStudent = new Map();
-  for (const m of marks) {
-    if (!full.has(m.subject)) continue;
-    const s = byStudent.get(m.student_id) || { id: m.student_id, name: m.name, got: 0, out: 0 };
-    s.got += m.score; s.out += full.get(m.subject);
-    byStudent.set(m.student_id, s);
-  }
-  const students = [...byStudent.values()].map((s) => ({ id: s.id, name: s.name, percent: pct(s.got, s.out) })).sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
+  const marks = await q(`SELECT m.student_id, s.name, m.subject, m.score, m.absent FROM marks m JOIN students s ON s.id = m.student_id
+    WHERE m.exam_id=$1 AND m.school_id=$2`, [examId, schoolId]);
+  const names = new Map(marks.map((m) => [m.student_id, m.name]));
+  const students = [...percentages(marks, full)].map(([id, percent]) => ({ id, name: names.get(id), percent })).sort((a, b) => b.percent - a.percent || a.name.localeCompare(b.name));
   const scores = students.map((s) => s.percent);
   const bands = [["90% and above", 90, 101], ["75% to 89%", 75, 90], ["60% to 74%", 60, 75], [`${pass}% to 59%`, pass, 60], [`Below ${pass}%`, -1, pass]]
     .filter(([, from, to]) => to > from).map(([label, from, to]) => ({ label, students: scores.filter((p) => p >= from && p < to).length }));
@@ -36,7 +28,7 @@ export async function examStats(q, schoolId, examId, pass) {
     highest: scores.length ? scores[0] : 0, lowest: scores.length ? scores.at(-1) : 0,
     passed: pct(scores.filter((p) => p >= pass).length, scores.length),
     subjects: subjects.map((sub) => {
-      const list = marks.filter((m) => m.subject === sub.subject).map((m) => m.score);
+      const list = marks.filter((m) => m.subject === sub.subject && m.score !== null && !m.absent).map((m) => m.score);
       return { subject: sub.subject, max: sub.max_marks, sat: list.length, average: list.length ? pct(list.reduce((t, n) => t + n, 0), list.length * sub.max_marks) : 0,
         highest: list.length ? Math.max(...list) : 0, lowest: list.length ? Math.min(...list) : 0 };
     }),

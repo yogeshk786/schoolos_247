@@ -1,6 +1,8 @@
+import { ClassAndSection } from "./pick.jsx";
+import { Face } from "./performance.jsx";
 import { useState } from "react";
 import { readSheet } from "read-excel-file/browser";
-import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink } from "./lib.jsx";
+import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, toPhoto } from "./lib.jsx";
 import { StudentAccount } from "./fees.jsx";
 
 const STUDENT_STATUS = [["active", "Studying here"], ["applicant", "Applicant"], ["transferred", "Transferred"], ["withdrawn", "Left"], ["alumni", "Passed out"]];
@@ -8,20 +10,20 @@ const STUDENT_STATUS = [["active", "Studying here"], ["applicant", "Applicant"],
 const studentForm = (s = {}) => (
   <div className="form">
     <Field label="Student name" name="name" defaultValue={s.name} required />
-    <Field label="Class" name="cls" defaultValue={s.cls} required />
-    <Field label="Section" name="section" defaultValue={s.section} />
+    <ClassAndSection cls={s.cls} section={s.section} required />
     <Field label="Parent name" name="parent" defaultValue={s.parent} required />
     <Field label="Parent's WhatsApp number" name="phone" defaultValue={s.phone} inputMode="tel" />
     <Field label="Emergency phone" name="emergency_phone" defaultValue={s.emergency_phone} inputMode="tel" />
     <Field label="Parent's email (optional)" name="email" type="email" defaultValue={s.email} />
     <Field label="Date of birth" name="dob" type="date" defaultValue={s.dob} />
     <Field label="Date of admission" name="admitted_on" type="date" defaultValue={s.admitted_on} />
-    <Field label="Admission no." name="admission_no" defaultValue={s.admission_no} placeholder="Empty: next number, if set in Settings" />
+    <Field label="Your own register number (optional)" name="admission_no" defaultValue={s.admission_no} />
     <Field label="Fee discount %" name="discount_percent" type="number" min="0" max="100" defaultValue={s.discount_percent ?? 0} />
     <Field label="Medical notes (allergies, conditions)" name="medical" defaultValue={s.medical} maxLength="300" />
+    {!s.id && <label>Photo (optional)<input type="file" name="photo" accept="image/*" /></label>}
   </div>
 );
-const studentBody = (f) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
+const studentBody = ({ photo: _, ...f }) => ({ ...f, discount_percent: Number(f.discount_percent || 0) });
 
 const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i, cls: /^class/i, section: /^(section|sec)/i, parent: /^(?!.*(phone|mobile|whatsapp|contact))(parent|father|mother|guardian)/i, emergency_phone: /emergency/i,
   phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admitted_on: /(admission date|date of admission|admitted on)/i, admission_no: /^(admission|adm)(?!.*date)/i, discount_percent: /discount/i, medical: /(medical|allerg|health)/i,
@@ -104,7 +106,7 @@ export function Students({ me, sub }) {
   // Filters narrow the list; the search box then looks inside what is left.
   const [filter, setFilter] = useState(NO_FILTER);
   const all = data || [];
-  const list = all.filter((s) => passes(s, filter)).filter((s) => `${s.name} ${s.parent} ${classOf(s)} ${s.phone} ${s.admission_no}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const list = all.filter((s) => passes(s, filter)).filter((s) => `${s.name} ${s.parent} ${classOf(s)} ${s.phone} ${s.admission_no} ${s.enrolment_no}`.toLowerCase().includes(query.trim().toLowerCase()));
   const [shown, more] = useShown(list, query + JSON.stringify(filter));
   if (!data) return <Loading error={error} />;
   const set = (key) => (e) => setFilter({ ...filter, [key]: e.target.value });
@@ -123,7 +125,7 @@ export function Students({ me, sub }) {
         </div></div>
       <div className="card">
         <div className="row filters">
-          <input className="find" type="search" aria-label="Search students" placeholder="Search by name, class, parent or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="find" type="search" aria-label="Search students" placeholder="Search by name, number, parent or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
           {pick("cls", "Class", classChoices(all))}
           {new Set(all.map((s) => s.status)).size > 1 && pick("status", "Status", [["", "Any status"], ...STUDENT_STATUS.filter(([key]) => all.some((s) => s.status === key))])}
           {pick("fees", "Fees", [["", "Any fees"], ["pending", "Fees pending"], ["overdue", "Fees overdue"], ["clear", "Nothing pending"]])}
@@ -133,7 +135,7 @@ export function Students({ me, sub }) {
         {narrowed && <p className="mut tally">{list.length} of {all.length} students{list.some((s) => s.balance > 0) && <> · {rs(list.reduce((t, s) => t + Math.max(0, s.balance), 0))} pending between them</>}</p>}
         <div className="wrap"><table className="cards"><tbody>
           <tr><th>Name</th><th>Class</th><th>Parent</th><th>Phone</th><th>Pending</th><th></th></tr>
-          {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}</td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{rs(s.balance)}</td>
+          {shown.map((s) => <tr key={s.id}><td><span className="named"><Face s={s} /><span><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}{s.enrolment_no && <small>{s.enrolment_no}</small>}</span></span></td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{rs(s.balance)}</td>
             <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Open</button> <button className="btn sm alt" onClick={() => setEdit(s)}>Edit</button></td></tr>)}
         </tbody></table></div>
         {more}
@@ -145,7 +147,7 @@ export function Students({ me, sub }) {
           <Field label="Status" name="status" options={STUDENT_STATUS} defaultValue={edit.status} />
         </Form></Modal>}
       {adding && <Modal title="Add a student" onClose={stopAdding}>
-        <Form button="Add student" onSubmit={async (f) => { await api("/students", { method: "POST", body: studentBody(f) }); await reload(); return "Added."; }}>{studentForm()}</Form></Modal>}
+        <Form button="Add student" onSubmit={async (f) => { const file = f.photo?.size ? await toPhoto(f.photo) : null; const made = await api("/students", { method: "POST", body: studentBody(f) }); if (file) await api(`/students/${made.id}/photo`, { method: "POST", body: { file } }); await reload(); return made.enrolment_no ? `Added. The enrolment number is ${made.enrolment_no}.` : "Added."; }}>{studentForm()}</Form></Modal>}
       {importing && <Modal title="Import from Excel" onClose={() => setImporting(false)}><Import onDone={reload} /></Modal>}
       {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); history.replaceState(null, "", "#/Students"); reload(); }} />}
     </>
@@ -161,7 +163,7 @@ export function MyClasses() {
       <h2>My classes</h2>
       {!classes.length && <p className="mut">No class is assigned to you yet. Ask the school owner to add one.</p>}
       {classes.map((c) => <div className="card" key={c}><h3>Class {c}</h3><div className="wrap"><table><tbody>
-        {data.filter((s) => classOf(s) === c).map((s) => <tr key={s.id}><td>{s.name}{s.medical && <div className="mut"><span className="tag amb">Medical</span> {s.medical}</div>}</td><td>{s.admission_no}</td><td>{s.parent}</td></tr>)}
+        {data.filter((s) => classOf(s) === c).map((s) => <tr key={s.id}><td><span className="named"><Face s={s} /><span><b>{s.name}</b>{s.enrolment_no && <small>{s.enrolment_no}</small>}{s.medical && <div className="mut"><span className="tag amb">Medical</span> {s.medical}</div>}</span></span></td><td>{s.parent}</td></tr>)}
       </tbody></table></div></div>)}
     </>
   );
@@ -219,6 +221,8 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "expense.recorded": "Wrote down an expense", "expense.cancelled": "Cancelled an expense", "budget.changed": "Changed a budget",
   "store.product_saved": "Changed what the store sells", "store.vendor_saved": "Changed a vendor", "store.order_placed": "Took a store order", "store.order_changed": "Changed a store order",
   "quiz.created": "Wrote an online test", "quiz.published": "Gave an online test to a class",
+  "student.photo_added": "Added a student's photo", "student.photo_removed": "Removed a student's photo",
+  "seating.room_saved": "Changed an exam room", "seating.plan_made": "Made a seating plan", "seating.plan_changed": "Changed a seating plan", "seating.plan_removed": "Deleted a seating plan",
   "timetable.saved": "Changed a timetable", "timetable.periods_changed": "Changed the school's periods", "syllabus.topics_added": "Added syllabus topics", "syllabus.topic_changed": "Changed a syllabus topic", "syllabus.topic_removed": "Removed a syllabus topic",
   "certificate.issued": "Issued a certificate", "route.saved": "Saved a transport route", "route.billed": "Billed a transport route", "student.route_changed": "Changed a student's transport route",
   "file.added": "Added a file", "file.removed": "Removed a file", "notice.urgent": "Sent an urgent notice", "user.profile_changed": "Changed a staff phone or qualification",

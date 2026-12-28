@@ -1,4 +1,5 @@
 /* Daily operations: admissions, attendance, leave, notices and fee reports. */
+import { ClassField, SectionField, ClassesField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
 import { Approval } from "./fees.jsx";
@@ -29,7 +30,7 @@ function Enquiry({ lead, me, people, onChange, onClose }) {
               <Field label="Followed up by" name="owner_id" defaultValue={lead.owner_id ?? ""} options={[["", "Nobody yet"], ...people.map((p) => [p.id, p.name])]} />
               <Field label="Next follow-up" name="follow_up" type="date" defaultValue={lead.follow_up} />
               <Field label="Priority" name="priority" defaultValue={lead.priority} options={[["normal", "Normal"], ["high", "High"], ["low", "Low"]]} />
-              {stage === "admitted" && <><Field label="Section" name="section" /><Field label="Admission no." name="admission_no" /></>}
+              {stage === "admitted" && <><SectionField cls={lead.cls} /><Field label="Your own register number (optional)" name="admission_no" /></>}
               {stage === "lost" && lead.status !== "lost" && <Field label="Why are they not joining?" name="lost_reason" required />}
             </div>
           </Form>
@@ -84,7 +85,7 @@ export function Admissions({ me }) {
       </div>
       <div className="card"><h3>Add a walk-in or phone enquiry</h3>
         <Form button="Add enquiry" onSubmit={async (f) => { await api("/leads", { method: "POST", body: f }); await changed(); return "Added."; }}>
-          <div className="form"><Field label="Child's name" name="child" required /><Field label="Class" name="cls" required /><Field label="Parent's name" name="parent" required />
+          <div className="form"><Field label="Child's name" name="child" required /><ClassField required /><Field label="Parent's name" name="parent" required />
             <Field label="Phone" name="phone" inputMode="tel" /><Field label="Source" name="source" options={["Walk-in", "Phone call", "Parent referral", "Other"]} />
             <Field label="Next follow-up" name="follow_up" type="date" defaultValue={me.today} /><Field label="Note" name="note" /></div>
         </Form></div>
@@ -138,7 +139,7 @@ function AttendanceReport({ me }) {
         <div className="report letter">
           <h2>{me.school.name}</h2><div className="mut">{me.school.address} {me.school.phone}</div>
           <p>Date: {nice(me.today)}</p>
-          <p>To {letter.parent},<br />parent of <b>{letter.name}</b>, Class {classOf(letter)}{letter.admission_no && ` (admission no. ${letter.admission_no})`}</p>
+          <p>To {letter.parent},<br />parent of <b>{letter.name}</b>, Class {classOf(letter)}{letter.enrolment_no && ` (enrolment no. ${letter.enrolment_no})`}</p>
           <h3>Attendance below the required {d.minimum}%</h3>
           <p>In {label}, {letter.name} was present on {letter.present} of {letter.counted} school days. That is <b>{letter.percent}%</b>, which is below the {d.minimum}% the school requires.</p>
           <p>Regular attendance matters for your child's learning. Please see that {letter.name} comes to school every day, and meet the class teacher if there is a difficulty we should know about.</p>
@@ -276,7 +277,8 @@ export function Notices({ me }) {
         }}>
           <Field label="Title" name="title" required />
           <label>Notice<textarea name="body" rows="3" required /></label>
-          <div className="form"><Field label="Classes (empty means everyone; for example 5-A, 6)" name="audience" /><Field label="Show until" name="expires_on" type="date" min={me.today} /><FileField label="Attach a circular: PDF or photo (optional)" /></div>
+          <ClassesField label="Who is it for" name="audience" every="Everyone in the school" />
+          <div className="form"><Field label="Show until" name="expires_on" type="date" min={me.today} /><FileField label="Attach a circular: PDF or photo (optional)" /></div>
           <label className="check"><input type="checkbox" name="urgent" /> Urgent: also write to every parent now, at any hour (for a closure or an emergency)</label>
         </Form></div>}
       {notice}

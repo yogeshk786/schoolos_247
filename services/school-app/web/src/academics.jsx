@@ -1,8 +1,9 @@
 /* Homework, exams and marks for staff and teachers. */
+import { SubjectField, SubjectMarks } from "./pick.jsx";
 import { ExamAnalysis } from "./analytics.jsx";
 import { useState } from "react";
 import { ReportCard } from "./report.jsx";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
+import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach, fileUrl } from "./lib.jsx";
 
 /* The classes this person can write for: a teacher's own, or every class with students. */
 function useClasses() {
@@ -30,7 +31,7 @@ export function Homework({ me }) {
       <h2>Homework</h2>
       {writes(me) && classes.length > 0 && <div className="card"><h3>Set homework</h3>
         <Form button="Publish to class" onSubmit={async ({ file, ...f }) => { const made = await api("/homework", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await attach("homework", made.id, file); await reload(); return "Published."; }}>
-          <div className="form"><Field label="Class" name="class" options={classes} /><Field label="Subject" name="subject" required /><Field label="Homework" name="title" required />
+          <div className="form"><Field label="Class" name="class" options={classes} /><SubjectField required /><Field label="Homework" name="title" required />
             <Field label="Due date" name="due_date" type="date" min={me.today} defaultValue={me.today} required /></div>
           <label>Details<textarea name="details" rows="2" /></label>
           <FileField label="Attach a worksheet: PDF or photo (optional)" />
@@ -115,7 +116,7 @@ function SubjectTeachers({ classes }) {
       <p className="mut">Each teacher can then enter marks for their own subject, and reminders go to the right person.</p>
       {!data.teachers.length ? <p>Add a teacher on the <a href="#/Staff">Staff</a> page first.</p> : (
         <Form button="Save" onSubmit={async (f) => { await api("/subject-teachers", { method: "POST", body: { user_id: f.user_id, subject: f.subject, classes: chosenClasses(f, classes) } }); await reload(); return "Saved."; }}>
-          <div className="form"><Field label="Teacher" name="user_id" options={data.teachers.map((t) => [t.id, t.name])} /><Field label="Subject" name="subject" placeholder="Maths" required /></div>
+          <div className="form"><Field label="Teacher" name="user_id" options={data.teachers.map((t) => [t.id, t.name])} /><SubjectField required /></div>
           <ClassChecks classes={classes} />
         </Form>)}
       {notice}
@@ -180,14 +181,16 @@ function HallTickets({ id, onClose }) {
     <Modal title="Hall tickets" onClose={onClose}>
       {!d ? <Loading error={error} /> : (
         <>
-          <p className="noprint row"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button><span className="mut">{d.students.length} hall ticket(s).</span></p>
+          <p className="noprint row"><button className="btn" onClick={() => window.print()}>Print or save as PDF</button><span className="mut">{d.students.length} hall ticket(s).{d.students.some((s) => !s.seat) && " Make a plan on the Seating page to print each room and seat here."}</span></p>
           {d.students.map((s) => (
             <section className="report ticket" key={s.id}>
               <div className="report-head"><h2>{d.school.name}</h2><b>Hall ticket · {d.exam.name}</b></div>
-              <table><tbody>
+              <div className="ticketrow"><div><table><tbody>
                 <tr><th>Student</th><td>{s.name}</td><th>Class</th><td>{classOf(s)}</td></tr>
-                <tr><th>Parent</th><td>{s.parent}</td><th>Admission no.</th><td>{s.admission_no || "-"}</td></tr>
+                <tr><th>Parent</th><td>{s.parent}</td><th>Enrolment no.</th><td><b>{[s.enrolment_no, s.admission_no && `register no. ${s.admission_no}`].filter(Boolean).join(" · ") || "-"}</b></td></tr>
+                {s.seat && <tr><th>Room</th><td><b>{s.seat.room}</b></td><th>Seat</th><td><b>{s.seat.seat}</b></td></tr>}
               </tbody></table>
+              </div>{s.photo_id && <img className="ticketphoto" src={fileUrl(s.photo_id)} alt={`Photo of ${s.name}`} />}</div>
               <Papers papers={d.papers} />
               <div className="signs"><span>Class teacher</span><span>Principal</span></div>
             </section>
@@ -225,7 +228,7 @@ function FinalResult({ cls, section, onClose }) {
               <div className="report-head"><h2>{d.school.name}</h2><div>{[d.school.address, d.school.phone].filter(Boolean).join(" · ")}</div><b>Final report card · {d.year}-{String(d.year + 1).slice(2)}</b></div>
               <table><tbody>
                 <tr><th>Student</th><td>{s.name}</td><th>Class</th><td>{classOf(s)}</td></tr>
-                <tr><th>Parent</th><td>{s.parent}</td><th>Admission no.</th><td>{s.admission_no || "-"}</td></tr>
+                <tr><th>Parent</th><td>{s.parent}</td><th>Enrolment no.</th><td>{[s.enrolment_no, s.admission_no && `register no. ${s.admission_no}`].filter(Boolean).join(" · ") || "-"}</td></tr>
               </tbody></table>
               <table><tbody>
                 <tr><th>Subject</th><th>Unit tests %</th><th>Half-yearly %</th><th>Annual %</th><th>Final %</th></tr>
@@ -294,8 +297,8 @@ export function Exams({ me, sub, onChange }) {
           await reload();
           return `Created for ${r.created} class(es).${r.skipped ? ` ${r.skipped} already had it.` : ""}`;
         }}>
-          <div className="form"><Field label="Exam name" name="name" placeholder="Half yearly" required /><Field label="Type" name="kind" options={KINDS} /><Field label="Date" name="date" type="date" defaultValue={me.today} required />
-            <Field label="Subjects and maximum marks" name="subjects" placeholder="Maths:100, English:100" required /></div>
+          <div className="form"><Field label="Exam name" name="name" placeholder="Half yearly" required /><Field label="Type" name="kind" options={KINDS} /><Field label="Date" name="date" type="date" defaultValue={me.today} required /></div>
+          <SubjectMarks />
           <ClassChecks classes={classes} />
         </Form></div>}
       {classes.length > 0 && <FinalCard me={me} classes={classes} onChange={onChange} />}

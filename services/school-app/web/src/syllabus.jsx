@@ -1,4 +1,5 @@
 /* The syllabus: the topics of each subject in order, the lesson plan for each, and which sections have been taught it. */
+import { SubjectField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, classOf } from "./lib.jsx";
 
@@ -47,10 +48,9 @@ export function Syllabus() {
       <div className="card">
         <div className="row filters">
           <select aria-label="Class" value={klass} onChange={(e) => setCls(e.target.value)}>{lists.data.classes.map((c) => <option key={c} value={c}>Class {c}</option>)}</select>
-          <input aria-label="Subject" list="syllabus-subjects" placeholder="Subject" value={about} onChange={(e) => setSubject(e.target.value)} />
-          <datalist id="syllabus-subjects">{lists.data.subjects.map((s) => <option key={s} value={s} />)}</datalist>
+          <SubjectField quiet name="" value={about} onPick={setSubject} />
         </div>
-        {!about && <p className="mut">Type a subject, for example Maths.</p>}
+        {!about && <p className="mut">Choose a subject from the list.</p>}
         {about && !d && <Loading error={page.error} />}
         {d && <>
           <h3>Class {klass} · {about}{d.topics.length > 0 && <span className="count">{taught} of {d.topics.length} taught in every section</span>}</h3>

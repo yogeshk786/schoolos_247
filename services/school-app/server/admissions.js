@@ -23,7 +23,11 @@ const openEnquiry = (q, schoolId, child, tel) => tel && one(q,
   "SELECT id FROM leads WHERE school_id=$1 AND lower(child)=lower($2) AND phone=$3 AND status NOT IN ('admitted','lost')", [schoolId, child, tel]);
 
 export function publicEnquiryRoutes(app, { db, limit, schoolBySlug, live }) {
-  app.get("/api/public/enquiry/:slug", async (req, res) => res.json({ school: (await schoolBySlug(req.params.slug)).name }));
+  app.get("/api/public/enquiry/:slug", async (req, res) => {
+    const s = await schoolBySlug(req.params.slug);
+    const classes = (await db.query("SELECT cls FROM classes WHERE school_id=$1 UNION SELECT cls FROM students WHERE school_id=$1 AND active", [s.id])).map((r) => r.cls);
+    res.json({ school: s.name, classes: classes.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) });
+  });
   app.post("/api/public/enquiry/:slug", limit("enquiry", 8, 60), async (req, res) => {
     const s = await schoolBySlug(req.params.slug);
     const b = req.body;
