@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
-import { api, useLoad, useRoute, Form, Field, Loading, Logo, Splash, rs, nice } from "./lib.jsx";
+import { api, useLoad, useRoute, Form, Field, Loading, Logo, Splash, rs, nice, startLive, stopLive, onLive } from "./lib.jsx";
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
 import { Students, MyClasses, Messages, Activity } from "./school.jsx";
 import { Staff } from "./staff.jsx";
@@ -64,6 +64,10 @@ function App({ team }) {
   const { page, sub, go } = useRoute();
   const load = useCallback(() => api("/me").then(setMe).catch(() => setMe(null)), []);
   useEffect(() => { load(); }, [load]);
+  // Signed in: start listening for changes. Who the person is and what the school has set is looked at again too, at most once a minute.
+  const signedIn = Boolean(me);
+  useEffect(() => { if (signedIn) startLive("/live"); else stopLive(); }, [signedIn]);
+  useEffect(() => onLive(load, 60), [load]);
   // The team address opens on the console.
   const console_ = Boolean(team && me?.can.platform);
   useEffect(() => { if (console_ && !location.hash) go("Schools"); }, [console_, go]);
@@ -103,7 +107,9 @@ function Enquiry({ slug }) {
 
 /* Public: what a parent sees from the link in a message. */
 function Statement({ token }) {
-  const { data: d, error } = useLoad(`/public/statement/${token}`);
+  const { data: d, error, reload } = useLoad(`/public/statement/${token}`);
+  // A parent who comes back to this page sees the latest: a payment the office has just recorded is already there.
+  useEffect(() => { const back = () => { if (!document.hidden) reload(); }; document.addEventListener("visibilitychange", back); return () => document.removeEventListener("visibilitychange", back); }, [reload]);
   if (!d) return <div className="narrow"><Loading error={error} /></div>;
   const upi = d.school.upi_id && d.balance > 0 && `upi://pay?pa=${encodeURIComponent(d.school.upi_id)}&pn=${encodeURIComponent(d.school.name)}&am=${d.balance}&cu=INR&tn=${encodeURIComponent("Fees " + d.student.name)}`;
   return (

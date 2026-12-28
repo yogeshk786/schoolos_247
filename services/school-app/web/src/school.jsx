@@ -76,6 +76,23 @@ function Import({ onDone }) {
   );
 }
 
+/* The filters above the student list. Empty means "do not narrow by this". */
+const NO_FILTER = { cls: "", status: "", fees: "", transport: "" };
+const passes = (s, f) => (!f.cls || (f.cls.startsWith("all:") ? s.cls === f.cls.slice(4) : classOf(s) === f.cls))
+  && (!f.status || s.status === f.status)
+  && (!f.fees || (f.fees === "pending" ? s.balance > 0 : f.fees === "overdue" ? s.overdue > 0 : !(s.balance > 0)))
+  && (!f.transport || (f.transport === "on") === Boolean(s.route_id));
+/* Every class in the list. A class with more than one section can be chosen whole or one section at a time. */
+function classChoices(students) {
+  const out = [["", "All classes"]];
+  for (const cls of [...new Set(students.map((s) => s.cls))].sort(byClass)) {
+    const sections = [...new Set(students.filter((s) => s.cls === cls).map(classOf))].sort(byClass);
+    if (sections.length > 1) out.push([`all:${cls}`, `Class ${cls}, all sections`]);
+    for (const name of sections) out.push([name, `Class ${name}`]);
+  }
+  return out;
+}
+
 export function Students({ me, sub }) {
   const { data, error, reload } = useLoad("/students");
   // Coming from a warning on Home, the address names one student, and their record opens straight away.
@@ -84,9 +101,18 @@ export function Students({ me, sub }) {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(sub === "add");
   const [importing, setImporting] = useState(false);
-  const list = (data || []).filter((s) => `${s.name} ${s.parent} ${classOf(s)} ${s.phone} ${s.admission_no}`.toLowerCase().includes(query.toLowerCase()));
-  const [shown, more] = useShown(list, query);
+  // Filters narrow the list; the search box then looks inside what is left.
+  const [filter, setFilter] = useState(NO_FILTER);
+  const all = data || [];
+  const list = all.filter((s) => passes(s, filter)).filter((s) => `${s.name} ${s.parent} ${classOf(s)} ${s.phone} ${s.admission_no}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const [shown, more] = useShown(list, query + JSON.stringify(filter));
   if (!data) return <Loading error={error} />;
+  const set = (key) => (e) => setFilter({ ...filter, [key]: e.target.value });
+  const narrowed = Object.values(filter).some(Boolean) || query.trim() !== "";
+  const pick = (key, label, options) => (
+    <select aria-label={label} className={filter[key] ? "set" : ""} value={filter[key]} onChange={set(key)}>
+      {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+  );
   const stopAdding = () => { setAdding(false); history.replaceState(null, "", "#/Students"); };
   return (
     <>
@@ -96,14 +122,22 @@ export function Students({ me, sub }) {
           {me.can.import && <button className="btn alt" onClick={() => setImporting(true)}>Import from Excel</button>}
         </div></div>
       <div className="card">
-        <input className="find" type="search" aria-label="Search students" placeholder="Search by name, class, parent or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="row filters">
+          <input className="find" type="search" aria-label="Search students" placeholder="Search by name, class, parent or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {pick("cls", "Class", classChoices(all))}
+          {new Set(all.map((s) => s.status)).size > 1 && pick("status", "Status", [["", "Any status"], ...STUDENT_STATUS.filter(([key]) => all.some((s) => s.status === key))])}
+          {pick("fees", "Fees", [["", "Any fees"], ["pending", "Fees pending"], ["overdue", "Fees overdue"], ["clear", "Nothing pending"]])}
+          {all.some((s) => s.route_id) && pick("transport", "Transport", [["", "Any transport"], ["on", "Uses school transport"], ["off", "No school transport"]])}
+          {narrowed && <button className="btn sm alt" onClick={() => { setFilter(NO_FILTER); setQuery(""); }}>Clear</button>}
+        </div>
+        {narrowed && <p className="mut tally">{list.length} of {all.length} students{list.some((s) => s.balance > 0) && <> · {rs(list.reduce((t, s) => t + Math.max(0, s.balance), 0))} pending between them</>}</p>}
         <div className="wrap"><table className="cards"><tbody>
           <tr><th>Name</th><th>Class</th><th>Parent</th><th>Phone</th><th>Pending</th><th></th></tr>
           {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}</td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{rs(s.balance)}</td>
             <td><button className="btn sm alt" onClick={() => setOpen(s.id)}>Open</button> <button className="btn sm alt" onClick={() => setEdit(s)}>Edit</button></td></tr>)}
         </tbody></table></div>
         {more}
-        {!list.length && <p className="mut">{data.length ? "No student matches this." : "No students yet. Press Add a student."}</p>}
+        {!list.length && <p className="mut">{data.length ? "No student matches this. Change the search or the filters." : "No students yet. Press Add a student."}</p>}
       </div>
       {edit && <Modal title={`Edit ${edit.name}`} onClose={() => setEdit(null)}>
         <Form key={edit.id} button="Save changes" reset={false} onSubmit={async (f) => { await api(`/students/${edit.id}`, { method: "PUT", body: studentBody(f) }); await reload(); return "Saved."; }}>

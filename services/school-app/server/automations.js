@@ -116,7 +116,7 @@ const RULES = {
   },
 };
 
-export function createRunner({ db, accounts, save, outbox, channels, link }) {
+export function createRunner({ db, accounts, save, outbox, channels, link, live }) {
   const recent = new Map();
 
   /* Runs every rule that is switched on and due for one school. force skips the time-of-day checks, for the Run now button. */
@@ -173,6 +173,8 @@ export function createRunner({ db, accounts, save, outbox, channels, link }) {
     }
     await outbox.push(written);
     await outbox.drain({ schoolId, budget: 3000 });
+    // Open screens show what was just written. A run that did nothing changes nothing.
+    if (results.length) await live?.bump(schoolId);
     return results;
   }
 

@@ -331,3 +331,14 @@ label.check{display:flex;gap:8px;align-items:flex-start;font-weight:500;margin:6
 h3.sub{margin-top:18px}
 /* A line of small print followed by buttons gets a little air between them. */
 .card>.mut+.row,.card>.files+.row{margin-top:10px}
+/* Live: a small mark in the top bar says the screen keeps itself up to date; a strip appears when the connection is lost. */
+.livemark{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--mut);margin-right:6px;white-space:nowrap}
+.livemark i{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.livemark.off{color:var(--amb)}.livemark.off i{background:var(--amb)}
+.offline{padding:7px 24px;background:var(--amb-bg);color:var(--amb);font-size:13px;border-bottom:1px solid color-mix(in srgb,var(--amb) 35%,var(--line))}
+@media (max-width:860px){.livemark span{display:none}.offline{padding:7px 12px}}
+/* The row above a list: a search box, then one small menu for each way of narrowing the list. A menu in use is tinted. */
+.filters{gap:8px;margin-bottom:12px}.filters .find{flex:1 1 240px;margin-bottom:0}
+.filters select{width:auto;flex:0 1 auto;min-width:0;max-width:100%}.filters select.set{border-color:color-mix(in srgb,var(--g) 55%,var(--line));background:var(--g2);color:var(--g-strong);font-weight:600}
+.tally{margin:-4px 0 10px}
+@media (max-width:600px){.filters select{flex:1 1 140px}}

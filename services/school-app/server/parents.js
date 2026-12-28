@@ -54,7 +54,7 @@ export function inviteRoutes(api, { db }) {
   });
 }
 
-export function parentRoutes({ db, limit, env }) {
+export function parentRoutes({ db, limit, env, live }) {
   const router = express.Router();
   const cookie = (req, value, maxAge) =>
     `pid=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${req.secure || env.NODE_ENV === "production" ? "; Secure" : ""}`;
@@ -114,6 +114,8 @@ export function parentRoutes({ db, limit, env }) {
     req.parent = { id: found.id, name: found.name, school_id: found.school_id };
     next();
   });
+  router.use(live.parentAfter);
+  router.get("/live", async (req, res) => res.json(live.answer((await live.row(req.parent.school_id)).parent_version)));
 
   const children = (p) => db.query(`SELECT s.id, s.name, s.cls, s.section, s.discount_percent, s.parent, s.admission_no FROM student_guardians l JOIN students s ON s.id = l.student_id
     WHERE l.guardian_id=$1 AND l.school_id=$2 AND l.verified_at IS NOT NULL ORDER BY s.name`, [p.id, p.school_id]);

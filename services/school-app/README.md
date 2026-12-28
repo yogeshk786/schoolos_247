@@ -98,3 +98,12 @@ with ids and names in the address replaced by `:id`.
 Parents use `/parent`. In a student's record, staff mark the guardian as checked, then give a one-time code (valid 7 days).
 The parent sets a password with their phone number and that code. A new code resets a forgotten password.
 A parent sees only children whose link is checked; changing the phone number or pressing Stop access closes it.
+
+## Live updates
+
+Every open screen (staff, teacher, parent and the team console) asks one small question every few seconds: has anything in this school changed? The answer is a counter kept in `live_versions`. Each successful change moves it before the answer leaves the server (`server/live.js`); when a screen sees a new number it fetches its data again without reloading, and anything half typed is left alone. A hidden tab asks nothing and looks the moment it is shown again.
+
+- `LIVE_SECONDS` (default 5, between 2 and 60): how often an active screen asks. A screen left alone for 90 seconds asks a quarter as often, and after 10 minutes a twelfth as often.
+- Parents have their own counter, moved only by changes a parent can see, so staff work such as enquiries or logins does not make every parent's app fetch again.
+- The same answer carries the version online (`VERCEL_GIT_COMMIT_SHA`). An open tab that is behind reloads into the new version once, when it is out of sight or resting with nothing open.
+- Each look is one small request. On a host that bills per request, raise `LIVE_SECONDS` to lower the count.

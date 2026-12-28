@@ -22,7 +22,7 @@ async function owner(q, schoolId, id) {
 const openEnquiry = (q, schoolId, child, tel) => tel && one(q,
   "SELECT id FROM leads WHERE school_id=$1 AND lower(child)=lower($2) AND phone=$3 AND status NOT IN ('admitted','lost')", [schoolId, child, tel]);
 
-export function publicEnquiryRoutes(app, { db, limit, schoolBySlug }) {
+export function publicEnquiryRoutes(app, { db, limit, schoolBySlug, live }) {
   app.get("/api/public/enquiry/:slug", async (req, res) => res.json({ school: (await schoolBySlug(req.params.slug)).name }));
   app.post("/api/public/enquiry/:slug", limit("enquiry", 8, 60), async (req, res) => {
     const s = await schoolBySlug(req.params.slug);
@@ -34,6 +34,7 @@ export function publicEnquiryRoutes(app, { db, limit, schoolBySlug }) {
     if (!(await openEnquiry(db.query, s.id, lead[0], lead[3]))) {
       await db.query("INSERT INTO leads (school_id, child, cls, parent, phone, note, source, created, follow_up) VALUES ($1,$2,$3,$4,$5,$6,'Website form',$7,$7)",
         [s.id, ...lead, today()]);
+      await live?.bump(s.id, false); // the office sees the new enquiry without reloading
     }
     res.json({ ok: true });
   });

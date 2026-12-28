@@ -69,7 +69,8 @@ export function createWatch({ db, env }) {
 
   function middleware(req, res, next) {
     // The timer is meant to take most of a minute, so it is not measured as a person waiting.
-    if (!req.path.startsWith("/api") || req.path.startsWith("/api/cron/")) return next();
+    // Nor is the small "has anything changed" question that every open screen asks every few seconds.
+    if (!req.path.startsWith("/api") || req.path.startsWith("/api/cron/") || /\/live$/.test(req.path)) return next();
     flush(); // whatever the last request left unsaved
     const started = Date.now();
     const path = shape(req.path); // read now: inside a router the request's path is cut short
@@ -88,7 +89,7 @@ export function createWatch({ db, env }) {
   return { middleware, flush, slow };
 }
 
-export function platformRoutes(api, { db, env, usage, watch, shared, ask, sessionOf }) {
+export function platformRoutes(api, { db, env, usage, watch, live, shared, ask, sessionOf }) {
   /* The console is closed while looking at a school in support view, so the two are never mixed up. */
   const only = (req, _res, next) => next(isPlatformAdmin(env, req.user.email) && !req.user.support ? undefined : new ApiError(403, "Only School247 can open this."));
   const school = async (req) => {
@@ -100,6 +101,7 @@ export function platformRoutes(api, { db, env, usage, watch, shared, ask, sessio
   async function record(req, action, target, detail = "", tell = false) {
     await db.query("INSERT INTO platform_events (user_id, action, school_id, detail) VALUES ($1,$2,$3,$4)", [req.user.id, action, target.id, String(detail).slice(0, 300)]);
     if (tell) await db.query("INSERT INTO audit_events (school_id, action, entity, entity_id, detail) VALUES ($1,$2,'school',$1,$3)", [target.id, action, JSON.stringify(detail ? { note: detail } : {})]);
+    await live?.bump(target.id, false); // the school's own screens, and the team's, show it at once
   }
 
   /* Every school on one page: how much it is used, what is going wrong, how fast it is, and its allowance. */

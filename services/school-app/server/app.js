@@ -19,6 +19,7 @@ import { automationRoutes, createRunner } from "./automations.js";
 import { createOutbox, NOT_CANCELLED } from "./outbox.js";
 import { createChannels } from "./channels.js";
 import { createUsage, createWatch, platformRoutes, isPlatformAdmin, PAUSED } from "./platform.js";
+import { createLive } from "./live.js";
 import { fileRoutes, listFiles } from "./files.js";
 import { certificateRoutes } from "./certificates.js";
 import { askRoutes, createAssistant } from "./ask.js";
@@ -31,6 +32,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   app.disable("x-powered-by");
   app.set("trust proxy", Number(env.TRUST_PROXY || 0));
   const watch = createWatch({ db, env });
+  const live = createLive({ db, env });
   app.use(watch.middleware);
   app.use((req, res, next) => {
     res.set({
@@ -121,7 +123,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     if (!s) throw new ApiError(404, "School not found.");
     return s;
   };
-  publicEnquiryRoutes(app, { db, limit, schoolBySlug });
+  publicEnquiryRoutes(app, { db, limit, schoolBySlug, live });
 
   async function account(q, schoolId, studentId) {
     const student = await one(q, "SELECT * FROM students WHERE id = $1 AND school_id = $2", [studentId, schoolId]);
@@ -147,7 +149,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   /* Parents have their own sign-in, so their routes come before the staff sign-in check. */
   app.locals.account = account;
-  app.use("/api/parent", parentRoutes({ db, limit, env }));
+  app.use("/api/parent", parentRoutes({ db, limit, env, live }));
 
   /* ---------- everything below needs a signed-in user ---------- */
   const api = express.Router();
@@ -170,6 +172,12 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
     next();
   });
   api.use(teacherGate);
+  api.use(live.staffAfter);
+  /* The light question every open screen asks every few seconds: has anything changed since I last looked? */
+  api.get("/live", async (req, res) => {
+    const team = isPlatformAdmin(env, req.user.email) && !req.user.support;
+    res.json(live.answer(team ? await live.everywhere() : (await live.row(req.user.school_id)).version));
+  });
 
   api.post("/me/password", limit("password", 8, 15, { failuresOnly: true }), async (req, res) => {
     const { password_hash: stored } = await one(db.query, "SELECT password_hash FROM users WHERE id=$1", [req.user.id]);
@@ -234,10 +242,10 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   // Defined here, used at request time, once the helpers below exist.
   const channels = createChannels({ db, env, sender, fetcher, mailer });
   const usage = createUsage({ db, env });
-  const outbox = createOutbox({ db, channels, usage, env });
+  const outbox = createOutbox({ db, channels, usage, env, live });
   channels.routes(app, api, { outbox, link, usage });
-  platformRoutes(api, { db, env, usage, watch, shared: sender.mode === "cloud", ask: Boolean(assistant), sessionOf: (req) => sha(sid(req)) });
-  const runner = createRunner({ db, accounts, link, outbox, channels, save: (...a) => saveMessage(...a) });
+  platformRoutes(api, { db, env, usage, watch, live, shared: sender.mode === "cloud", ask: Boolean(assistant), sessionOf: (req) => sha(sid(req)) });
+  const runner = createRunner({ db, accounts, link, outbox, channels, live, save: (...a) => saveMessage(...a) });
   automationRoutes(app, api, { db, runner, outbox, env });
   peopleRoutes(api, { db, accounts });
   admissionRoutes(api, { db });

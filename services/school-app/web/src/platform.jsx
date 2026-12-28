@@ -30,7 +30,7 @@ function Check({ ok, warn, title, children }) {
 }
 
 export function Schools({ go, onChange }) {
-  const { data: d, error, reload } = useLoad("/platform/schools");
+  const { data: d, error, reload } = useLoad("/platform/schools", { gap: 30 });
   const [open, setOpen] = useState(null);
   const [find, setFind] = useState("");
   if (!d) return <Loading error={error} />;
@@ -127,7 +127,7 @@ function School({ s, d, onClose, reload, enter }) {
 }
 
 export function Problems() {
-  const { data: d, error } = useLoad("/platform/problems");
+  const { data: d, error } = useLoad("/platform/problems", { gap: 30 });
   if (!d) return <Loading error={error} />;
   const clean = !d.messages.length && !d.runs.length && !d.requests.length;
   return (
@@ -165,7 +165,7 @@ export function Problems() {
 }
 
 export function TeamLog() {
-  const { data, error } = useLoad("/platform/events");
+  const { data, error } = useLoad("/platform/events", { gap: 30 });
   if (!data) return <Loading error={error} />;
   return (
     <>

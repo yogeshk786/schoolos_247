@@ -26,7 +26,7 @@ export const NOT_CANCELLED = `NOT (m.kind='receipt' AND m.status<>'sent' AND EXI
 
 const OVER = "This month's WhatsApp allowance is used up, so this one was not sent. Send it by hand, or ask School247 for more.";
 
-export function createOutbox({ db, channels, usage, env }) {
+export function createOutbox({ db, channels, usage, env, live }) {
   const dailyLimit = Number(env.WHATSAPP_DAILY_LIMIT || env.DAILY_SEND_LIMIT) || 1000;
   const [opens, closes] = (env.WHATSAPP_SEND_HOURS || env.SEND_HOURS || "08:00-20:00").split("-");
   const sentToday = (where, params) => db.query(`SELECT count(*)::int AS n FROM messages WHERE status='sent' AND (sent_at AT TIME ZONE '${TZ}')::date = $1::date AND ${where}`, [today(), ...params]).then((r) => r[0].n);
@@ -144,6 +144,7 @@ export function createOutbox({ db, channels, usage, env }) {
     const start = Date.now();
     let taken = 0;
     let stop = false;
+    const touched = new Set();
     const worker = async () => {
       while (!stop && taken < limit && Date.now() - start < budget) {
         const m = await claim(schoolId, quiet);
@@ -151,10 +152,12 @@ export function createOutbox({ db, channels, usage, env }) {
         taken++;
         const outcome = await sendOne(m, gate);
         if (outcome === "limit") stop = true;
-        else tally[outcome]++;
+        else { tally[outcome]++; touched.add(m.school_id); }
       }
     };
     await Promise.all(Array.from({ length: WORKERS }, worker));
+    // The Messages page of each school that had something sent or refused shows it without a reload.
+    for (const id of touched) await live?.bump(id, false);
     return tally;
   }
 
@@ -177,12 +180,15 @@ export function createOutbox({ db, channels, usage, env }) {
     const id = String(s?.id || "");
     if (!id) return;
     const at = new Date((Number(s.timestamp) || Date.now() / 1000) * 1000);
-    if (s.status === "delivered") await db.query(`UPDATE messages SET delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1 ${scope}`, [id, at, ...params]);
-    else if (s.status === "read") await db.query(`UPDATE messages SET read_at = COALESCE(read_at, $2), delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1 ${scope}`, [id, at, ...params]);
+    let rows = [];
+    if (s.status === "delivered") rows = await db.query(`UPDATE messages SET delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1 ${scope} RETURNING school_id`, [id, at, ...params]);
+    else if (s.status === "read") rows = await db.query(`UPDATE messages SET read_at = COALESCE(read_at, $2), delivered_at = COALESCE(delivered_at, $2) WHERE provider_id=$1 ${scope} RETURNING school_id`, [id, at, ...params]);
     else if (s.status === "failed") {
       const e = s.errors?.[0] || {};
-      await db.query(`UPDATE messages SET status='failed', error=$2 WHERE provider_id=$1 AND delivered_at IS NULL ${scope}`, [id, String(e.error_data?.details || e.title || "WhatsApp could not deliver it.").slice(0, 300), ...params]);
+      rows = await db.query(`UPDATE messages SET status='failed', error=$2 WHERE provider_id=$1 AND delivered_at IS NULL ${scope} RETURNING school_id`, [id, String(e.error_data?.details || e.title || "WhatsApp could not deliver it.").slice(0, 300), ...params]);
     }
+    // Delivered, read or failed: the school's Messages page shows it as it happens.
+    for (const school of new Set(rows.map((r) => r.school_id))) await live?.bump(school, false);
   }
   /* A reply of STOP ends that school's messages to the number; START allows them again. School 0 is the number shared by every school. */
   async function reply(m, schoolId) {

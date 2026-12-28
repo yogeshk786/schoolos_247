@@ -1,7 +1,7 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportCard } from "./report.jsx";
-import { api, useRoute, Form, Field, Modal, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf, Files, FileField, toUpload } from "./lib.jsx";
+import { api, useRoute, Form, Field, Modal, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf, Files, FileField, toUpload, startLive, stopLive, onLive, useOnline } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
 function SignIn({ onDone }) {
@@ -120,6 +120,8 @@ function Child({ child, me, page, go }) {
   const [error, setError] = useState("");
   const reload = useCallback(() => api(`/parent/children/${child.id}`).then(setData).catch((e) => setError(e.message)), [child.id]);
   useEffect(() => { reload(); }, [reload]);
+  // The school marked attendance, set homework, took a payment or published a result: it shows here by itself.
+  useEffect(() => onLive(() => api(`/parent/children/${child.id}`).then(setData).catch(() => {})), [child.id]);
   useEffect(() => { if (page === "Notices") api("/parent/notices/read", { method: "POST" }).catch(() => {}); }, [page]);
   if (!d) return <Loading error={error} />;
   if (page === "Home") return <Home d={d} go={go} />;
@@ -142,6 +144,9 @@ export function Parent() {
   const last = useRef(page);
   useEffect(() => { if (last.current === "Alerts" && page !== "Alerts") load(); last.current = page; }, [page, load]);
   const signedIn = Boolean(me);
+  const online = useOnline();
+  useEffect(() => { if (signedIn) startLive("/parent/live"); else stopLive(); }, [signedIn]);
+  useEffect(() => onLive(() => api("/parent/me").then(setMe).catch(() => {})), []);
   useEffect(() => { if (signedIn && page === "Alerts") api("/parent/notifications/read", { method: "POST" }).catch(() => {}); }, [signedIn, page]);
   if (me === undefined) return <Splash />;
   if (me === null) return <SignIn onDone={load} />;
@@ -150,6 +155,7 @@ export function Parent() {
   return (
     <>
       <header><div className="row"><span className="avatar">{initials(me.school.name)}</span><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); go("Home"); }}>Sign out</button></div></header>
+      {!online && <div className="offline" role="status">No connection. This will catch up by itself when the connection is back.</div>}
       <nav>{PAGES.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => go(n)}>{n}{n === "Alerts" && unread > 0 && ` (${unread})`}</button>)}</nav>
       <main>
         {me.children.length > 1 && <div className="row">{me.children.map((c) => <button key={c.id} className={`btn sm ${c.id === child.id ? "" : "alt"}`} onClick={() => setChildId(c.id)}>{c.name}</button>)}</div>}

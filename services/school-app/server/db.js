@@ -134,6 +134,8 @@ CREATE INDEX IF NOT EXISTS request_log_school ON request_log (school_id, at);
 CREATE TABLE IF NOT EXISTS request_stats (
   day TEXT NOT NULL, school_id INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, ms BIGINT NOT NULL DEFAULT 0,
   slow INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, school_id));
+/* One row per school: how many times anything changed, and how many of those changes parents can see. Open screens watch these numbers. */
+CREATE TABLE IF NOT EXISTS live_versions (school_id INTEGER PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0, parent_version INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS platform_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now());
 /* Small files kept with a record: a student's documents, a medical note on a leave request, a sheet with homework or a notice. */
 CREATE TABLE IF NOT EXISTS files (
@@ -261,7 +263,7 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
-  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates"];
+  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

@@ -1,6 +1,6 @@
 /* The frame around the staff app: sidebar, top bar, quick jump (Ctrl+K) and light or dark colours. */
 import { useEffect, useState } from "react";
-import { Logo, Modal } from "./lib.jsx";
+import { Logo, Modal, useOnline } from "./lib.jsx";
 import { PasswordForm } from "./password.jsx";
 
 const ICONS = {
@@ -103,6 +103,7 @@ export function Shell({ me, names, current, go, onSignOut, onLeave, children }) 
   const [jump, setJump] = useState(false);
   const [account, setAccount] = useState(false);
   const toggleTheme = useTheme();
+  const online = useOnline();
   useEffect(() => {
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setJump(true); }
@@ -129,6 +130,7 @@ export function Shell({ me, names, current, go, onSignOut, onLeave, children }) 
         <div className="top">
           <button className="icon-btn burger" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
           <span className="school">{me.school.name}<span className="crumb"> / {current}</span></span>
+          <span className={`livemark ${online ? "" : "off"}`} title={online ? "This screen updates by itself. There is no need to reload." : "No connection. This screen will catch up by itself."}><i /><span>{online ? "Live" : "Offline"}</span></span>
           <button className="icon-btn search" onClick={() => setJump(true)}><Icon name="search" /><span className="wide">Jump to…</span><kbd className="wide">Ctrl K</kbd></button>
           <button className="icon-btn" aria-label="Switch light or dark" onClick={toggleTheme}><Icon name="moon" /></button>
           <button className="me-btn" aria-label={`${me.user.name}: change my password`} title="Change my password" onClick={() => !me.support && setAccount(true)}>
@@ -137,6 +139,7 @@ export function Shell({ me, names, current, go, onSignOut, onLeave, children }) 
           </button>
           <button className="btn sm alt" onClick={onSignOut}>Sign out</button>
         </div>
+        {!online && <div className="offline" role="status">No connection. What you see is the last saved view; it will catch up by itself when the connection is back.</div>}
         <main>{children}</main>
       </div>
       {account && <Modal title="Change my password" onClose={() => setAccount(false)}>

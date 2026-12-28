@@ -14,8 +14,105 @@ export function Water({ size = 72, label = "Loading…" }) {
 }
 export const Splash = () => <div className="loading full"><Water size={96} /></div>;
 
+/* ---------- live updates ----------
+ * Every open screen asks the server one small question every few seconds: has anything in this school changed?
+ * The answer is a number. When it moves, whatever is on the screen fetches its data again, quietly: nothing blinks,
+ * and anything half typed stays as it is. A hidden tab asks nothing, and looks the moment it is shown again.
+ * The same answer names the version of the app now online, so an open tab moves to a new version by itself.
+ */
+const API = import.meta.env.VITE_API_BASE || "/api";
+const BUILD = typeof __BUILD__ === "string" ? __BUILD__ : "";
+const live = { path: null, v: null, every: 5, timer: 0, fails: 0, online: true, activeAt: Date.now(), newer: "", looking: false };
+const watchers = new Set();
+const states = new Set();
+const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("school247-live") : null;
+
+function setOnline(online) {
+  if (online) live.fails = 0;
+  if (live.online === online) return;
+  live.online = online;
+  for (const tell of [...states]) tell(online);
+}
+/* Moves an open tab to the new version when that cannot disturb anyone: the tab is out of sight, or nothing is open or being typed. */
+function update() {
+  if (!live.newer || sessionStorage.getItem("school247-updated-to") === live.newer) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+  const resting = !document.querySelector(".modal") && !typing && Date.now() - live.activeAt > 20000;
+  if (!document.hidden && !resting) return;
+  sessionStorage.setItem("school247-updated-to", live.newer); // tried once for this version, so a stale copy cannot cause a loop
+  location.reload();
+}
+async function look() {
+  if (!live.path || document.hidden || live.looking) return;
+  live.looking = true;
+  try {
+    const res = await fetch(API + live.path, { cache: "no-store" });
+    if (res.status === 401) return location.reload(); // signed out somewhere else: show the sign-in screen
+    if (!res.ok) throw new Error("no answer");
+    const d = await res.json();
+    live.every = d.every || 5;
+    setOnline(true);
+    const moved = live.v !== null && d.v !== live.v;
+    live.v = d.v;
+    if (moved) for (const refresh of [...watchers]) refresh();
+    if (BUILD && d.build && d.build !== BUILD) live.newer = d.build;
+    update();
+  } catch {
+    if (++live.fails >= 2) setOnline(false);
+  } finally {
+    live.looking = false;
+  }
+}
+/* Often while someone is using the screen, less often once it has been left alone. */
+function schedule() {
+  clearTimeout(live.timer);
+  if (!live.path) return;
+  const idle = Date.now() - live.activeAt;
+  live.timer = setTimeout(() => look().then(schedule), live.every * 1000 * (idle < 90000 ? 1 : idle < 600000 ? 4 : 12));
+}
+const lookNow = () => look().then(schedule);
+let wired = false;
+function wire() {
+  if (wired) return;
+  wired = true;
+  document.addEventListener("visibilitychange", () => (document.hidden ? update() : lookNow()));
+  addEventListener("focus", lookNow);
+  addEventListener("online", lookNow);
+  addEventListener("offline", () => setOnline(false));
+  const active = () => { const rested = Date.now() - live.activeAt > 90000; live.activeAt = Date.now(); if (rested) lookNow(); };
+  addEventListener("pointerdown", active, { passive: true });
+  addEventListener("keydown", active, { passive: true });
+  // Another tab of this browser just changed something: no need to wait for the next look.
+  if (channel) channel.onmessage = lookNow;
+}
+/* Starts asking. path is "/live" for staff and "/parent/live" for parents. */
+export function startLive(path) {
+  wire();
+  if (live.path !== path) { live.path = path; live.v = null; }
+  lookNow();
+}
+export function stopLive() { live.path = null; live.v = null; clearTimeout(live.timer); }
+/* Calls refresh whenever the school's data has changed. gap is the least number of seconds between two calls. Returns how to stop. */
+export function onLive(refresh, gap = 0) {
+  let last = 0;
+  const run = () => { if (Date.now() - last < gap * 1000) return; last = Date.now(); refresh(); };
+  watchers.add(run);
+  return () => watchers.delete(run);
+}
+/* After this screen changed something itself: tell this browser's other tabs, and look again at once. */
+function changedHere() {
+  channel?.postMessage("changed");
+  setTimeout(lookNow, 120);
+}
+/* true while the server can be reached. */
+export function useOnline() {
+  const [online, setOnline_] = useState(live.online);
+  useEffect(() => { states.add(setOnline_); setOnline_(live.online); return () => states.delete(setOnline_); }, []);
+  return online;
+}
+
 export async function api(path, { method = "GET", body } = {}) {
-  const res = await fetch((import.meta.env.VITE_API_BASE || "/api") + path, {
+  const res = await fetch(API + path, {
     method,
     headers: method === "GET" ? {} : { "Content-Type": "application/json" },
     body: method === "GET" ? undefined : JSON.stringify(body || {}),
@@ -24,14 +121,18 @@ export async function api(path, { method = "GET", body } = {}) {
   if (res.status === 401 && !/(login|\/me)$/.test(path)) location.reload();
   const data = await res.json().catch(() => null);
   if (!res.ok) throw Object.assign(new Error(data?.error || "Request failed."), { status: res.status });
+  if (method !== "GET" && !/\/(login|logout|activate)$/.test(path)) changedHere();
   return data;
 }
 
-export function useLoad(path) {
+/* Loads what a screen shows, and loads it again by itself whenever the school's data changes.
+   A quiet reload that fails keeps what is on the screen: the last good view is better than an error. */
+export function useLoad(path, { gap = 0 } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const reload = useCallback(() => api(path).then((d) => { setData(d); setError(""); }).catch((e) => setError(e.message)), [path]);
   useEffect(() => { setData(null); reload(); }, [reload]);
+  useEffect(() => onLive(() => api(path).then((d) => { setData(d); setError(""); }).catch(() => {}), gap), [path, gap]);
   return { data, error, reload };
 }
 
@@ -143,6 +244,8 @@ const readRoute = () => {
 const loaded = [...document.scripts].map((s) => s.src).find((s) => /\/assets\/index-[\w-]+\.js$/.test(s));
 let lookedAt = Date.now();
 async function reloadIfNewer() {
+  // Moving to another page is a natural moment to pick up a new version that is already known about.
+  if (live.newer && sessionStorage.getItem("school247-updated-to") !== live.newer) { sessionStorage.setItem("school247-updated-to", live.newer); return location.reload(); }
   if (!loaded || Date.now() - lookedAt < 5 * 60000) return;
   lookedAt = Date.now();
   try {
@@ -198,7 +301,6 @@ export const byClass = (a, b) => a.localeCompare(b, undefined, { numeric: true }
 export const waLink = (phone, body) => `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
 
 /* ---------- attachments ---------- */
-const API = import.meta.env.VITE_API_BASE || "/api";
 export const fileUrl = (id, parent = false) => `${API}${parent ? "/parent" : ""}/files/${id}`;
 
 /* Gets a chosen file ready to send. A photo is made smaller first, so it is quick to send on a phone. Nothing chosen gives null. */
