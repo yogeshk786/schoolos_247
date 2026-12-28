@@ -35,12 +35,12 @@ export function Staff({ me }) {
         <div className="row between stafftools">
           <div className="row">{FILTERS.filter(([k]) => k === "all" || count(k)).map(([k, t]) =>
             <button key={k} className={`btn sm ${show === k ? "" : "alt"}`} aria-pressed={show === k} onClick={() => setShow(k)}>{t} · {count(k)}</button>)}</div>
-          <input aria-label="Search staff" placeholder="Search by name, class or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="find" type="search" aria-label="Search staff" placeholder="Search by name, class or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         {notice}
         {list.map((u) => <div className="row item person" key={u.id}>
           <span className="avatar">{initials(u.name)}</span>
-          <div className="about"><b>{u.name}</b><span className="tag">{ROLE[u.role]}</span>{u.id === me.user.id && <span className="tag off">You</span>}
+          <div className="about"><b>{u.name}</b><span className="tag plain">{ROLE[u.role]}</span>{u.id === me.user.id && <span className="tag off">You</span>}
             <div className="mut">{u.email}</div>
             <div className="traits">
               {u.role === "teacher" && <span className={u.classes ? "" : "missing"}>{u.classes ? `Classes ${u.classes}` : "No classes yet"}</span>}
@@ -62,7 +62,7 @@ export function Staff({ me }) {
       </div>
 
       <div className="card"><h3>What each role can open</h3>
-        {CAN.map(([r, what]) => <div className="row item can" key={r}><span className="tag">{ROLE[r]}</span><span>{what}</span></div>)}
+        {CAN.map(([r, what]) => <div className="row item can" key={r}><span className="tag plain">{ROLE[r]}</span><span>{what}</span></div>)}
       </div>
 
       {adding && <Modal title="Add staff" onClose={() => setAdding(false)}>

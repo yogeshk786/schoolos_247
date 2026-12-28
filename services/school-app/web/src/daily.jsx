@@ -227,7 +227,7 @@ export function Leave({ me }) {
       {notice}
       {data.map((r) => <div className="card" key={r.id}>
         <div className="row between"><b>{r.name} · Class {classOf(r)}</b><span className={`tag ${r.status === "rejected" ? "red" : r.status === "approved" ? "" : "amb"}`}>{LEAVE[r.status]}</span></div>
-        <div>{r.by_parent && <span className="tag">From the parent app</span>} {nice(r.from_date)}{r.to_date !== r.from_date && ` to ${nice(r.to_date)}`} · {r.reason}</div>
+        <div>{r.by_parent && <span className="tag plain">From the parent app</span>} {nice(r.from_date)}{r.to_date !== r.from_date && ` to ${nice(r.to_date)}`} · {r.reason}</div>
         <Files list={r.files} />
         {r.decision_note && <div className="mut">{r.decision_note}{r.decided_by && ` · ${r.decided_by}`}</div>}
         {(me.can.leave || teacher) && (r.status === "pending" || r.status === "clarify") && <div className="row">
@@ -278,7 +278,7 @@ export function Notices({ me }) {
         </Form></div>}
       {notice}
       {data.map((n) => <div className="card" key={n.id}>
-        <div className="row between"><b>{n.title}{n.urgent && <span className="tag red">Urgent</span>}</b><span className="tag">{n.audience || "Everyone"}</span></div>
+        <div className="row between"><b>{n.title}{n.urgent && <span className="tag red">Urgent</span>}</b><span className="tag plain">{n.audience || "Everyone"}</span></div>
         <div className="pre">{n.body}</div>
         <Files list={n.files} />
         <div className="mut">Read by {n.read} of {n.parents} parent(s) who use the parent login.{me.can.message && n.parents > 0 && <> <button className="linkish" onClick={() => setReaders(n)}>See who</button></>}</div>

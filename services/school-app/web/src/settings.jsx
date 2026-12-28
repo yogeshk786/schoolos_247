@@ -95,7 +95,7 @@ function Grades({ me, onChange }) {
     <>
       <SchoolForm me={me} onChange={onChange}>
         <Setting label="Grades" hint="Write each grade and the lowest percentage that earns it, with commas between them. For example A:80, B:60, C:40." name="grade_scale" value={scale} onChange={(e) => setScale(e.target.value)} />
-        {steps.length > 0 && <div className="row setnote">{steps.map(([name, from]) => <span className="tag" key={name}>{name} · {from}% and above</span>)}</div>}
+        {steps.length > 0 && <div className="row setnote">{steps.map(([name, from]) => <span className="tag plain" key={name}>{name} · {from}% and above</span>)}</div>}
       </SchoolForm>
       <p className="setnote">Pass marks, exam types and the rule for the final result are on the <a href="#/Exams">Exams</a> page.</p>
     </>
@@ -143,7 +143,7 @@ function Subjects() {
   if (!data) return <Loading error={error} />;
   return (
     <div className="card setcard">
-      <div className="row">{data.subjects.map((s) => <span className="tag" key={s.id}>{s.name}</span>)}</div>
+      <div className="row">{data.subjects.map((s) => <span className="tag plain" key={s.id}>{s.name}</span>)}</div>
       {!data.subjects.length && <p className="mut">No subjects yet.</p>}
       <Form button="Add subject" onSubmit={async (f) => { await api("/subjects", { method: "POST", body: f }); await reload(); return "Added."; }}><Field label="New subject" name="name" required /></Form>
     </div>

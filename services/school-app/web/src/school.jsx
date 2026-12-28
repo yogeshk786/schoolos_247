@@ -96,7 +96,7 @@ export function Students({ me, sub }) {
           {me.can.import && <button className="btn alt" onClick={() => setImporting(true)}>Import from Excel</button>}
         </div></div>
       <div className="card">
-        <label>Search<input value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+        <input className="find" type="search" aria-label="Search students" placeholder="Search by name, class, parent or phone" value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="wrap"><table className="cards"><tbody>
           <tr><th>Name</th><th>Class</th><th>Parent</th><th>Phone</th><th>Pending</th><th></th></tr>
           {shown.map((s) => <tr key={s.id}><td><b>{s.name}</b>{s.status !== "active" && <span className="tag amb"> {STUDENT_STATUS.find((x) => x[0] === s.status)?.[1]}</span>}</td><td data-label="Class">{classOf(s)}</td><td data-label="Parent">{s.parent}</td><td data-label="Phone">{s.phone}</td><td data-label="Pending">{rs(s.balance)}</td>

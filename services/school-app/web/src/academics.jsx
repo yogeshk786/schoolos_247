@@ -36,7 +36,7 @@ export function Homework({ me }) {
         </Form></div>}
       {notice}
       {data.map((h) => <div className="card" key={h.id}>
-        <div className="row between"><b>{h.subject}: {h.title}</b><span className="tag">Class {classOf(h)}</span></div>
+        <div className="row between"><b>{h.subject}: {h.title}</b><span className="tag plain">Class {classOf(h)}</span></div>
         <div className="pre">{h.details}</div><Files list={h.files} /><div className="mut">Due {nice(h.due_date)} · {h.who}</div>
         {writes(me) && <button className="btn sm alt" onClick={() => run(async () => { await api(`/homework/${h.id}/withdraw`, { method: "POST" }); await reload(); })}>Withdraw</button>}
       </div>)}
@@ -74,7 +74,7 @@ function MarkSheet({ id, me, onClose }) {
         {d.students.map((s) => <tr key={s.id}><td>{s.name}</td>{d.subjects.map((x) => { if (!s.subjects.includes(x.subject)) return <td key={x.subject}>-</td>; const key = `${s.id}|${x.subject}`; const absent = value(key).trim().toUpperCase() === "AB"; return <td key={x.subject}>
           <input className="mark" inputMode="decimal" aria-label={`${s.name}, ${x.subject}`} value={value(key)} disabled={!editable} onChange={(e) => setChanges({ ...changes, [key]: e.target.value })} />{" "}
           <button type="button" className={`btn sm ${absent ? "" : "alt"}`} aria-label={`${s.name} absent for ${x.subject}`} aria-pressed={absent} disabled={!editable} onClick={() => setChanges({ ...changes, [key]: !absent ? "AB" : saved[key] === "AB" ? "" : saved[key] ?? "" })}>Ab</button></td>; })}
-          {d.full && (() => { const t = sum(s); return <><td><b>{t ? t.total : "-"}</b></td><td>{t ? `${t.percent}%` : "-"}</td><td>{t ? <span className="tag">{t.grade}</span> : "-"}</td></>; })()}</tr>)}
+          {d.full && (() => { const t = sum(s); return <><td><b>{t ? t.total : "-"}</b></td><td>{t ? `${t.percent}%` : "-"}</td><td>{t ? <span className="tag plain">{t.grade}</span> : "-"}</td></>; })()}</tr>)}
       </tbody></table></div>
       {published && changed.length > 0 && <label>Why are published marks being changed?<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
       {notice}

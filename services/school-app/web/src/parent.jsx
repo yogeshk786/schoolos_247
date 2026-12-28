@@ -86,7 +86,7 @@ function Results({ d, school, child }) {
     <>
       {d.datesheet.map((e) => <div className="card" key={e.name}><h3>{e.name}: date sheet</h3>
         {e.papers.map((p) => <div className="item" key={p.subject}><b>{p.subject}</b><div>{dayOf(p.paper_date)}{timeOf(p) && ` · ${timeOf(p)}`}</div></div>)}</div>)}
-      {d.results.map((r, i) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag">Grade {r.grade}</span></div>
+      {d.results.map((r, i) => <div className="card" key={r.name + r.date}><div className="row between"><h3>{r.name}</h3><span className="tag plain">Grade {r.grade}</span></div>
         <div className="mut">{nice(r.date)} · {r.total} of {r.max} ({r.percent}%)</div>
         <table><tbody>{r.subjects.map((s) => <tr key={s.subject}><td>{s.subject}</td><td>{s.absent ? "Absent" : s.score ?? "–"} / {s.max_marks}</td></tr>)}</tbody></table>
         <button className="btn alt" onClick={() => setOpen(i)}>Report card</button></div>)}

@@ -3,7 +3,6 @@ import { useState } from "react";
 import { api, useAction, Loading, rs, nice, classOf } from "./lib.jsx";
 import { Approval } from "./fees.jsx";
 import { Icon } from "./shell.jsx";
-import { Confetti } from "./game.jsx";
 
 const EXAMPLES = ["Who has not paid in class 5?", "How much money came today?", "Write a notice: school is closed on Friday"];
 
@@ -39,12 +38,12 @@ export function Ask({ me, onDone }) {
     <div className="card ask">
       <form className="cmd" onSubmit={(e) => { e.preventDefault(); if (question.trim()) send(question.trim()); }}>
         <span className="spark" aria-hidden="true"><Icon name="spark" /></span>
-        <textarea rows="1" maxLength="1000" aria-label="Ask School247" disabled={!me.ask} placeholder="Ask or tell School247 anything, in any language" value={question} onChange={(e) => setQuestion(e.target.value)}
+        <textarea rows="1" maxLength="1000" aria-label="Ask School247" disabled={!me.ask} placeholder="Ask about your school, or tell School247 what to do" value={question} onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form.requestSubmit(); } }} />
         <button className="btn" disabled={busy || !me.ask || !question.trim()}>Ask</button>
       </form>
       {!me.ask && <p className="mut note">Ask is not set up yet. It needs an OpenRouter or Anthropic key added to the server.</p>}
-      {me.ask && !talk.length && <div className="row chips">{EXAMPLES.map((x) => <button type="button" className="btn sm alt" key={x} disabled={busy} onClick={() => send(x)}>{x}</button>)}</div>}
+      {me.ask && !talk.length && <div className="row chips"><span className="try">Try</span>{EXAMPLES.map((x) => <button type="button" className="btn sm alt" key={x} disabled={busy} onClick={() => send(x)}>{x}</button>)}</div>}
       {notice}
       {[...talk].reverse().map((t) => (
         <div className="said" key={t.id}>
@@ -80,8 +79,8 @@ export function Today({ list, me, go }) {
   const nothing = t.students && !odd.length && !t.trouble.messages && !t.trouble.runs && !t.trouble.allowance && !t.overdue.remind.length && !t.absent.tell.length && !t.unmarked.length && !t.leave.length && !t.calls.length && !t.exams.length;
   return (
     <div className="card">
-      <div className="row between"><h3><Icon name="bolt" /> Ready for you{waiting > 0 && <span className="count">{waiting}</span>}</h3>
-        <span className="eyebrow">Prepared automatically · you approve</span></div>
+      <div className="row between"><h3>Needs your attention{waiting > 0 && <span className="count">{waiting}</span>}</h3>
+        <span className="eyebrow">Drafted for you. Nothing is sent until you approve.</span></div>
       {notice}
       {t.trouble.messages > 0 && <Todo icon="Messages" tone="red" text={`${plural(t.trouble.messages, "message")} could not be sent.`} sub="Open Messages to see why and try again.">
         <button className="btn" onClick={() => go("Messages")}>Open messages</button></Todo>}
@@ -107,7 +106,7 @@ export function Today({ list, me, go }) {
       {t.exams.map((e) => <Todo key={e.id} icon="Exams" tone={e.missing ? "amb" : "ok"} text={marksText(e)}>
         {e.teachers.map((name) => <a className="btn" key={name} target="_blank" rel="noreferrer" href={nudge(e, name)}>Remind {name}</a>)}
         <button className={e.missing ? "btn alt" : "btn"} onClick={() => go("Exams", String(e.id))}>{e.missing ? "Open" : "Check and publish"}</button></Todo>)}
-      {Boolean(nothing) && <div className="clear"><Confetti /><span className="chip ok"><Icon name="check" /></span><span><b>All clear.</b> Nothing is waiting for you.</span></div>}
+      {Boolean(nothing) && <div className="clear"><span className="chip ok"><Icon name="check" /></span><span><b>All clear.</b> Nothing is waiting for you.</span></div>}
       {me.whatsapp === "link" && me.can.message && <p className="mut">Approved messages wait in <button className="btn sm alt" onClick={() => go("Messages")}>Messages</button> for you to send on WhatsApp.</p>}
       {send && <Approval {...send} onClose={() => { setSend(null); reload(); }} />}
     </div>

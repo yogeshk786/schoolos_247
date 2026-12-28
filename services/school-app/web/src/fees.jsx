@@ -82,7 +82,7 @@ function Guardians({ studentId, list, reload, me }) {
   const message = invite && `${me.school.name}: set up your parent login at ${location.origin}/parent\nYour code is ${invite.code}. It works once, for ${invite.days} days.`;
   return (
     <div className="card"><h3>Guardians</h3>
-      {list.map((g) => <div className="row between" key={g.id}><span>{g.name}{g.relation && ` (${g.relation})`} · {g.phone || "no phone"}{g.signed_up && <span className="tag"> uses the parent app</span>}</span>
+      {list.map((g) => <div className="row between" key={g.id}><span>{g.name}{g.relation && ` (${g.relation})`} · {g.phone || "no phone"}{g.signed_up && <> <span className="tag plain">uses the parent app</span></>}</span>
         <span className="row">{!g.verified_at
           ? <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await act(g, "verify"); await reload(); })}>Mark as checked</button>
           : me.can.invite && <>
