@@ -74,9 +74,9 @@ export function Today({ list, me, go }) {
   const { run, busy, notice } = useAction();
   if (!t) return <Loading error={error} />;
   const decide = (id, status) => run(async () => { await api(`/leave/${id}/decide`, { method: "POST", body: { status } }); await reload(); });
-  const waiting = (t.trouble.messages > 0) + (t.trouble.runs > 0) + Boolean(t.trouble.allowance) + (t.overdue.count > 0) + (t.absent.tell.length > 0) + (t.unmarked.length > 0) + t.leave.length + (t.calls.length > 0) + t.exams.length;
+  const waiting = (t.trouble.messages > 0) + (t.trouble.runs > 0) + Boolean(t.trouble.allowance) + (t.overdue.count > 0) + (t.absent.tell.length > 0) + (t.unmarked.length > 0) + t.leave.length + (t.calls.length > 0) + t.exams.length + (t.threads > 0);
   const odd = t.unusual || [];
-  const nothing = t.students && !odd.length && !t.trouble.messages && !t.trouble.runs && !t.trouble.allowance && !t.overdue.remind.length && !t.absent.tell.length && !t.unmarked.length && !t.leave.length && !t.calls.length && !t.exams.length;
+  const nothing = t.students && !odd.length && !t.trouble.messages && !t.trouble.runs && !t.trouble.allowance && !t.overdue.remind.length && !t.absent.tell.length && !t.unmarked.length && !t.leave.length && !t.calls.length && !t.exams.length && !t.threads;
   return (
     <div className="card">
       <div className="row between"><h3>Needs your attention{waiting > 0 && <span className="count">{waiting}</span>}</h3>
@@ -101,6 +101,8 @@ export function Today({ list, me, go }) {
       {t.leave.map((l) => <Todo key={l.id} icon="Leave" text={`Leave for ${l.name} (${classOf(l)}), ${nice(l.from_date)}${l.to_date !== l.from_date ? ` to ${nice(l.to_date)}` : ""}: ${l.reason}`}>
         <button className="btn" disabled={busy} onClick={() => decide(l.id, "approved")}>Approve</button>
         <button className="btn alt" disabled={busy} onClick={() => decide(l.id, "rejected")}>Refuse</button></Todo>)}
+      {t.threads > 0 && <Todo icon="Parent messages" tone="amb" text={`${plural(t.threads, "parent")} ${t.threads === 1 ? "is" : "are"} waiting for a reply.`} sub="They wrote from the parent app.">
+        <button className="btn" onClick={() => go("Parent messages")}>Open messages</button></Todo>}
       {t.calls.length > 0 && <Todo icon="Admissions" text={`Call back about admission: ${t.calls.slice(0, 4).map((c) => `${c.parent} (${c.child})`).join(", ")}${t.calls.length > 4 ? "…" : ""}.`}>
         <button className="btn alt" onClick={() => go("Admissions")}>Open</button></Todo>}
       {t.exams.map((e) => <Todo key={e.id} icon="Exams" tone={e.missing ? "amb" : "ok"} text={marksText(e)}>

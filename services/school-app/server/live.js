@@ -4,7 +4,7 @@
 const one = async (q, sql, params) => (await q(sql, params))[0];
 
 /* Staff work that parents never see, so it does not make every parent's app fetch again. */
-const NOT_FOR_PARENTS = /^\/(users|leads|messages|automations|channels|ask|me|platform|audit|subjects|subject-teachers|classes)(\/|$)/;
+const NOT_FOR_PARENTS = /^\/(users|leads|messages|automations|channels|ask|me|platform|audit|subjects|subject-teachers|classes|staff|payroll|expenses|budgets|vendors)(\/|$)/;
 
 export function createLive({ db, env = {} }) {
   const every = Math.min(60, Math.max(2, Number(env.LIVE_SECONDS) || 5));

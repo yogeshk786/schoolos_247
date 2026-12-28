@@ -6,6 +6,7 @@ import { allowed } from "./access.js";
 import { pendingMarks } from "./academics.js";
 import { today } from "./util.js";
 import { unusual } from "./unusual.js";
+import { waiting } from "./threads.js";
 
 const REMIND_EVERY_DAYS = 7;
 
@@ -82,6 +83,7 @@ export function todayRoutes(api, { db, accounts, before, allowance }) {
   api.get("/today", async (req, res) => {
     await before?.(req);
     const list = await todayList(db, accounts, req.user);
+    list.threads = await waiting(db.query, req.user); // parents waiting for an answer
     // Said on Home when the month's messages on School247's number are used up, because new ones then wait for a tap.
     const left = allowed(req.user.role).message ? await allowance?.(req.user.school_id) : null;
     list.trouble.allowance = left && left.left <= 0 ? left.resets : "";

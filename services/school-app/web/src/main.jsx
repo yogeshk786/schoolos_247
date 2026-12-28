@@ -5,6 +5,14 @@ import { api, useLoad, useRoute, Form, Field, Loading, Logo, Splash, rs, nice, s
 import { Dashboard, Dues, FeeStructure } from "./fees.jsx";
 import { Students, MyClasses, Messages, Activity } from "./school.jsx";
 import { Staff } from "./staff.jsx";
+import { Timetable } from "./timetable.jsx";
+import { Syllabus } from "./syllabus.jsx";
+import { MyLeave, Payroll } from "./staffwork.jsx";
+import { Expenses } from "./expenses.jsx";
+import { Analytics } from "./analytics.jsx";
+import { ParentMessages } from "./threads.jsx";
+import { OnlineTests } from "./quizzes.jsx";
+import { Store } from "./store.jsx";
 import { Settings } from "./settings.jsx";
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
 import { Homework, Exams } from "./academics.jsx";
@@ -17,10 +25,19 @@ import { CollectFee } from "./collect.jsx";
 import { Shell, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
-const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Students, Staff, Admissions, Attendance, Leave, Homework, Exams, "Fee structure": FeeStructure, "Pending fees": Dues, Reports, Notices, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
-const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Exams, "My classes": MyClasses };
+/* Lets a phone put the app on its home screen with its own icon. Parents and staff get their own, each opening on its own sign-in. */
+{
+  const parent = /^\/parent\b/.test(location.pathname);
+  const add = (rel, href) => document.head.appendChild(Object.assign(document.createElement("link"), { rel, href: import.meta.env.BASE_URL + href }));
+  add("manifest", parent ? "parent.webmanifest" : "staff.webmanifest");
+  add("apple-touch-icon", "icon-192.png");
+  document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color", content: "#0f1e45" }));
+}
+
+const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
+const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, "Online tests": OnlineTests, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
-const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup"] };
+const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
 
 function SignIn({ onDone, team }) {
   const [creating, setCreating] = useState(false);
@@ -91,14 +108,19 @@ function App({ team }) {
 function Enquiry({ slug }) {
   const { data, error } = useLoad(`/public/enquiry/${slug}`);
   const [sent, setSent] = useState(false);
+  const [applying, setApplying] = useState(false);
   if (!data) return <div className="narrow"><Loading error={error} /></div>;
   return (
     <div className="narrow"><h2>{data.school}</h2><div className="card">
-      {sent ? <p className="ok">Thank you. The school will contact you soon.</p> : (
-        <><h3>Admission enquiry</h3>
-          <Form button="Send enquiry" onSubmit={async (f) => { await api(`/public/enquiry/${slug}`, { method: "POST", body: f }); setSent(true); }}>
+      {sent ? <p className="ok">{applying ? "Thank you. Your application has reached the school. Please bring the birth certificate and the last report card when you visit." : "Thank you. The school will contact you soon."}</p> : (
+        <><h3>{applying ? "Apply for admission" : "Admission enquiry"}</h3>
+          <div className="row tabs"><button type="button" className={`btn sm ${applying ? "alt" : ""}`} aria-pressed={!applying} onClick={() => setApplying(false)}>I only want to ask</button><button type="button" className={`btn sm ${applying ? "" : "alt"}`} aria-pressed={applying} onClick={() => setApplying(true)}>I want to apply</button></div>
+          <Form button={applying ? "Send application" : "Send enquiry"} onSubmit={async (f) => { await api(`/public/enquiry/${slug}`, { method: "POST", body: { ...f, apply: applying } }); setSent(true); }}>
             <Field label="Child's name" name="child" required /><Field label="Class sought" name="cls" required /><Field label="Your name" name="parent" required />
-            <Field label="Your WhatsApp number" name="phone" inputMode="tel" required /><Field label="Anything you want to ask" name="note" />
+            <Field label="Your WhatsApp number" name="phone" inputMode="tel" required />
+            {applying && <><Field label="Child's date of birth" name="dob" type="date" required max={new Date().toLocaleDateString("en-CA")} /><Field label="School the child goes to now (if any)" name="previous_school" maxLength="120" />
+              <Field label="Home address" name="address" required maxLength="300" /><Field label="Your email (optional)" name="email" type="email" maxLength="120" /></>}
+            <Field label="Anything you want to ask" name="note" />
             <input className="hide" name="website" tabIndex="-1" autoComplete="off" aria-hidden="true" />
           </Form></>)}
     </div><p className="mut">Your details are shared only with this school, to reply to your enquiry.</p></div>

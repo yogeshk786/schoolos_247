@@ -33,6 +33,7 @@ function TeacherHome({ me, go }) {
   const list = useLoad("/students");
   const marks = useLoad(`/attendance?view=full&date=${me.today}`);
   const exams = useLoad("/exams/pending");
+  const talk = useLoad("/threads/waiting");
   if (!list.data || !marks.data) return <Loading error={list.error || marks.error} />;
   const done = new Set(marks.data.marks.map((m) => m.student_id));
   const classes = [...new Set(list.data.map(classOf))].sort(byClass).map((c) => {
@@ -40,7 +41,8 @@ function TeacherHome({ me, go }) {
     return { c, size: group.length, taken: group.every((s) => done.has(s.id)) };
   });
   const pending = exams.data?.filter((e) => e.missing) || [];
-  const waiting = classes.filter((x) => !x.taken).length + pending.length;
+  const asked = talk.data?.count || 0;
+  const waiting = classes.filter((x) => !x.taken).length + pending.length + (asked > 0);
   return (
     <>
       <Welcome me={me} />
@@ -49,6 +51,7 @@ function TeacherHome({ me, go }) {
         {classes.map((x) => x.taken
           ? <Todo key={x.c} icon="check" tone="ok" text={`Class ${x.c}: attendance is done.`}><span className="tag">Done</span></Todo>
           : <Todo key={x.c} icon="Attendance" tone="amb" text={`Class ${x.c}: attendance is not taken yet (${students(x.size)}).`}><button className="btn" onClick={() => go("Attendance")}>Take it now</button></Todo>)}
+        {asked > 0 && <Todo icon="Parent messages" tone="amb" text={`${asked} parent${asked === 1 ? " is" : "s are"} waiting for a reply.`}><button className="btn" onClick={() => go("Parent messages")}>Open messages</button></Todo>}
         {pending.map((e) => <Todo key={e.id} icon="Exams" tone="amb" text={marksText(e)}><button className="btn" onClick={() => go("Exams", String(e.id))}>Enter marks</button></Todo>)}
         {!classes.length && <p>No class is given to you yet. Ask the school office to add your class.</p>}
       </div>

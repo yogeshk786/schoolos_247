@@ -107,3 +107,22 @@ Every open screen (staff, teacher, parent and the team console) asks one small q
 - Parents have their own counter, moved only by changes a parent can see, so staff work such as enquiries or logins does not make every parent's app fetch again.
 - The same answer carries the version online (`VERCEL_GIT_COMMIT_SHA`). An open tab that is behind reloads into the new version once, when it is out of sight or resting with nothing open.
 - Each look is one small request. On a host that bills per request, raise `LIVE_SECONDS` to lower the count.
+
+## What was added for the pitch
+
+Each of these has its own server file, its own screen file and its own test file.
+
+| Area | Server | Screen | What it does |
+|---|---|---|---|
+| Timetable | `server/timetable.js` | `timetable.jsx` | The school's periods, each class's week one box at a time, a teacher's own week, the child's week for parents. A teacher cannot be in two classes at once. |
+| Syllabus and lesson plans | `server/syllabus.js` | `syllabus.jsx` | Topics in order for each class and subject, a plan for each, ticked off section by section. Parents see what has been taught. |
+| Staff attendance, leave, payroll | `server/staffwork.js` | `staffwork.jsx` | Daily staff attendance, leave requests, a monthly pay sheet worked out from attendance, and salary slips. Salaries are the owner's alone. |
+| Expenses and budgets | `server/expenses.js` | `expenses.jsx` | A cash book by kind of spending, monthly budgets, and fees received against money spent. Salaries paid are counted by themselves. |
+| Analytics | `server/analytics.js` | `analytics.jsx`, `charts.jsx` | Money, attendance, admissions and exam results over time, each class side by side, one exam analysed, and a report in words from the assistant. |
+| Parent messages | `server/threads.js` | `threads.jsx` | A conversation between a parent and the school about one child. A teacher sees only their own classes and never a phone number. |
+| Online tests | `server/quizzes.js` | `quizzes.jsx` | Multiple-choice tests taken once from the parent app against the clock, marked at once. The answers stay on the server until the test is handed in. |
+| Store, courses and vendors | `server/store.js` | `store.jsx` | Things, clubs and courses that parents order from the app. The amount goes onto the child's fees; a vendor's sales show the school's share. |
+| Online application | `server/admissions.js` | `main.jsx` | The public enquiry page can also take an application, which starts at the Applied stage. |
+| Home-screen app | `web/public/*.webmanifest` | `parent.jsx` | A phone can add the parent app or the staff app to its home screen. It is the same web app, not a store download. |
+
+Not built, because each needs an account only the school's owner can open: a payment gateway (parents pay by the UPI link and the office records it), a listing in the Play Store or App Store, push notifications, and a connected WhatsApp number.

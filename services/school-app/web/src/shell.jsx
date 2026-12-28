@@ -13,6 +13,15 @@ const ICONS = {
   Attendance: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M9 14l2 2 4-4",
   Leave: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M10 13l4 4M14 13l-4 4",
   Homework: "M6 4h12v16H6zM9 8h6M9 12h6M9 16h3",
+  "Online tests": "M5 4h14v16H5zM8.5 9l1.5 1.5L12.5 8M8.5 15l1.5 1.5 2.5-2.5M15 9.5h1.5M15 15.5h1.5",
+  "Parent messages": "M4 5h12v8H9l-3 3v-3H4zM18 9h2v8h-2v3l-3-3h-5",
+  Analytics: "M4 19h16M6 15l4-5 3 3 5-7M18 6h-3M18 6v3",
+  Store: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2",
+  Expenses: "M5 4h14v17l-3-2-2 2-2-2-2 2-2-2-3 2zM9 9h6M9 13h6",
+  Payroll: "M3 7h18v11H3zM3 11h18M7 15h4",
+  "My leave": "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M9 14h6",
+  Timetable: "M4 5h16v15H4zM4 10h16M4 15h16M9.5 5v15M15 5v15",
+  Syllabus: "M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10M9 8h5",
   Exams: "M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM9 13l-1 8 4-2 4 2-1-8",
   "Fee structure": "M7 5h10M7 9h10M15 5c0 6-4 7-8 7l7 8",
   "Pending fees": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
@@ -40,8 +49,8 @@ const ICONS = {
 };
 export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
-const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard"]], ["People", ["Students", "Staff", "Admissions", "My classes"]], ["Academics", ["Attendance", "Leave", "Homework", "Exams"]],
-  ["Fees", ["Fee structure", "Pending fees", "Reports"]], ["Communication", ["Notices", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
+const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Online tests"]],
+  ["Finance", ["Fee structure", "Pending fees", "Store", "Expenses", "Payroll", "Reports"]], ["Communication", ["Notices", "Parent messages", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
 export const HELP = {
@@ -62,7 +71,16 @@ export const HELP = {
   Messages: "Messages ready to send on WhatsApp.",
   Activity: "Who changed what, and when.",
   Settings: "Choose a topic. Each topic saves by itself.",
-  Staff: "Everyone who signs in for your school. Teachers see only their own classes.",
+  "Online tests": "Multiple-choice tests that students take from the parent app. They are marked by themselves.",
+  "Parent messages": "What parents have written from the parent app, and your replies. One conversation is about one child.",
+  Analytics: "The school's figures over time: money, attendance, admissions and exam results.",
+  Store: "Books, uniform, clubs and courses that parents order from the parent app. Each order is added to the child's fees.",
+  Expenses: "Write down what the school spends. Each kind is set against its budget and last month.",
+  Payroll: "The month's salaries, worked out from staff attendance. Save each one, then mark it as paid.",
+  "My leave": "Ask for leave, and see your own attendance and salary slips.",
+  Timetable: "Which subject and teacher each class has in each period of the week.",
+  Syllabus: "The topics of each subject in order, the plan for each, and what has been taught so far.",
+  Staff: "Everyone who works at your school: their logins, daily attendance and leave.",
   Schools: "Every school on School247: who uses it, how fast it is and what is going wrong. Press Open to help one. Only the School247 team sees this.",
   Problems: "Everything that went wrong at any school in the last 7 days. Only the School247 team sees this.",
   "Team log": "What the School247 team did, to which school, and when.",

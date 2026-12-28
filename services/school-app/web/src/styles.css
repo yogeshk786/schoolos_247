@@ -342,3 +342,56 @@ h3.sub{margin-top:18px}
 .filters select{width:auto;flex:0 1 auto;min-width:0;max-width:100%}.filters select.set{border-color:color-mix(in srgb,var(--g) 55%,var(--line));background:var(--g2);color:var(--g-strong);font-weight:600}
 .tally{margin:-4px 0 10px}
 @media (max-width:600px){.filters select{flex:1 1 140px}}
+/* Timetable: periods down the side, days across the top. A box that can be changed is a button; an empty one is a dashed outline. */
+table.week{table-layout:fixed;min-width:760px}table.week th{text-align:center}table.week th:first-child{width:120px;text-align:left}
+table.week td{padding:4px;vertical-align:top;white-space:normal;border-bottom:0}table.week td:first-child{padding:8px 12px}
+table.week small{display:block;color:var(--mut);font-size:12px;font-weight:400}table.week tbody tr:hover td{background:none}
+table.week tr.break td{background:var(--hover);color:var(--mut);font-size:12.5px;text-align:center;padding:6px 12px}table.week tr.break td:first-child{text-align:left}
+.slot{display:block;width:100%;min-height:46px;text-align:left;border:1px solid var(--line);border-radius:var(--rc);background:var(--card);padding:6px 8px;color:inherit;font-size:13px;line-height:1.3}
+.slot b{display:block;font-weight:600;overflow-wrap:anywhere}button.slot:hover{border-color:var(--g);background:var(--g2)}
+.slot.empty{border-style:dashed;color:var(--mut);text-align:center;background:none}
+.period{flex-wrap:nowrap;margin-bottom:8px}.period input[type=time]{width:120px;flex:none}.period label.check{margin:0;white-space:nowrap}
+.copyday{margin-top:12px}.copyday select{width:auto}
+.topic{flex-wrap:wrap;gap:12px}.topic .about{flex:1 1 240px;min-width:0}.topic .mut{font-size:12.5px}
+h3 .count{height:auto;padding:1px 8px;font-weight:500}
+.printonly{display:none}
+@media print{.printonly{display:block}.slot{border-color:#999}table.week{min-width:0}}
+@media (max-width:600px){.period{flex-wrap:wrap}}
+/* Staff work, payroll and expenses. */
+label.inline{display:inline-flex;align-items:center;gap:8px;margin:0;white-space:nowrap}label.inline input{width:auto;margin:0}
+.figures.three{grid-template-columns:repeat(3,minmax(0,1fr))}.figure .num.small{font-size:15px;white-space:normal}
+div.figure{cursor:default}div.figure:hover{background:none}
+.bar.over i{background:var(--red)}tr.struck td{color:var(--mut)}tr.struck td b{font-weight:500;text-decoration:line-through}
+b.minus{color:var(--red)}.item b .tag{margin-left:8px}
+@media (max-width:860px){.figures.three{grid-template-columns:minmax(0,1fr)}.figures.three .figure{border-left:0;border-top:1px solid var(--line)}.figures.three .figure:first-child{border-top:0}}
+/* Charts. Two series colours, checked for colour-blind readers in both light and dark; text is never in a series colour. */
+.viz{--s1:#257de0;--s2:#f47230;--grid:#e7e7e7;--axis:#c2c2c2;position:relative;margin-top:6px}
+:root[data-theme=dark] .viz{--s1:#338ced;--s2:#e76624;--grid:#303030;--axis:#474747}
+.viz svg{display:block;width:100%;height:auto}.viz text{font-size:11px;fill:var(--mut);font-variant-numeric:tabular-nums}.viz text.strong{fill:var(--ink);font-weight:600;font-size:12px}
+.viz .grid{stroke:var(--grid);stroke-width:1}.viz .axis{stroke:var(--axis);stroke-width:1}.viz .ref{stroke:var(--mut);stroke-width:1.5;stroke-dasharray:6 4}.viz .cross{stroke:var(--axis);stroke-width:1}
+.viz path.s1,.viz .hbar i.s1,.viz-legend i.s1,.viz-tip i.s1{fill:var(--s1);background:var(--s1)}.viz path.s2,.viz .hbar i.s2,.viz-legend i.s2,.viz-tip i.s2{fill:var(--s2);background:var(--s2)}
+.viz path.line{fill:none;stroke:var(--s1);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.viz .dot{fill:var(--s1);stroke:var(--card);stroke-width:2}
+.viz .hit{fill:transparent;outline:none}.viz .hit:focus-visible{stroke:var(--g);stroke-width:1.5}
+.viz-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--side-ink);margin-bottom:4px}.viz-legend span{display:inline-flex;align-items:center;gap:6px}.viz-legend i,.viz-tip i{width:10px;height:10px;border-radius:2px;flex:none}
+.viz-tip{position:absolute;transform:translateX(-50%);z-index:2;pointer-events:none;background:var(--ink);color:var(--card);border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.5;white-space:nowrap;box-shadow:0 6px 18px rgb(16 24 40 / .18)}
+.viz-tip b{display:block}.viz-tip span{display:flex;align-items:center;gap:6px}
+.viz-table{margin-top:6px;font-size:13px}.viz-table summary{color:var(--mut);font-size:12.5px}.viz-table td,.viz-table th{padding:5px 10px}
+.hbar{display:grid;grid-template-columns:minmax(110px,34%) minmax(0,1fr);gap:10px;align-items:center;padding:5px 0}
+.hbar .name{font-size:13px;overflow-wrap:anywhere}.hbar .name small{display:block;color:var(--mut);font-size:11.5px}
+.hbar .track{display:flex;align-items:center;gap:8px;min-width:0}.hbar .track i{display:block;height:14px;min-width:2px;border-radius:0 4px 4px 0;flex:none;max-width:calc(100% - 64px)}.hbar .track b{font-size:12.5px;font-weight:600;white-space:nowrap}
+.two.sub{margin-top:16px}
+.two.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:980px){.two.wide{grid-template-columns:minmax(0,1fr)}}
+/* A conversation: the other side's messages on the left, one's own on the right, and a box to answer. */
+.talk{max-height:46vh;overflow-y:auto;padding:4px 2px;margin-bottom:8px}.talk .msg{width:fit-content}
+.reply{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px}.reply textarea{flex:1;resize:vertical;min-height:40px}
+.clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:560px}
+h2 .count{height:auto;padding:1px 8px;font-size:12.5px;font-weight:600;background:var(--amb-bg);color:var(--amb)}
+/* Online tests: the question builder, and the test as a student sees it. */
+.question{box-shadow:none;margin:12px 0}.question textarea{margin:8px 0 4px}.question .option{flex-wrap:nowrap;margin:0 0 6px}.question .option input[type=radio]{width:17px;height:17px;flex:none;margin:0;cursor:pointer}.question label.inline input{width:70px}
+.choices{gap:6px;margin:6px 0}.choices.column{display:flex;flex-direction:column;align-items:flex-start}.choices .tag{white-space:normal;text-align:left}
+.sitting fieldset{border:0;border-bottom:1px solid var(--line);margin:0;padding:12px 0;min-width:0}.sitting legend{font-weight:600;padding:0;margin-bottom:6px}.sitting label.check{color:var(--ink);font-weight:400;margin:4px 0;align-items:center}.sitting label.check input{margin-top:0;width:17px;height:17px}
+.timer{position:sticky;top:0;background:var(--card);padding:6px 0;border-bottom:1px solid var(--line);z-index:1}.timer h3{margin:0}
+/* The store: a number with a button on each side. */
+.stepper{flex-wrap:nowrap;gap:6px}.stepper b{min-width:22px;text-align:center}.stepper .btn{min-width:34px;padding:3px 0}label.sub{margin-top:14px}
+.written{font-size:14.5px;line-height:1.65;margin:8px 0 12px;max-width:760px}.card.note:not(.amb){box-shadow:none;background:var(--hover)}.card.note b{display:block;margin-bottom:4px}

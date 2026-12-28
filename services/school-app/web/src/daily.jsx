@@ -16,6 +16,9 @@ function Enquiry({ lead, me, people, onChange, onClose }) {
     <Modal title={`${lead.child} · Class ${lead.cls}`} onClose={onClose}>
       <div className="mut">{lead.parent} · {lead.phone || "no phone"} · {lead.source}</div>
       {lead.note && <p>{lead.note}</p>}
+      {lead.applied_online && <div className="card note"><b>Applied online</b>
+        <p>Date of birth: {nice(lead.dob)}{lead.previous_school && ` · Now at: ${lead.previous_school}`}</p><p>Address: {lead.address}{lead.email && ` · Email: ${lead.email}`}</p>
+        <p className="mut">Ask for the birth certificate and the last report card, then move the stage to Documents in.</p></div>}
       {lead.lost_reason && <p className="err">Not joining: {lead.lost_reason}</p>}
       {lead.status === "admitted" && <p className="ok" role="status">Admitted. The child is now in Students.</p>}
       {lead.status !== "admitted" && (
@@ -74,7 +77,7 @@ export function Admissions({ me }) {
           {Object.entries(STAGE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="all">Everything</option></select></label>
         <div className="wrap"><table><tbody>
           <tr><th>Child</th><th>Class</th><th>Parent</th><th>Stage</th><th>Follow up</th><th>By</th><th></th></tr>
-          {list.map((l) => <tr key={l.id}><td><b>{l.child}</b>{l.priority === "high" && <span className="tag red"> High</span>}</td><td>{l.cls}</td><td>{l.parent}<div className="mut">{l.phone}</div></td><td>{STAGE[l.status]}</td>
+          {list.map((l) => <tr key={l.id}><td><b>{l.child}</b>{l.priority === "high" && <span className="tag red"> High</span>}{l.applied_online && <span className="tag plain">Applied online</span>}</td><td>{l.cls}</td><td>{l.parent}<div className="mut">{l.phone}</div></td><td>{STAGE[l.status]}</td>
             <td>{l.follow_up && <span className={overdue(l) ? "tag red" : "mut"}>{nice(l.follow_up)}</span>}</td><td>{l.owner}</td>
             <td><button className="btn sm alt" onClick={() => setChosen(l.id)}>Open</button></td></tr>)}
         </tbody></table></div>{!list.length && <p className="mut">Nothing here.</p>}

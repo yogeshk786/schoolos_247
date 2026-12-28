@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading } from "./lib.jsx";
 import { initials } from "./shell.jsx";
+import { StaffAttendance, StaffLeave } from "./staffwork.jsx";
 
 export const ROLE = { owner: "Owner", principal: "Principal", staff: "Office staff", teacher: "Teacher" };
 const FILTERS = [["all", "Everyone"], ["teacher", "Teachers"], ["staff", "Office staff"], ["principal", "Principals"]];
@@ -12,7 +13,7 @@ const CAN = [
   ["teacher", "Only their own classes: attendance, homework, marks and leave requests."],
 ];
 
-export function Staff({ me }) {
+function People({ me, tabs }) {
   const users = useLoad("/users");
   const { run, busy, notice } = useAction();
   const [given, setGiven] = useState(null);
@@ -31,6 +32,7 @@ export function Staff({ me }) {
     <>
       <div className="row between"><h2>Staff ({active.length})</h2>
         <button className="btn" onClick={() => setAdding(true)}>Add staff</button></div>
+      {tabs}
       <div className="card">
         <div className="row between stafftools">
           <div className="row">{FILTERS.filter(([k]) => k === "all" || count(k)).map(([k, t]) =>
@@ -46,6 +48,7 @@ export function Staff({ me }) {
               {u.role === "teacher" && <span className={u.classes ? "" : "missing"}>{u.classes ? `Classes ${u.classes}` : "No classes yet"}</span>}
               <span className={u.phone ? "" : "missing"}>{u.phone || "No WhatsApp number"}</span>
               {u.qualification && <span>{u.qualification}</span>}
+              <span className={u.salary ? "" : "missing"}>{u.salary ? "Salary set" : "No salary set"}</span>
             </div></div>
           <div className="row">
             <button className="btn sm alt" onClick={() => setEdit(u)}>Edit</button>
@@ -80,11 +83,13 @@ export function Staff({ me }) {
         <Form button="Save" reset={false} onSubmit={async (f) => {
           if (edit.role === "teacher") await api(`/users/${edit.id}/classes`, { method: "PUT", body: { classes: f.classes } });
           await api(`/users/${edit.id}/profile`, { method: "PUT", body: { phone: f.phone, qualification: f.qualification } });
+          if (Number(f.salary || 0) !== edit.salary) await api(`/users/${edit.id}/salary`, { method: "PUT", body: { salary: Number(f.salary || 0) } });
           await users.reload(); return "Saved."; }}>
           <div className="form">
             {edit.role === "teacher" && <Field label="Classes (for example 5-A, 6)" name="classes" defaultValue={edit.classes} />}
             <Field label="WhatsApp number (for reminders)" name="phone" inputMode="tel" defaultValue={edit.phone} />
-            <Field label="Qualification" name="qualification" defaultValue={edit.qualification} placeholder="B.Ed, M.Sc" maxLength="120" /></div>
+            <Field label="Qualification" name="qualification" defaultValue={edit.qualification} placeholder="B.Ed, M.Sc" maxLength="120" />
+            <Field label="Monthly salary (₹), for Payroll" name="salary" type="number" min="0" inputMode="numeric" defaultValue={edit.salary || ""} /></div>
         </Form></Modal>}
 
       {given && <Modal title={`New password for ${given.name}`} onClose={() => setGiven(null)}>
@@ -93,4 +98,13 @@ export function Staff({ me }) {
         <p className="mut">It is shown only this once. Their old password no longer works, and they have been signed out everywhere.</p></Modal>}
     </>
   );
+}
+
+/* The Staff page. The owner sees everything; the principal sees attendance and leave, not logins or salaries. */
+export function Staff({ me }) {
+  const names = [me.can.setup && ["people", "People and logins"], me.can.team && ["attendance", "Attendance"], me.can.team && ["leave", "Leave"]].filter(Boolean);
+  const [tab, setTab] = useState(names[0][0]);
+  const tabs = names.length > 1 && <div className="row noprint tabs">{names.map(([key, label]) => <button key={key} className={`btn sm ${tab === key ? "" : "alt"}`} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}</div>;
+  if (tab === "people") return <People me={me} tabs={tabs} />;
+  return <><h2>Staff</h2>{tabs}{tab === "attendance" ? <StaffAttendance /> : <StaffLeave me={me} />}</>;
 }

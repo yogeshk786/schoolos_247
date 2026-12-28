@@ -1,4 +1,5 @@
 /* Homework, exams and marks for staff and teachers. */
+import { ExamAnalysis } from "./analytics.jsx";
 import { useState } from "react";
 import { ReportCard } from "./report.jsx";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
@@ -267,6 +268,7 @@ export function Exams({ me, sub, onChange }) {
   const [chosen, setChosen] = useState(Number(sub) || null);
   const [printing, setPrinting] = useState(null);
   const [sheet, setSheet] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
   const [tickets, setTickets] = useState(null);
   if (!data || !classes) return <Loading error={error || classError} />;
   return (
@@ -278,9 +280,10 @@ export function Exams({ me, sub, onChange }) {
           ? <select aria-label={`Type of ${e.name}, class ${classOf(e)}`} value={e.kind} onChange={async (ev) => { await api(`/exams/${e.id}/kind`, { method: "PUT", body: { kind: ev.target.value } }); await reload(); }}>
             <option value="">Choose type</option>{KINDS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           : KINDS.find(([k]) => k === e.kind)?.[1] || "-"}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
-          <td className="acts"><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
+          <td className="acts"><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setAnalysis(e.id)}>Analysis</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
             {e.scheduled > 0 && <><button className="btn sm alt" onClick={() => setTickets(e.id)}>Hall tickets</button>{" "}</>}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
       </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>
+      {analysis && <ExamAnalysis id={analysis} onClose={() => setAnalysis(null)} />}
       {sheet && <DateSheet id={sheet} me={me} onClose={() => setSheet(null)} onSaved={reload} />}
       {tickets && <HallTickets id={tickets} onClose={() => setTickets(null)} />}
       {printing && <ReportCards id={printing} onClose={() => setPrinting(null)} />}

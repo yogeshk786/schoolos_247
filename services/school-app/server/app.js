@@ -22,6 +22,14 @@ import { createUsage, createWatch, platformRoutes, isPlatformAdmin, PAUSED } fro
 import { createLive } from "./live.js";
 import { fileRoutes, listFiles } from "./files.js";
 import { certificateRoutes } from "./certificates.js";
+import { timetableRoutes } from "./timetable.js";
+import { syllabusRoutes } from "./syllabus.js";
+import { staffworkRoutes } from "./staffwork.js";
+import { expenseRoutes } from "./expenses.js";
+import { analyticsRoutes } from "./analytics.js";
+import { threadRoutes } from "./threads.js";
+import { quizRoutes } from "./quizzes.js";
+import { storeRoutes } from "./store.js";
 import { askRoutes, createAssistant } from "./ask.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
@@ -254,6 +262,14 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   noticeRoutes(api, { db, urgent: (req, id) => sendUrgent(req, id) });
   fileRoutes(api, { db, env });
   certificateRoutes(api, { db, account });
+  timetableRoutes(api, { db });
+  syllabusRoutes(api, { db });
+  staffworkRoutes(api, { db });
+  expenseRoutes(api, { db });
+  analyticsRoutes(api, { db, accounts, assistant });
+  threadRoutes(api, { db });
+  quizRoutes(api, { db });
+  storeRoutes(api, { db });
   academicRoutes(api, { db });
   inviteRoutes(api, { db });
   todayRoutes(api, { db, accounts, before: runner.nudge, allowance: outbox.allowance });

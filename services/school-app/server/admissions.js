@@ -30,11 +30,23 @@ export function publicEnquiryRoutes(app, { db, limit, schoolBySlug, live }) {
     if (b.website) return res.json({ ok: true }); // hidden field that only bots fill in
     const lead = [text(b.child, "Child's name"), text(b.cls, "Class", { max: 12 }), text(b.parent, "Parent's name"),
       phone(b.phone, { required: true }), text(b.note, "Message", { required: false, max: 500 })];
+    // With apply, the same form is an application for admission: a few more details, and the enquiry starts at "Applied".
+    const applying = Boolean(b.apply);
+    const more = applying ? [date(b.dob, "Date of birth"), text(b.previous_school, "Previous school", { required: false, max: 120 }), text(b.address, "Address", { max: 300 }),
+      text(b.email, "Email", { required: false, max: 120 })] : null;
+    if (more && more[0] > today()) throw bad("The date of birth cannot be in the future.");
     // A parent who sends the form twice gets the same thank you, and the school keeps one enquiry.
-    if (!(await openEnquiry(db.query, s.id, lead[0], lead[3]))) {
-      await db.query("INSERT INTO leads (school_id, child, cls, parent, phone, note, source, created, follow_up) VALUES ($1,$2,$3,$4,$5,$6,'Website form',$7,$7)",
-        [s.id, ...lead, today()]);
-      await live?.bump(s.id, false); // the office sees the new enquiry without reloading
+    const open = await openEnquiry(db.query, s.id, lead[0], lead[3]);
+    if (open && applying) {
+      // Someone who asked first and applies later: their enquiry moves on, it is not written twice.
+      await db.query(`UPDATE leads SET dob=$1, previous_school=$2, address=$3, email=$4, applied_online=TRUE, cls=$5,
+        status = CASE WHEN status IN ('new','contacted','visit') THEN 'applied' ELSE status END WHERE id=$6`, [...more, lead[1], open.id]);
+      await live?.bump(s.id, false);
+    } else if (!open) {
+      await db.query(`INSERT INTO leads (school_id, child, cls, parent, phone, note, source, created, follow_up, status, dob, previous_school, address, email, applied_online)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12,$13,$14)`,
+      [s.id, ...lead, applying ? "Online application" : "Website form", today(), applying ? "applied" : "new", ...(more || ["", "", "", ""]), applying]);
+      await live?.bump(s.id, false); // the office sees it without reloading
     }
     res.json({ ok: true });
   });

@@ -1,6 +1,10 @@
 /* What a parent sees, designed for a phone. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportCard } from "./report.jsx";
+import { Week, DAYS } from "./timetable.jsx";
+import { ParentThreads, UnreadReplies } from "./threads.jsx";
+import { ChildTests } from "./quizzes.jsx";
+import { ChildStore } from "./store.jsx";
 import { api, useRoute, Form, Field, Modal, Loading, Logo, Splash, rs, nice, dayOf, timeOf, classOf, Files, FileField, toUpload, startLive, stopLive, onLive, useOnline } from "./lib.jsx";
 import { Icon, initials } from "./shell.jsx";
 
@@ -113,7 +117,22 @@ const Leave = ({ d, child, today, reload }) => (
   </>
 );
 
-const PAGES = ["Home", "Attendance", "Homework", "Results", "Fees", "Notices", "Leave", "Alerts"];
+/* A phone that can install the app says so by itself; this offers it once, on Home, and can be put away for good. */
+function InstallHint() {
+  const [offer, setOffer] = useState(null);
+  const [hidden, setHidden] = useState(() => localStorage.getItem("school247-install") === "no" || matchMedia("(display-mode: standalone)").matches);
+  useEffect(() => { const ready = (e) => { e.preventDefault(); setOffer(e); }; addEventListener("beforeinstallprompt", ready); return () => removeEventListener("beforeinstallprompt", ready); }, []);
+  if (hidden) return null;
+  const away = () => { localStorage.setItem("school247-install", "no"); setHidden(true); };
+  return (
+    <div className="card note"><b>Keep School247 on your phone</b>
+      <p className="mut">{offer ? "Add it to your home screen and open it like any other app." : "Open your browser's menu and choose Add to Home screen. It then opens like any other app."}</p>
+      <div className="row">{offer && <button className="btn sm" onClick={async () => { offer.prompt(); await offer.userChoice; away(); }}>Add to home screen</button>}<button className="btn sm alt" onClick={away}>Not now</button></div>
+    </div>
+  );
+}
+
+const PAGES = ["Home", "Attendance", "Homework", "Timetable", "Results", "Tests", "Fees", "Store", "Notices", "Messages", "Leave", "Alerts"];
 
 function Child({ child, me, page, go }) {
   const [d, setData] = useState(null);
@@ -124,12 +143,18 @@ function Child({ child, me, page, go }) {
   useEffect(() => onLive(() => api(`/parent/children/${child.id}`).then(setData).catch(() => {})), [child.id]);
   useEffect(() => { if (page === "Notices") api("/parent/notices/read", { method: "POST" }).catch(() => {}); }, [page]);
   if (!d) return <Loading error={error} />;
-  if (page === "Home") return <Home d={d} go={go} />;
+  if (page === "Home") return <><Home d={d} go={go} /><InstallHint /></>;
   if (page === "Fees") return <Fees d={d} school={me.school} child={child} />;
   if (page === "Results") return <Results d={d} school={me.school} child={child} />;
   if (page === "Leave") return <Leave d={d} child={child} today={me.today} reload={reload} />;
   if (page === "Attendance") return <Calendar days={d.attendance} />;
-  if (page === "Homework") return <>{d.homework.map((h) => <div className="card" key={h.id}><b>{h.subject}: {h.title}</b><div className="pre">{h.details}</div><Files list={h.files} parent /><div className="mut">Due {nice(h.due_date)}</div></div>)}{!d.homework.length && <p className="mut">No homework.</p>}</>;
+  if (page === "Tests") return <ChildTests child={child} />;
+  if (page === "Store") return <ChildStore child={child} onOrdered={reload} />;
+  if (page === "Timetable") return <div className="card">{d.timetable.cells.length ? <Week periods={d.timetable.periods} days={DAYS} cell={(day, slot) => { const c = d.timetable.cells.find((x) => x.day === day && x.period === slot); return c && { top: c.subject, sub: c.teacher || "" }; }} /> : <p className="mut">The school has not put up this class's timetable yet.</p>}</div>;
+  if (page === "Homework") return <>{d.homework.map((h) => <div className="card" key={h.id}><b>{h.subject}: {h.title}</b><div className="pre">{h.details}</div><Files list={h.files} parent /><div className="mut">Due {nice(h.due_date)}</div></div>)}{!d.homework.length && <p className="mut">No homework.</p>}
+    {d.syllabus.length > 0 && <div className="card"><h3>What has been taught</h3>{d.syllabus.map((s) => <div className="item" key={s.subject}><div className="row between"><b>{s.subject}</b><span className="mut">{s.done} of {s.total} topics</span></div>
+      <div className="bar"><i style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} /></div>
+      <div className="mut">{[s.last && `Last taught: ${s.last}`, s.next && `Next: ${s.next}`].filter(Boolean).join(" · ")}</div></div>)}</div>}</>;
   return <>{d.notices.map((n) => <div className={`card ${n.urgent ? "urgent" : ""}`} key={n.id}><b>{n.urgent && "Urgent: "}{n.title}</b><div className="pre">{n.body}</div><Files list={n.files} parent /></div>)}{!d.notices.length && <p className="mut">No notices.</p>}</>;
 }
 
@@ -156,12 +181,12 @@ export function Parent() {
     <>
       <header><div className="row"><span className="avatar">{initials(me.school.name)}</span><b>{me.school.name}</b></div><div className="row">{me.name}<button className="btn sm alt" onClick={async () => { await api("/parent/logout", { method: "POST" }); setMe(null); go("Home"); }}>Sign out</button></div></header>
       {!online && <div className="offline" role="status">No connection. This will catch up by itself when the connection is back.</div>}
-      <nav>{PAGES.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => go(n)}>{n}{n === "Alerts" && unread > 0 && ` (${unread})`}</button>)}</nav>
+      <nav>{PAGES.map((n) => <button key={n} className={n === page ? "on" : ""} onClick={() => go(n)}>{n}{n === "Alerts" && unread > 0 && ` (${unread})`}{n === "Messages" && <UnreadReplies />}</button>)}</nav>
       <main>
         {me.children.length > 1 && <div className="row">{me.children.map((c) => <button key={c.id} className={`btn sm ${c.id === child.id ? "" : "alt"}`} onClick={() => setChildId(c.id)}>{c.name}</button>)}</div>}
         {!child && <p>No child is linked to your login. Please contact the school.</p>}
-        {child && <h2>{child.name} · Class {classOf(child)}</h2>}
-        {page === "Alerts" ? <div className="card">{me.notifications.map((n) => <div className="item" key={n.id}>{n.read_at ? n.title : <b>{n.title}</b>}<div className="mut">{me.children.find((c) => c.id === n.student_id)?.name} · {new Date(n.created_at).toLocaleString("en-IN")}</div></div>)}{!me.notifications.length && <p className="mut">No alerts yet.</p>}</div>
+        {child && page !== "Messages" && <h2>{child.name} · Class {classOf(child)}</h2>}
+        {page === "Messages" ? <ParentThreads me={me} /> : page === "Alerts" ? <div className="card">{me.notifications.map((n) => <div className="item" key={n.id}>{n.read_at ? n.title : <b>{n.title}</b>}<div className="mut">{me.children.find((c) => c.id === n.student_id)?.name} · {new Date(n.created_at).toLocaleString("en-IN")}</div></div>)}{!me.notifications.length && <p className="mut">No alerts yet.</p>}</div>
           : child && <Child key={child.id} child={child} me={me} page={page} go={go} />}
       </main>
     </>

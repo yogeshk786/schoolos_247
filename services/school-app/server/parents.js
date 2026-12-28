@@ -2,6 +2,11 @@
  * The parent's side. A parent signs up with a one-time code from the school, and sees only children whose
  * link to them the school has checked. Every request checks that link again.
  */
+import { weekOf } from "./timetable.js";
+import { coverage } from "./syllabus.js";
+import { parentThreadRoutes } from "./threads.js";
+import { parentQuizRoutes } from "./quizzes.js";
+import { parentStoreRoutes } from "./store.js";
 import { randomInt } from "node:crypto";
 import express from "express";
 import { ApiError, bad, text, whole, date, phone, token, sha, today, daysBetween, hashPassword, checkPassword } from "./util.js";
@@ -116,6 +121,7 @@ export function parentRoutes({ db, limit, env, live }) {
   });
   router.use(live.parentAfter);
   router.get("/live", async (req, res) => res.json(live.answer((await live.row(req.parent.school_id)).parent_version)));
+  parentThreadRoutes(router, { db, limit });
 
   const children = (p) => db.query(`SELECT s.id, s.name, s.cls, s.section, s.discount_percent, s.parent, s.admission_no FROM student_guardians l JOIN students s ON s.id = l.student_id
     WHERE l.guardian_id=$1 AND l.school_id=$2 AND l.verified_at IS NOT NULL ORDER BY s.name`, [p.id, p.school_id]);
@@ -203,6 +209,8 @@ export function parentRoutes({ db, limit, env, live }) {
       },
       notices: notices.map(({ id, title, body, urgent }) => ({ id, title, body, urgent, read: opened.has(id), files: noticeFiles(id) })),
       leave: leave.map((l) => ({ ...l, files: leaveFiles(l.id) })),
+      timetable: await weekOf(db.query, req.parent.school_id, c.cls, c.section),
+      syllabus: await coverage(db.query, req.parent.school_id, c.cls, c.section),
     });
   });
 
@@ -228,6 +236,8 @@ export function parentRoutes({ db, limit, env, live }) {
     res.json({ ok: true });
   });
 
+  parentQuizRoutes(router, { db, limit, childOf: child });
+  parentStoreRoutes(router, { db, limit, childOf: child });
   router.use((_req, res) => res.status(404).json({ error: "Not found." }));
   return router;
 }

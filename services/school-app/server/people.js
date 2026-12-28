@@ -325,7 +325,7 @@ export function peopleRoutes(api, { db, accounts }) {
     }
   }
   api.get("/users", can("setup"), async (req, res) => {
-    const users = await db.query("SELECT id, name, email, role, active, phone, qualification FROM users WHERE school_id=$1 ORDER BY id", [req.user.school_id]);
+    const users = await db.query("SELECT id, name, email, role, active, phone, qualification, salary FROM users WHERE school_id=$1 ORDER BY id", [req.user.school_id]);
     const links = await db.query("SELECT user_id, cls, section FROM teacher_classes WHERE school_id=$1 ORDER BY cls, section", [req.user.school_id]);
     res.json(users.map((u) => ({ ...u, classes: links.filter((l) => l.user_id === u.id).map((l) => l.cls + (l.section && `-${l.section}`)).join(", ") })));
   });

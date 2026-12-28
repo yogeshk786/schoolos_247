@@ -152,6 +152,79 @@ CREATE TABLE IF NOT EXISTS certificates (
   id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id),
   kind TEXT NOT NULL CHECK (kind IN ('bonafide','character','transfer')), serial INTEGER NOT NULL, issued_on TEXT NOT NULL,
   details TEXT NOT NULL DEFAULT '{}', issued_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (school_id, kind, serial));
+/* The school's periods through the day, and the subject and teacher each class has in each one. Days run Monday (1) to Saturday (6). */
+CREATE TABLE IF NOT EXISTS periods (
+  school_id INTEGER NOT NULL REFERENCES schools(id), slot INTEGER NOT NULL, label TEXT NOT NULL, starts TEXT NOT NULL DEFAULT '', ends TEXT NOT NULL DEFAULT '',
+  is_break BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (school_id, slot));
+CREATE TABLE IF NOT EXISTS timetable (
+  school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '', day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 6),
+  period INTEGER NOT NULL, subject TEXT NOT NULL, user_id INTEGER REFERENCES users(id), PRIMARY KEY (school_id, cls, section, day, period));
+CREATE INDEX IF NOT EXISTS timetable_teacher ON timetable (school_id, user_id, day, period);
+/* What each class is to be taught in each subject, in order, with the lesson plan, and when each section finished it. */
+CREATE TABLE IF NOT EXISTS topics (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, subject TEXT NOT NULL, seq INTEGER NOT NULL DEFAULT 0,
+  title TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '', planned_for TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS topics_class ON topics (school_id, cls, subject);
+CREATE TABLE IF NOT EXISTS topic_done (
+  topic_id INTEGER NOT NULL REFERENCES topics(id) ON DELETE CASCADE, section TEXT NOT NULL DEFAULT '', school_id INTEGER NOT NULL REFERENCES schools(id),
+  done_on TEXT NOT NULL, user_id INTEGER REFERENCES users(id), PRIMARY KEY (topic_id, section));
+/* Staff at work: who came in each day, the leave they asked for, and each month's salary. */
+CREATE TABLE IF NOT EXISTS staff_attendance (
+  school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id), date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('present','absent','half','leave')), PRIMARY KEY (user_id, date));
+CREATE INDEX IF NOT EXISTS staff_attendance_day ON staff_attendance (school_id, date);
+CREATE TABLE IF NOT EXISTS staff_leave (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id), from_date TEXT NOT NULL, to_date TEXT NOT NULL,
+  reason TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')), note TEXT NOT NULL DEFAULT '',
+  decided_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS payroll (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER NOT NULL REFERENCES users(id), month TEXT NOT NULL,
+  salary INTEGER NOT NULL, unpaid_days REAL NOT NULL DEFAULT 0, deduction INTEGER NOT NULL DEFAULT 0, bonus INTEGER NOT NULL DEFAULT 0, net INTEGER NOT NULL,
+  note TEXT NOT NULL DEFAULT '', paid_on TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), UNIQUE (user_id, month));
+/* Money going out, and a monthly limit for each kind of spending. A wrong entry is cancelled with a reason, never deleted. */
+CREATE TABLE IF NOT EXISTS expenses (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), date TEXT NOT NULL, category TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+  paid_to TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT 'Cash', note TEXT NOT NULL DEFAULT '', user_id INTEGER REFERENCES users(id), cancelled_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS expenses_month ON expenses (school_id, date);
+CREATE TABLE IF NOT EXISTS budgets (school_id INTEGER NOT NULL REFERENCES schools(id), category TEXT NOT NULL, monthly INTEGER NOT NULL, PRIMARY KEY (school_id, category));
+/* Conversations between a parent and the school about one child. */
+CREATE TABLE IF NOT EXISTS threads (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id), guardian_id INTEGER NOT NULL REFERENCES guardians(id),
+  subject TEXT NOT NULL, closed BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS threads_school ON threads (school_id, last_at);
+CREATE TABLE IF NOT EXISTS thread_messages (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE, from_parent BOOLEAN NOT NULL,
+  user_id INTEGER REFERENCES users(id), body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), seen_at TIMESTAMPTZ);
+CREATE INDEX IF NOT EXISTS thread_messages_thread ON thread_messages (thread_id, id);
+/* Online tests: the test, its questions (the choices are kept as a list), and each student's one attempt. */
+CREATE TABLE IF NOT EXISTS quizzes (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), cls TEXT NOT NULL, section TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL, title TEXT NOT NULL,
+  minutes INTEGER NOT NULL DEFAULT 20, closes_on TEXT NOT NULL DEFAULT '', published_at TIMESTAMPTZ, closed BOOLEAN NOT NULL DEFAULT FALSE, user_id INTEGER REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS quiz_questions (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
+  question TEXT NOT NULL, options TEXT NOT NULL, answer INTEGER NOT NULL, marks INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), quiz_id INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE, student_id INTEGER NOT NULL REFERENCES students(id),
+  started_at TIMESTAMPTZ NOT NULL DEFAULT now(), submitted_at TIMESTAMPTZ, answers TEXT NOT NULL DEFAULT '[]', score INTEGER NOT NULL DEFAULT 0, late BOOLEAN NOT NULL DEFAULT FALSE,
+  UNIQUE (quiz_id, student_id));
+/* The school store: who supplies, what is sold, and each order with its lines as they were on the day. */
+CREATE TABLE IF NOT EXISTS vendors (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), name TEXT NOT NULL, phone TEXT NOT NULL DEFAULT '',
+  commission INTEGER NOT NULL DEFAULT 0 CHECK (commission BETWEEN 0 AND 100), active BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE IF NOT EXISTS products (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), kind TEXT NOT NULL CHECK (kind IN ('item','course','service')), name TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL CHECK (price >= 0), classes TEXT NOT NULL DEFAULT '', vendor_id INTEGER REFERENCES vendors(id),
+  active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS orders (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), student_id INTEGER NOT NULL REFERENCES students(id), guardian_id INTEGER REFERENCES guardians(id),
+  user_id INTEGER REFERENCES users(id), status TEXT NOT NULL DEFAULT 'placed' CHECK (status IN ('placed','ready','delivered','cancelled')), total INTEGER NOT NULL DEFAULT 0,
+  due_id INTEGER REFERENCES dues(id), note TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS orders_school ON orders (school_id, created_at);
+CREATE TABLE IF NOT EXISTS order_lines (
+  school_id INTEGER NOT NULL REFERENCES schools(id), order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE, product_id INTEGER NOT NULL REFERENCES products(id),
+  name TEXT NOT NULL, kind TEXT NOT NULL, qty INTEGER NOT NULL CHECK (qty > 0), price INTEGER NOT NULL, vendor_id INTEGER REFERENCES vendors(id), commission INTEGER NOT NULL DEFAULT 0);
 /* Which parent has opened which notice. */
 CREATE TABLE IF NOT EXISTS notice_reads (
   notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE, guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
@@ -224,6 +297,12 @@ DO $$ BEGIN
   END IF;
 END $$;
 ALTER TABLE schools ADD COLUMN IF NOT EXISTS attendance_cutoff TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS salary INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS dob TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS previous_school TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS applied_online BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS owner_id INTEGER REFERENCES ${SCHEMA}.users(id);
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up TEXT NOT NULL DEFAULT '';
 ALTER TABLE leads ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal';
@@ -263,7 +342,8 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "classes", "subjects", "teacher_classes", "guardians", "student_guardians", "audit_events",
   "lead_events", "leave_requests", "adjustments", "notices",
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
-  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions"];
+  "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions",
+  "periods", "timetable", "topics", "topic_done", "staff_attendance", "staff_leave", "payroll", "expenses", "budgets", "threads", "thread_messages", "quizzes", "quiz_questions", "quiz_attempts", "vendors", "products", "orders", "order_lines"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);
