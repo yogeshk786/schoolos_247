@@ -29,6 +29,8 @@ const ICONS = {
   Reports: "M4 20h16M7 17v-6M12 17V6M17 17v-9",
   Notices: "M4 10v4h3l8 5V5l-8 5zM18 9a4 4 0 0 1 0 6",
   Messages: "M4 5h16v11H9l-5 4z",
+  Events: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3v3H8z",
+  Assistant: "M4 5h16v11H9l-5 4zM12 7.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z",
   Activity: "M3 12h4l3 7 4-14 3 7h4",
   Settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   Schools: "M3 21h18M5 21V8l7-4 7 4v13M9 21v-5h6v5M9 11h.01M15 11h.01",
@@ -51,7 +53,7 @@ const ICONS = {
 export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
 const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Seating", "Online tests"]],
-  ["Finance", ["Fee structure", "Pending fees", "Store", "Expenses", "Payroll", "Reports"]], ["Communication", ["Notices", "Parent messages", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
+  ["Finance", ["Fee structure", "Pending fees", "Store", "Expenses", "Payroll", "Reports"]], ["Communication", ["Notices", "Events", "Assistant", "Parent messages", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
 export const HELP = {
@@ -70,6 +72,8 @@ export const HELP = {
   Reports: "Money billed and received.",
   Notices: "Write an announcement. Parents see it in the parent app.",
   Messages: "Messages ready to send on WhatsApp.",
+  Events: "The school calendar: events, holidays and meetings. Parents see it in the parent app.",
+  Assistant: "Answers parents' questions about exam dates and school events, and nothing else.",
   Activity: "Who changed what, and when.",
   Settings: "Choose a topic. Each topic saves by itself.",
   Seating: "Who sits where in each exam room. Classmates are kept apart, and the seat is printed on the hall ticket.",

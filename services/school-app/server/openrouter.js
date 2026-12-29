@@ -54,7 +54,8 @@ export function createOpenRouter(env) {
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           model, max_tokens: 4000, messages: toChat(system, messages),
-          tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } })),
+          // An empty list is refused by some providers, so a request without tools leaves it out.
+          ...(tools?.length ? { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
           provider: { data_collection: "deny" },
         }),
       });

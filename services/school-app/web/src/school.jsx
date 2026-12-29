@@ -242,6 +242,8 @@ export const ACTIONS = { "student.created": "Added a student", "student.updated"
   "seating.room_saved": "Changed an exam room", "seating.plan_made": "Made a seating plan", "seating.plan_changed": "Changed a seating plan", "seating.plan_removed": "Deleted a seating plan",
   "timetable.saved": "Changed a timetable", "timetable.periods_changed": "Changed the school's periods", "syllabus.topics_added": "Added syllabus topics", "syllabus.topic_changed": "Changed a syllabus topic", "syllabus.topic_removed": "Removed a syllabus topic",
   "certificate.issued": "Issued a certificate", "route.saved": "Saved a transport route", "route.billed": "Billed a transport route", "student.route_changed": "Changed a student's transport route",
+  "event.added": "Added an event", "event.changed": "Changed an event", "event.cancelled": "Cancelled an event", "assistant.on": "Let parents use the assistant", "assistant.off": "Switched the parents' assistant off",
+  "assistant.phone_key": "Made a key for the phone assistant", "assistant.phone_off": "Disconnected the phone assistant",
   "file.added": "Added a file", "file.removed": "Removed a file", "notice.urgent": "Sent an urgent notice", "user.profile_changed": "Changed a staff phone or qualification",
   "support.opened": "Opened this school in support view (look only)", "support.owner_password": "Gave the owner a temporary password", "support.paused": "Paused this school's account", "support.resumed": "Resumed this school's account" };
 

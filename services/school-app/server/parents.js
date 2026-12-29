@@ -15,6 +15,7 @@ import { can, audit } from "./access.js";
 import { PAUSED } from "./platform.js";
 import { readUpload, storeFile, filesBy, sendFile } from "./files.js";
 import { current, reaches } from "./notices.js";
+import { upcoming } from "./events.js";
 import { resultFor } from "./academics.js";
 import { yearOf } from "./final.js";
 
@@ -60,7 +61,7 @@ export function inviteRoutes(api, { db }) {
   });
 }
 
-export function parentRoutes({ db, limit, env, live }) {
+export function parentRoutes({ db, limit, env, live, info }) {
   const router = express.Router();
   const cookie = (req, value, maxAge) =>
     `pid=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${req.secure || env.NODE_ENV === "production" ? "; Secure" : ""}`;
@@ -139,7 +140,7 @@ export function parentRoutes({ db, limit, env, live }) {
     const notifications = await db.query(`SELECT n.id, n.student_id, n.kind, n.title, n.created_at, n.read_at FROM notifications n
       JOIN student_guardians l ON l.student_id = n.student_id AND l.guardian_id = n.guardian_id AND l.verified_at IS NOT NULL
       WHERE n.guardian_id=$1 AND n.school_id=$2 ORDER BY n.id DESC LIMIT 30`, [req.parent.id, req.parent.school_id]);
-    res.json({ name: req.parent.name, school, today: today(), children: (await children(req.parent)).map(({ id, name, cls, section, enrolment_no, photo_id }) => ({ id, name, cls, section, enrolment_no, photo_id })), notifications });
+    res.json({ name: req.parent.name, school, today: today(), children: (await children(req.parent)).map(({ id, name, cls, section, enrolment_no, photo_id }) => ({ id, name, cls, section, enrolment_no, photo_id })), notifications, assistant: await info.on(req.parent.school_id) });
   });
   router.post("/notifications/read", async (req, res) => {
     await db.query("UPDATE notifications SET read_at = now() WHERE guardian_id=$1 AND school_id=$2 AND read_at IS NULL", [req.parent.id, req.parent.school_id]);
@@ -211,9 +212,17 @@ export function parentRoutes({ db, limit, env, live }) {
       },
       notices: notices.map(({ id, title, body, urgent }) => ({ id, title, body, urgent, read: opened.has(id), files: noticeFiles(id) })),
       leave: leave.map((l) => ({ ...l, files: leaveFiles(l.id) })),
+      events: (await upcoming(db.query, sid)).filter((e) => reaches(e.audience, c)),
       timetable: await weekOf(db.query, req.parent.school_id, c.cls, c.section),
       syllabus: await coverage(db.query, req.parent.school_id, c.cls, c.section),
     });
+  });
+
+  /* The exams and events assistant. It is told the child's class and nothing else about the child. */
+  router.post("/children/:id/info", limit("info", 60, 10), async (req, res) => {
+    const c = await child(req);
+    if (!(await info.on(req.parent.school_id))) throw new ApiError(403, "The school has not switched the assistant on.");
+    res.json(await info.ask({ schoolId: req.parent.school_id, who: req.parent.id, classes: [c], cls: c.cls + (c.section ? `-${c.section}` : ""), body: req.body }));
   });
 
   router.post("/children/:id/leave", limit("leave", 20, 60), async (req, res) => {

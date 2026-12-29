@@ -245,6 +245,18 @@ CREATE TABLE IF NOT EXISTS seating_plan_rooms (
 CREATE TABLE IF NOT EXISTS seating_seats (
   school_id INTEGER NOT NULL REFERENCES schools(id), plan_id INTEGER NOT NULL REFERENCES seating_plans(id) ON DELETE CASCADE, room_id INTEGER NOT NULL, row_no INTEGER NOT NULL, pos INTEGER NOT NULL,
   student_id INTEGER NOT NULL REFERENCES students(id), PRIMARY KEY (plan_id, room_id, row_no, pos), UNIQUE (plan_id, student_id));
+/* The school calendar: events, holidays and meetings. An empty audience means the whole school. */
+CREATE TABLE IF NOT EXISTS school_events (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'Event', starts_on TEXT NOT NULL, ends_on TEXT NOT NULL,
+  start_time TEXT NOT NULL DEFAULT '', end_time TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '', audience TEXT NOT NULL DEFAULT '', details TEXT NOT NULL DEFAULT '',
+  created_by INTEGER REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), withdrawn BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE INDEX IF NOT EXISTS school_events_when ON school_events (school_id, ends_on);
+/* The exams and events assistant: whether parents may use it, and the fingerprint of the key a phone service signs in with. */
+CREATE TABLE IF NOT EXISTS info_desk (
+  school_id INTEGER PRIMARY KEY REFERENCES schools(id), parents_on BOOLEAN NOT NULL DEFAULT FALSE, phone_hash TEXT NOT NULL DEFAULT '', phone_made_at TIMESTAMPTZ, phone_used_at TIMESTAMPTZ);
+/* How many questions it answered each day. who is a guardian, or 0 for the school itself. The questions are not kept. */
+CREATE TABLE IF NOT EXISTS info_usage (
+  school_id INTEGER NOT NULL REFERENCES schools(id), day TEXT NOT NULL, who INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (school_id, day, who));
 /* Which parent has opened which notice. */
 CREATE TABLE IF NOT EXISTS notice_reads (
   notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE, guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
@@ -416,7 +428,7 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
   "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions",
   "periods", "timetable", "topics", "topic_done", "staff_attendance", "staff_leave", "payroll", "expenses", "budgets", "threads", "thread_messages", "quizzes", "quiz_questions", "quiz_attempts", "vendors", "products", "orders", "order_lines",
-  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats", "setup_done"];
+  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats", "school_events", "info_desk", "info_usage", "setup_done"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

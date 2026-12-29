@@ -33,6 +33,8 @@ import { storeRoutes } from "./store.js";
 import { performanceRoutes } from "./performance.js";
 import { seatingRoutes } from "./seating.js";
 import { askRoutes, createAssistant } from "./ask.js";
+import { eventRoutes } from "./events.js";
+import { createInfo } from "./info.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const SESSION_DAYS = 14;
@@ -159,7 +161,9 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
 
   /* Parents have their own sign-in, so their routes come before the staff sign-in check. */
   app.locals.account = account;
-  app.use("/api/parent", parentRoutes({ db, limit, env, live }));
+  const info = createInfo({ db, assistant, env });
+  app.use("/api/parent", parentRoutes({ db, limit, env, live, info }));
+  info.phone(app, { limit });
 
   /* ---------- everything below needs a signed-in user ---------- */
   const api = express.Router();
@@ -262,6 +266,8 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   attendanceRoutes(api, { db, after: (req) => { runner.forget(req.user.school_id); return runner.nudge(req); } });
   feeRoutes(api, { db });
   noticeRoutes(api, { db, urgent: (req, id) => sendUrgent(req, id) });
+  eventRoutes(api, { db });
+  info.routes(api, { link, limit });
   fileRoutes(api, { db, env });
   certificateRoutes(api, { db, account });
   timetableRoutes(api, { db });

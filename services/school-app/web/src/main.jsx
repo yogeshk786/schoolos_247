@@ -17,6 +17,7 @@ import { OnlineTests } from "./quizzes.jsx";
 import { Store } from "./store.jsx";
 import { Settings } from "./settings.jsx";
 import { Admissions, Attendance, Leave, Notices, Reports } from "./daily.jsx";
+import { Events, Assistant } from "./events.jsx";
 import { Homework, Exams } from "./academics.jsx";
 import { Parent } from "./parent.jsx";
 import { Home } from "./home.jsx";
@@ -36,10 +37,10 @@ import { PasswordForm } from "./password.jsx";
   document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color", content: "#0f1e45" }));
 }
 
-const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
-const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave };
+const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, Events, Assistant, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
+const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, Events, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
-const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
+const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Assistant: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
 
 function SignIn({ onDone, team }) {
   const [creating, setCreating] = useState(false);

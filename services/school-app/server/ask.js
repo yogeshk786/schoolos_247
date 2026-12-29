@@ -12,7 +12,7 @@ import { createOpenRouter, routerKey } from "./openrouter.js";
 import { ApiError, bad, text, whole, oneOf, date, today, daysBetween } from "./util.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
-const MODEL = "claude-opus-5-6";
+export const MODEL = "claude-opus-5-6";
 const STEPS = 6;
 
 const str = (description) => ({ type: "string", description });

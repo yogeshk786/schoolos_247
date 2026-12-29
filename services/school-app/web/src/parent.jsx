@@ -3,6 +3,7 @@ import { Face } from "./performance.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReportCard } from "./report.jsx";
 import { Week, DAYS } from "./timetable.jsx";
+import { ChildEvents } from "./events.jsx";
 import { ParentThreads, UnreadReplies } from "./threads.jsx";
 import { ChildTests } from "./quizzes.jsx";
 import { ChildStore } from "./store.jsx";
@@ -133,7 +134,7 @@ function InstallHint() {
   );
 }
 
-const PAGES = ["Home", "Attendance", "Homework", "Timetable", "Results", "Tests", "Fees", "Store", "Notices", "Messages", "Leave", "Alerts"];
+const PAGES = ["Home", "Events", "Attendance", "Homework", "Timetable", "Results", "Tests", "Fees", "Store", "Notices", "Messages", "Leave", "Alerts"];
 
 function Child({ child, me, page, go }) {
   const [d, setData] = useState(null);
@@ -145,6 +146,7 @@ function Child({ child, me, page, go }) {
   useEffect(() => { if (page === "Notices") api("/parent/notices/read", { method: "POST" }).catch(() => {}); }, [page]);
   if (!d) return <Loading error={error} />;
   if (page === "Home") return <><Home d={d} go={go} /><InstallHint /></>;
+  if (page === "Events") return <ChildEvents d={d} child={child} on={me.assistant} go={go} />;
   if (page === "Fees") return <Fees d={d} school={me.school} child={child} />;
   if (page === "Results") return <Results d={d} school={me.school} child={child} />;
   if (page === "Leave") return <Leave d={d} child={child} today={me.today} reload={reload} />;

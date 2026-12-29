@@ -127,6 +127,15 @@ Each of these has its own server file, its own screen file and its own test file
 
 Not built, because each needs an account only the school's owner can open: a payment gateway (parents pay by the UPI link and the office records it), a listing in the Play Store or App Store, push notifications, and a connected WhatsApp number.
 
+### Exams and events assistant
+
+Parents ask "when is the maths exam?" or "is there a holiday this month?", in English or Hindi, and get an answer from the school's own dates. It knows two things and nothing else: the date sheets (Exams) and the school calendar (Events).
+
+- **Events** (`server/events.js`): events, holidays, meetings and trips, for the whole school or some classes. The owner and principal add, change and cancel them; everyone else looks. Parents see them with their child's papers on the Events page, and get an alert when one is added, cancelled, or its date, time, place or classes change.
+- **Assistant** (`server/info.js`): the dates are written into the request as text. It has no tools, so it cannot look anything up or change anything, and no name, mark, fee or parent's phone number is sent. An exam without a date sheet is not known to it, and the Assistant page says which exams those are. It is off for parents until the school switches it on there.
+- **Limits**: 30 questions a day for one parent and `INFO_DAILY_LIMIT` (default 300) for one school. Questions are counted, not kept. It uses the same AI key as Ask.
+- **Phone**: `POST /api/portal/phone/info` gives a voice service (one that answers calls, such as Sarvam Voice Agents) the same dates during a call. It signs in with a key the owner makes on the Assistant page (`Authorization: Bearer …`) and sends `{ "class_name": "5-A" }`. Only the key's fingerprint is stored. The page also has the instructions to paste into the voice service. The voice service, its account and its phone number are not part of this app.
+
 ### Charging fees to students
 
 - **Who a fee is for** (`server/charging.js`): a class, or one section of it. A section's fee takes the place of the class's fee of the same name.
