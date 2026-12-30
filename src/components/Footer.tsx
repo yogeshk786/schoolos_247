@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import Shot from '@/components/site/Shot';
+import logo from '@/pictures/logo.webp';
 import styles from './Footer.module.css';
 
 const COLUMNS = [
@@ -14,7 +15,7 @@ export default function Footer() {
     <footer className={styles.footer} data-dark="true">
       <div className={styles.inner}>
         <div className={styles.brand}>
-          <Image src="/Logo.png" alt="School247" width={849} height={294} sizes="190px" />
+          <Shot big={logo} alt="School247" first />
           <p>AI software for the everyday work of Indian schools.</p>
           <a href="mailto:hello@school247.in">hello@school247.in</a>
           <a href="mailto:support@school247.in">support@school247.in</a>

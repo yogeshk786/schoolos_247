@@ -1,55 +1,74 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { sendForm } from '@/components/sendForm';
 import styles from '@/app/contact/contact.module.css';
 
 export default function ContactForm() {
-  const [sent, setSent] = useState(false);
+  const [sentTo, setSentTo] = useState('');
+  const [sending, setSending] = useState(false);
+  const busy = useRef(false); // a second press can come before the button is redrawn
+  const [error, setError] = useState('');
 
-  if (sent) {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
+    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    setSending(true);
+    setError('');
+    const problem = await sendForm({ kind: 'message', ...data });
+    busy.current = false;
+    setSending(false);
+    if (problem) setError(problem);
+    else setSentTo(data.email.trim());
+  };
+
+  if (sentTo) {
     return (
-      <div style={{ textAlign: 'center', padding: '30px 10px' }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
-          <CheckCircle2 size={44} color="#10B981" />
-        </div>
-        <h3 style={{ color: 'var(--navy)', marginBottom: '8px' }}>Message Received!</h3>
-        <p style={{ color: 'var(--muted)', fontSize: '0.95rem' }}>
-          Thank you for reaching out. A School247 educational representative will respond within 4 business hours.
+      <div className={styles.sent} role="status">
+        <CheckCircle2 size={44} color="#0B6B3A" aria-hidden />
+        <h3>We have your message</h3>
+        <p>
+          Thank you. We will reply to <strong>{sentTo}</strong>.
         </p>
+        <button type="button" className="btn btn-secondary" onClick={() => setSentTo('')}>
+          Send another message
+        </button>
       </div>
     );
   }
 
   return (
-    <form
-      className={styles.form}
-      onSubmit={(e) => {
-        e.preventDefault();
-        setSent(true);
-      }}
-    >
+    <form className={styles.form} method="post" action="/api/contact" onSubmit={submit}>
       <div className={styles.formGroup}>
-        <label htmlFor="name">Your Name *</label>
-        <input type="text" id="name" required placeholder="e.g. Meenakshi Sundaram" />
+        <label htmlFor="name">Your name *</label>
+        <input type="text" id="name" name="name" required maxLength={120} autoComplete="name" placeholder="e.g. Meenakshi Sundaram" />
       </div>
       <div className={styles.formGroup}>
-        <label htmlFor="school">School / Organization *</label>
-        <input type="text" id="school" required placeholder="e.g. Model English High School" />
+        <label htmlFor="school">School or organisation *</label>
+        <input type="text" id="school" name="school" required maxLength={160} autoComplete="organization" placeholder="e.g. Model English High School" />
       </div>
       <div className={styles.formGroup}>
-        <label htmlFor="email">Email Address *</label>
-        <input type="email" id="email" required placeholder="meenakshi@schooledu.in" />
+        <label htmlFor="email">Email address *</label>
+        <input type="email" id="email" name="email" required maxLength={200} autoComplete="email" placeholder="meenakshi@schooledu.in" />
       </div>
       <div className={styles.formGroup}>
-        <label htmlFor="phone">Phone / WhatsApp Number</label>
-        <input type="tel" id="phone" placeholder="+91 98765 00000" />
+        <label htmlFor="phone">Phone or WhatsApp number</label>
+        <input type="tel" id="phone" name="phone" maxLength={40} autoComplete="tel" placeholder="+91 98765 00000" />
       </div>
       <div className={styles.formGroup}>
-        <label htmlFor="message">How can we assist you? *</label>
-        <textarea id="message" rows={4} required placeholder="Tell us about your requirements or questions..." />
+        <label htmlFor="message">How can we help? *</label>
+        <textarea id="message" name="message" rows={4} required maxLength={4000} placeholder="Tell us what you need, or ask a question" />
       </div>
-      <button type="submit" className="btn btn-primary">
-        Send Message
+      <input type="text" name="leaveBlank" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hp" />
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn btn-primary" disabled={sending}>
+        {sending ? 'Sending…' : 'Send message'}
       </button>
     </form>
   );

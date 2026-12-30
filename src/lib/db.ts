@@ -1,7 +1,13 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+// Demo bookings, contact messages and newsletter sign-ups share the demo_bookings table.
+// The start of the id says which one a row is.
+export type BookingKind = 'demo' | 'message' | 'newsletter';
 
 export interface DemoBooking {
   id: string;
+  kind: BookingKind;
   createdAt: string;
   fullName: string;
   schoolName: string;
@@ -75,9 +81,37 @@ function parseModules(rawModules: string[] | string | null): string[] {
   return [];
 }
 
+function kindOf(id: string): BookingKind {
+  if (id.startsWith('msg_')) return 'message';
+  if (id.startsWith('news_')) return 'newsletter';
+  return 'demo';
+}
+
 function mapRowToBooking(row: DemoBookingRow): DemoBooking {
+  const kind = kindOf(row.id);
+  if (kind !== 'demo') {
+    return {
+      id: row.id,
+      kind,
+      createdAt: row.created_at,
+      fullName: row.full_name || '',
+      schoolName: row.school_name || '',
+      role: '',
+      phone: row.phone || '',
+      email: row.email,
+      city: '',
+      studentCount: '',
+      modules: [],
+      existingSystem: '',
+      preferredDate: '',
+      notes: row.notes || '',
+      status: row.status,
+      updatedAt: row.updated_at || undefined,
+    };
+  }
   return {
     id: row.id,
+    kind,
     createdAt: row.created_at,
     fullName: row.full_name,
     schoolName: row.school_name,
@@ -96,7 +130,7 @@ function mapRowToBooking(row: DemoBookingRow): DemoBooking {
 }
 
 export async function createDemoBooking(
-  data: Omit<DemoBooking, 'id' | 'createdAt' | 'status'> & { id?: string }
+  data: Omit<DemoBooking, 'id' | 'kind' | 'createdAt' | 'status'> & { id?: string }
 ): Promise<DemoBooking> {
   const supabase = getSupabaseClient();
   const id = data.id || `demo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
@@ -132,6 +166,65 @@ export async function createDemoBooking(
   }
 
   return mapRowToBooking(inserted as DemoBookingRow);
+}
+
+async function insertContact(
+  id: string,
+  fields: { full_name: string; school_name: string; role: string; phone: string; email: string; notes: string }
+): Promise<void> {
+  const now = new Date().toISOString();
+  const { error } = await getSupabaseClient()
+    .from('demo_bookings')
+    .insert({
+      id,
+      created_at: now,
+      ...fields,
+      city: '',
+      student_count: '',
+      modules: [],
+      existing_system: '',
+      preferred_date: '',
+      status: 'NEW',
+      updated_at: now,
+    });
+
+  // 23505: the same id is already there, so this email has signed up before.
+  if (error && error.code !== '23505') {
+    throw new Error(`Failed to save website message: ${error.message}`);
+  }
+}
+
+export async function saveContactMessage(data: {
+  name: string;
+  school: string;
+  email: string;
+  phone: string;
+  message: string;
+}): Promise<void> {
+  await insertContact(`msg_${randomUUID()}`, {
+    full_name: data.name,
+    school_name: data.school,
+    role: 'Contact form',
+    phone: data.phone,
+    email: data.email,
+    notes: data.message,
+  });
+}
+
+/** One row per email address, however often it is typed in. */
+export async function saveNewsletterEmail(email: string): Promise<void> {
+  const id = `news_${createHash('sha256').update(email.toLowerCase()).digest('hex').slice(0, 32)}`;
+  const { data, error } = await getSupabaseClient().from('demo_bookings').select('id').eq('id', id).limit(1);
+  if (error) throw new Error(`Failed to check newsletter email: ${error.message}`);
+  if (data && data.length > 0) return;
+  await insertContact(id, {
+    full_name: '',
+    school_name: '',
+    role: 'Newsletter',
+    phone: '',
+    email,
+    notes: '',
+  });
 }
 
 export async function getAllDemoBookings(): Promise<DemoBooking[]> {

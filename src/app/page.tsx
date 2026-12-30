@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import Shot from '@/components/site/Shot';
+import parentFees from '@/pictures/parent-fees.webp';
+import parentHome from '@/pictures/parent-home.webp';
+import parentResults from '@/pictures/parent-results.webp';
+import teacherAttendance from '@/pictures/teacher-attendance.webp';
 import SchoolDay from '@/components/site/SchoolDay';
 import AskDemo from '@/components/site/AskDemo';
 import Rooms from '@/components/site/Rooms';
@@ -15,10 +19,10 @@ export const metadata: Metadata = {
 };
 
 const PHONES = [
-  { src: 'parent-home', alt: 'Parent app: the child’s day', label: 'Parent: home' },
-  { src: 'parent-fees', alt: 'Parent app: fees and receipts', label: 'Parent: fees' },
-  { src: 'teacher-attendance', alt: 'Teacher app: marking attendance', label: 'Teacher: attendance' },
-  { src: 'parent-results', alt: 'Parent app: exam results', label: 'Parent: results' },
+  { src: parentHome, alt: 'Parent app: the child’s day', label: 'Parent: home' },
+  { src: parentFees, alt: 'Parent app: fees and receipts', label: 'Parent: fees' },
+  { src: teacherAttendance, alt: 'Teacher app: marking attendance', label: 'Teacher: attendance' },
+  { src: parentResults, alt: 'Parent app: exam results', label: 'Parent: results' },
 ];
 
 const STEPS = [
@@ -81,8 +85,8 @@ export default function HomePage() {
         </div>
         <div className={styles.phoneRow}>
           {PHONES.map((p) => (
-            <figure key={p.src}>
-              <Image src={`/images/product/${p.src}.webp`} alt={p.alt} width={600} height={1298} sizes="280px" />
+            <figure key={p.label}>
+              <Shot big={p.src} alt={p.alt} />
             </figure>
           ))}
         </div>

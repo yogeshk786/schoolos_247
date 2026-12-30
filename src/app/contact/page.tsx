@@ -10,6 +10,12 @@ export const metadata: Metadata = {
     'Get in touch with the School247 educational technology team for product demonstrations, institutional partnerships, and support.',
 };
 
+const PHONES = [
+  { name: 'Office 1', phone: '8209601281' },
+  { name: 'Office 2', phone: '8302628901' },
+  { name: 'Tech lead', phone: '8320799446' },
+];
+
 export default function ContactPage() {
   return (
     <div className={styles.page}>
@@ -39,8 +45,12 @@ export default function ContactPage() {
                   <div className={styles.channelItem}>
                     <div className={styles.channelIcon}><Phone size={20} color="#10B981" /></div>
                     <div>
-                      <strong>WhatsApp / Phone Support</strong>
-                      <span>+91 98765 43210</span>
+                      <strong>Call us</strong>
+                      {PHONES.map(({ name, phone }) => (
+                        <a key={name} href={`tel:+91${phone}`} className={styles.phone}>
+                          <span>{name}</span> +91&nbsp;{phone}
+                        </a>
+                      ))}
                       <span>Mon – Sat, 8:00 AM – 6:00 PM IST</span>
                     </div>
                   </div>

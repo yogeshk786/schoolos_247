@@ -1,11 +1,19 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Database, Download, RefreshCw, Trash2, CheckCircle2, Search, Plus } from 'lucide-react';
+import { Download, RefreshCw, Trash2, Search, X } from 'lucide-react';
 import styles from './admin.module.css';
+
+type Kind = 'demo' | 'message' | 'newsletter';
+
+const KIND_NAME: Record<Kind, string> = { demo: 'Demo booking', message: 'Message', newsletter: 'Newsletter' };
+
+// Shown as text in a spreadsheet, never run as a formula: anyone can fill in the public forms.
+const csvCell = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replace(/"/g, '""')}"`;
 
 interface Booking {
   id: string;
+  kind: Kind;
   createdAt: string;
   fullName: string;
   schoolName: string;
@@ -22,31 +30,62 @@ interface Booking {
   updatedAt?: string;
 }
 
+const details = (b: Booking): [string, string][] =>
+  (
+    [
+      ['Name', b.kind === 'demo' ? [b.fullName, b.role].filter(Boolean).join(', ') : b.fullName],
+      ['Email', b.email],
+      ['Phone', b.phone],
+      ['City', b.city],
+      ['Students', b.studentCount],
+      ['Uses today', b.existingSystem],
+      ['Wants the demo', b.preferredDate],
+      ['Interested in', (b.modules || []).join(', ')],
+      ['Sent', new Date(b.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })],
+    ] as [string, string][]
+  ).filter(([, value]) => value);
+
 export default function DemoBookingsAdminPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [kind, setKind] = useState<Kind | 'all'>('all');
   const [filter, setFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
 
   const fetchBookings = async () => {
-    setLoading(true);
     try {
       const res = await fetch('/api/demo');
       const data = await res.json();
-      if (data.success && data.bookings) {
-        setBookings(data.bookings);
-      }
+      const ok = Boolean(data.success && data.bookings);
+      if (ok) setBookings(data.bookings);
+      setFailed(!ok);
     } catch (err) {
       console.error('Failed to load bookings:', err);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
+  const refresh = () => {
+    setLoading(true);
+    fetchBookings();
+  };
+
   useEffect(() => {
+    // The list is filled in when the answer arrives.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchBookings();
   }, []);
+
+  useEffect(() => {
+    if (!selectedBooking) return;
+    const close = (e: KeyboardEvent) => e.key === 'Escape' && setSelectedBooking(null);
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [selectedBooking]);
 
   const handleStatusChange = async (id: string, newStatus: string) => {
     try {
@@ -66,7 +105,7 @@ export default function DemoBookingsAdminPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this booking record?')) return;
+    if (!confirm('Delete this for good? It cannot be brought back.')) return;
     try {
       const res = await fetch(`/api/demo?id=${id}`, { method: 'DELETE' });
       if (res.ok) {
@@ -80,104 +119,84 @@ export default function DemoBookingsAdminPage() {
 
   const exportCSV = () => {
     if (!bookings.length) return;
-    const headers = [
-      'ID',
-      'Date',
-      'Full Name',
-      'School Name',
-      'Role',
-      'Phone',
-      'Email',
-      'City',
-      'Student Strength',
-      'Modules',
-      'Existing Software',
-      'Preferred Date',
-      'Status',
-    ];
+    const headers = ['ID', 'Type', 'Date', 'Full Name', 'School Name', 'Role', 'Phone', 'Email', 'City', 'Student Strength', 'Modules', 'Existing Software', 'Preferred Date', 'Message or Notes', 'Status'];
     const rows = bookings.map((b) => [
       b.id,
+      KIND_NAME[b.kind],
       b.createdAt,
-      `"${b.fullName.replace(/"/g, '""')}"`,
-      `"${b.schoolName.replace(/"/g, '""')}"`,
+      b.fullName,
+      b.schoolName,
       b.role,
       b.phone,
       b.email,
       b.city,
       b.studentCount,
-      `"${(b.modules || []).join(', ')}"`,
-      `"${b.existingSystem.replace(/"/g, '""')}"`,
-      `"${b.preferredDate.replace(/"/g, '""')}"`,
+      (b.modules || []).join(', '),
+      b.existingSystem,
+      b.preferredDate,
+      b.notes,
       b.status,
     ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csv = [headers, ...rows].map((row) => row.map((cell) => csvCell(String(cell ?? ''))).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `school247_demo_leads_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `school247_website_messages_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
-  const filteredBookings = bookings.filter((b) => {
-    const matchesFilter = filter === 'ALL' || b.status === filter;
-    const matchesSearch =
-      b.schoolName.toLowerCase().includes(search.toLowerCase()) ||
-      b.fullName.toLowerCase().includes(search.toLowerCase()) ||
-      b.email.toLowerCase().includes(search.toLowerCase()) ||
-      b.phone.includes(search);
-    return matchesFilter && matchesSearch;
-  });
+  const find = search.trim().toLowerCase();
+  const filteredBookings = bookings.filter(
+    (b) =>
+      (kind === 'all' || b.kind === kind) &&
+      (filter === 'ALL' || b.status === filter) &&
+      [b.schoolName, b.fullName, b.email, b.phone, b.notes].some((v) => (v || '').toLowerCase().includes(find))
+  );
 
-  const countNew = bookings.filter((b) => b.status === 'NEW').length;
-  const countScheduled = bookings.filter((b) => b.status === 'SCHEDULED').length;
-  const countCompleted = bookings.filter((b) => b.status === 'COMPLETED').length;
+  const count = (k: Kind) => bookings.filter((b) => b.kind === k).length;
+  const waiting = bookings.filter((b) => b.kind !== 'newsletter' && b.status === 'NEW').length;
+  const cards: [Kind | 'all', string, number][] = [
+    ['all', 'Everything', bookings.length],
+    ['demo', 'Demo bookings', count('demo')],
+    ['message', 'Messages', count('message')],
+    ['newsletter', 'Newsletter', count('newsletter')],
+  ];
 
   return (
     <div className={styles.page}>
       <div className={styles.container}>
         <div className={styles.header}>
           <div className={styles.titleArea}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Database size={24} color="#2563EB" />
-              <h1>Demo Bookings Database</h1>
-            </div>
-            <p>SQLite Database connected at <code>data/school247.db</code></p>
+            <h1>Messages and bookings</h1>
+            <p>
+              Everything schools send from the website.{' '}
+              {!loading && !failed && (waiting ? `${waiting} waiting for a reply.` : 'Nobody is waiting for a reply.')}
+            </p>
           </div>
           <div className={styles.actions}>
-            <button onClick={fetchBookings} className="btn btn-secondary btn--sm">
+            <button onClick={refresh} className="btn btn-secondary btn--sm">
               <RefreshCw size={14} /> Refresh
             </button>
             <button onClick={exportCSV} className="btn btn-secondary btn--sm">
               <Download size={14} /> Export CSV
             </button>
             <Link href="/book-demo" className="btn btn-primary btn--sm">
-              <Plus size={14} /> New Booking
+              Add a booking
             </Link>
           </div>
         </div>
 
-        {/* Stats Row */}
+        {/* What to show */}
         <div className={styles.statsBar}>
-          <div className={styles.statCard}>
-            <span className={styles.statVal}>{bookings.length}</span>
-            <span className={styles.statLabel}>Total Bookings</span>
-          </div>
-          <div className={styles.statCard}>
-            <span className={styles.statVal} style={{ color: '#2563EB' }}>{countNew}</span>
-            <span className={styles.statLabel}>New Inquiries</span>
-          </div>
-          <div className={styles.statCard}>
-            <span className={styles.statVal} style={{ color: '#7c3aed' }}>{countScheduled}</span>
-            <span className={styles.statLabel}>Scheduled</span>
-          </div>
-          <div className={styles.statCard}>
-            <span className={styles.statVal} style={{ color: '#059669' }}>{countCompleted}</span>
-            <span className={styles.statLabel}>Completed</span>
-          </div>
+          {cards.map(([k, label, n]) => (
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={styles.statCard}>
+              <span className={styles.statVal}>{n}</span>
+              <span className={styles.statLabel}>{label}</span>
+            </button>
+          ))}
         </div>
 
         {/* Table Card */}
@@ -199,7 +218,8 @@ export default function DemoBookingsAdminPage() {
               <Search size={16} color="#64748B" />
               <input
                 type="text"
-                placeholder="Search school, contact, phone..."
+                placeholder="Search name, school or words"
+                aria-label="Search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className={styles.searchInput}
@@ -209,21 +229,25 @@ export default function DemoBookingsAdminPage() {
 
           <div className={styles.tableWrap}>
             {loading ? (
-              <div className={styles.emptyState}>Loading database records...</div>
+              <div className={styles.emptyState}>Loading…</div>
+            ) : failed ? (
+              <div className={styles.emptyState} role="alert">
+                <h3>The list did not load</h3>
+                <p>Nothing is lost. Press Refresh to try again.</p>
+              </div>
             ) : filteredBookings.length === 0 ? (
               <div className={styles.emptyState}>
-                <h3>No Demo Bookings Found</h3>
-                <p>Submit a booking on the <Link href="/book-demo" style={{ color: 'var(--blue)' }}>Book Demo page</Link> to see it appear here.</p>
+                <h3>{bookings.length ? 'Nothing matches' : 'Nothing here yet'}</h3>
+                <p>{bookings.length ? 'Choose Everything and All, or clear the search.' : 'Bookings and messages from the website appear here.'}</p>
               </div>
             ) : (
               <table className={styles.table}>
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>School & City</th>
-                    <th>Contact Person</th>
-                    <th>Students</th>
-                    <th>Modules</th>
+                    <th>From</th>
+                    <th>Contact</th>
+                    <th>What they sent</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
@@ -239,24 +263,26 @@ export default function DemoBookingsAdminPage() {
                         })}
                       </td>
                       <td>
-                        <strong>{b.schoolName}</strong>
-                        {b.city && <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>{b.city}</div>}
+                        <strong>{b.schoolName || b.fullName || 'Newsletter reader'}</strong>
+                        {b.schoolName && <div className={styles.small}>{[b.fullName, b.city].filter(Boolean).join(', ')}</div>}
                       </td>
-                      <td>
-                        <div>{b.fullName}</div>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                          <a href={`tel:${b.phone}`} style={{ color: 'inherit' }}>{b.phone}</a> • <a href={`mailto:${b.email}`} style={{ color: 'inherit' }}>{b.email}</a>
-                        </div>
+                      <td className={styles.contact}>
+                        {b.phone && <a href={`tel:${b.phone}`}>{b.phone}</a>}
+                        <a href={`mailto:${b.email}`}>{b.email}</a>
                       </td>
-                      <td>{b.studentCount}</td>
-                      <td>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                          {(b.modules || []).slice(0, 2).join(', ')}
-                          {(b.modules || []).length > 2 && ` +${b.modules.length - 2} more`}
-                        </span>
+                      <td className={styles.what}>
+                        <span className={styles.kind}>{KIND_NAME[b.kind]}</span>
+                        {b.kind === 'demo' && (
+                          <div className={styles.small}>
+                            {b.studentCount} students{b.modules?.length ? `, ${b.modules.slice(0, 2).join(', ')}` : ''}
+                            {b.modules?.length > 2 && ` and ${b.modules.length - 2} more`}
+                          </div>
+                        )}
+                        {b.kind === 'message' && <div className={styles.preview}>{b.notes}</div>}
                       </td>
                       <td>
                         <select
+                          aria-label="Status"
                           value={b.status}
                           onChange={(e) => handleStatusChange(b.id, e.target.value)}
                           className={`${styles.statusSelect} ${styles[`status${b.status}`]}`}
@@ -273,17 +299,17 @@ export default function DemoBookingsAdminPage() {
                           <button
                             onClick={() => setSelectedBooking(b)}
                             className="btn btn-secondary btn--sm"
-                            style={{ padding: '4px 10px', fontSize: '0.78rem' }}
                           >
-                            Details
+                            Open
                           </button>
                           <button
                             onClick={() => handleDelete(b.id)}
                             className="btn btn-secondary btn--sm"
-                            style={{ padding: '4px 8px', color: '#ef4444' }}
+                            style={{ color: '#B3261E' }}
+                            aria-label={`Delete ${b.schoolName || b.email}`}
                             title="Delete"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={16} />
                           </button>
                         </div>
                       </td>
@@ -295,123 +321,39 @@ export default function DemoBookingsAdminPage() {
           </div>
         </div>
 
-        {/* Modal for detail view */}
         {selectedBooking && (
-          <div
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: 'rgba(0,0,0,0.5)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 2000,
-              padding: '20px',
-            }}
-            onClick={() => setSelectedBooking(null)}
-          >
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '32px',
-                maxWidth: '560px',
-                width: '100%',
-                maxHeight: '90vh',
-                overflowY: 'auto',
-                boxShadow: 'var(--shadow-xl)',
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
+          <div className={styles.overlay} onClick={() => setSelectedBooking(null)}>
+            <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="booking-title" onClick={(e) => e.stopPropagation()}>
+              <div className={styles.dialogHead}>
                 <div>
-                  <h2 style={{ fontSize: '1.4rem', color: 'var(--navy)', marginBottom: '4px' }}>
-                    {selectedBooking.schoolName}
-                  </h2>
-                  <span className={`${styles.statusBadge} ${styles[`status${selectedBooking.status}`]}`}>
-                    {selectedBooking.status}
-                  </span>
+                  <span className={styles.kind}>{KIND_NAME[selectedBooking.kind]}</span>
+                  <h2 id="booking-title">{selectedBooking.schoolName || selectedBooking.fullName || selectedBooking.email}</h2>
                 </div>
-                <button
-                  onClick={() => setSelectedBooking(null)}
-                  style={{ fontSize: '1.5rem', cursor: 'pointer', border: 'none', background: 'none' }}
-                >
-                  ✕
+                <button type="button" autoFocus aria-label="Close" onClick={() => setSelectedBooking(null)} className={styles.close}>
+                  <X size={22} />
                 </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px', fontSize: '0.9rem' }}>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Contact Person</div>
-                  <strong>{selectedBooking.fullName}</strong> ({selectedBooking.role})
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>City / Region</div>
-                  <strong>{selectedBooking.city || 'Not provided'}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Phone</div>
-                  <a href={`tel:${selectedBooking.phone}`}>{selectedBooking.phone}</a>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Email</div>
-                  <a href={`mailto:${selectedBooking.email}`}>{selectedBooking.email}</a>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Student Strength</div>
-                  <strong>{selectedBooking.studentCount} students</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Current Software</div>
-                  <strong>{selectedBooking.existingSystem}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Preferred Demo Time</div>
-                  <strong>{selectedBooking.preferredDate}</strong>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase' }}>Submitted At</div>
-                  <span>{new Date(selectedBooking.createdAt).toLocaleString('en-IN')}</span>
-                </div>
-              </div>
+              {selectedBooking.notes && <p className={styles.message}>{selectedBooking.notes}</p>}
 
-              <div style={{ marginBottom: '20px' }}>
-                <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase', marginBottom: '6px' }}>Requested Modules</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {(selectedBooking.modules || []).map((m) => (
-                    <span
-                      key={m}
-                      style={{
-                        background: 'var(--blue-50)',
-                        color: 'var(--blue)',
-                        padding: '3px 10px',
-                        borderRadius: '6px',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {m}
-                    </span>
-                  ))}
-                </div>
-              </div>
+              <dl className={styles.facts}>
+                {details(selectedBooking).map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
 
-              {selectedBooking.notes && (
-                <div style={{ marginBottom: '20px' }}>
-                  <div style={{ color: 'var(--muted)', fontSize: '0.78rem', textTransform: 'uppercase', marginBottom: '4px' }}>Additional Notes</div>
-                  <p style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', fontSize: '0.9rem', color: 'var(--text)' }}>
-                    {selectedBooking.notes}
-                  </p>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                <button onClick={() => setSelectedBooking(null)} className="btn btn-secondary btn--sm">
-                  Close
-                </button>
+              <div className={styles.dialogActions}>
+                <a href={`mailto:${selectedBooking.email}`} className="btn btn-primary">
+                  Reply by email
+                </a>
+                {selectedBooking.phone && (
+                  <a href={`tel:${selectedBooking.phone}`} className="btn btn-secondary">
+                    Call {selectedBooking.phone}
+                  </a>
+                )}
               </div>
             </div>
           </div>

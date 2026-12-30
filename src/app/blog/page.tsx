@@ -75,14 +75,14 @@ export default function BlogPage() {
               For decades, Indian schools purchased massive ERP packages with hundreds of complex sub-menus that teachers never touched.
               Today, leading educators are shifting toward focused, high-adoption operations layers that work where teachers and parents actually are: on lightweight mobile interfaces with zero friction.
             </p>
-            <div style={{ display: 'flex', gap: '24px', alignItems: 'center', fontSize: '0.88rem', color: 'var(--muted)' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px 24px', alignItems: 'center', fontSize: '1rem', color: 'var(--muted)' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                 <Calendar size={15} /> Nov 20, 2026
               </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
                 <Clock size={15} /> 6 min read
               </span>
-              <Link href="/book-demo" className="btn btn-secondary btn--sm" style={{ marginLeft: 'auto' }}>
+              <Link href="/book-demo" className="btn btn-secondary btn--sm" >
                 Schedule Consultation →
               </Link>
             </div>

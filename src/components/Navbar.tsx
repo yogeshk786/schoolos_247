@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import Shot from '@/components/site/Shot';
+import logo from '@/pictures/logo.webp';
 import { usePathname } from 'next/navigation';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import styles from './Navbar.module.css';
@@ -63,7 +64,7 @@ export default function Navbar() {
     <header className={styles.bar}>
       <div className={styles.inner}>
         <Link href="/" className={styles.logo}>
-          <Image src="/Logo.png" alt="School247" width={849} height={294} sizes="160px" loading="eager" />
+          <Shot big={logo} alt="School247" first />
         </Link>
 
         <nav className={styles.nav} aria-label="Main">

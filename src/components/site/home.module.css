@@ -5,6 +5,9 @@
 .topWords p { font-size: clamp(1.15rem, 1.5vw, 1.35rem); line-height: 1.42; color: var(--text-secondary); max-width: 46ch; }
 .pair { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 
+/* Until the page has loaded, the browser leaves everything below the first screen alone, so the top shows sooner.
+   Not when a link points to one part of the page: the way there has to be measured, not guessed */
+:root:not([data-ready]):not(:has(:target)) :is(.band, .blue, .phones, .last) { content-visibility: auto; contain-intrinsic-size: auto 820px; }
 .band { max-width: 1360px; margin-inline: auto; padding: clamp(72px, 9vw, 136px) clamp(16px, 4vw, 48px) 0; }
 .band h2, .blue h2, .phones h2, .last h2 { font-size: clamp(2.1rem, 4.2vw, 3.7rem); line-height: 1.02; letter-spacing: -0.03em; }
 .head { display: grid; gap: 14px; margin-bottom: clamp(28px, 4vw, 52px); }

@@ -1,12 +1,22 @@
 import type { Metadata } from "next";
-import { Anek_Devanagari, Anek_Latin } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import AfterLoad from "@/components/AfterLoad";
 
-// One family for both scripts parents read: Anek Latin, and Anek Devanagari for Hindi.
-const anek = Anek_Latin({ subsets: ["latin", "latin-ext"], axes: ["wdth"], variable: "--font-anek", display: "swap" });
-const anekHindi = Anek_Devanagari({ subsets: ["devanagari"], variable: "--font-anek-hi", display: "swap", preload: false });
+// Anek Latin cut down to the letters and weights this site uses, with the rupee sign in a tiny file of its own.
+// Hindi uses the reader's own font: every phone and computer has a good one, and a web font for it weighs 250 KB.
+const anek = localFont({ src: "../fonts/anek-latin.woff2", weight: "400 800", variable: "--font-anek", display: "swap" });
+const rupee = localFont({
+  src: "../fonts/anek-rupee.woff2",
+  weight: "400 800",
+  variable: "--font-rupee",
+  display: "swap",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+20B9" }],
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://school247.in"),
@@ -70,7 +80,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${anek.variable} ${anekHindi.variable}`}>
+    <html lang="en" className={`${anek.variable} ${rupee.variable}`}>
       <head>
         <script
           type="application/ld+json"
@@ -98,6 +108,7 @@ export default function RootLayout({
         <Navbar />
         <main>{children}</main>
         <Footer />
+        <AfterLoad />
       </body>
     </html>
   );

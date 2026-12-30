@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import type { StaticImageData } from 'next/image';
+import { DESK } from '@/components/site/pictures';
+import Shot from '@/components/site/Shot';
+import parentHome from '@/pictures/parent-home.webp';
+import teacherAttendance from '@/pictures/teacher-attendance.webp';
 import { Check } from 'lucide-react';
 import styles from './features.module.css';
 import NightSchool from '@/components/site/NightSchool';
@@ -126,12 +130,12 @@ const MODULE_LIST = [
   },
 ];
 
-const SCREENS: Record<string, { src: string; w: number; h: number; phone?: boolean }> = {
-  'school-administration': { src: 'today', w: 1600, h: 1025 },
-  'attendance-leave': { src: 'teacher-attendance', w: 600, h: 1298, phone: true },
-  'parent-mobile-app': { src: 'parent-home', w: 600, h: 1298, phone: true },
-  'fees-finance': { src: 'fees', w: 1600, h: 1092 },
-  'academics-classroom': { src: 'seating', w: 1500, h: 977 },
+const SCREENS: Record<string, { big: StaticImageData; small?: StaticImageData }> = {
+  'school-administration': DESK.today,
+  'attendance-leave': { big: teacherAttendance },
+  'parent-mobile-app': { big: parentHome },
+  'fees-finance': DESK.fees,
+  'academics-classroom': DESK.seating,
 };
 
 export default function FeaturesPage() {
@@ -162,8 +166,8 @@ export default function FeaturesPage() {
               </div>
               <div>
                 {screen && (
-                  <div className={`${styles.screen} ${screen.phone ? styles.phone : ''}`}>
-                    <Image src={`/images/product/${screen.src}.webp`} alt={`${mod.title}: the real screen, with a made-up school`} width={screen.w} height={screen.h} sizes="(min-width: 960px) 760px, 100vw" />
+                  <div className={`${styles.screen} ${screen.small ? '' : styles.phone}`}>
+                    <Shot {...screen} alt={`${mod.title}: the real screen, with a made-up school`} sizes="(min-width: 960px) 850px, 50vw" />
                   </div>
                 )}
                 <ul>

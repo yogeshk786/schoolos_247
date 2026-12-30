@@ -50,7 +50,7 @@ export function useDraft(key) {
  */
 const API = import.meta.env.VITE_API_BASE || "/api";
 const BUILD = typeof __BUILD__ === "string" ? __BUILD__ : "";
-const live = { path: null, v: null, every: 5, timer: 0, fails: 0, online: true, activeAt: Date.now(), newer: "", looking: false };
+const live = { path: null, v: null, seenAt: 0, every: 5, timer: 0, fails: 0, online: true, activeAt: Date.now(), newer: "", looking: false };
 const watchers = new Set();
 const states = new Set();
 const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("school247-live") : null;
@@ -82,6 +82,7 @@ async function look() {
     setOnline(true);
     const moved = live.v !== null && d.v !== live.v;
     live.v = d.v;
+    live.seenAt = Date.now();
     if (moved) for (const refresh of [...watchers]) refresh();
     if (BUILD && d.build && d.build !== BUILD) live.newer = d.build;
     update();
@@ -116,10 +117,10 @@ function wire() {
 /* Starts asking. path is "/live" for staff and "/parent/live" for parents. */
 export function startLive(path) {
   wire();
-  if (live.path !== path) { live.path = path; live.v = null; }
+  if (live.path !== path) { live.path = path; live.v = null; kept.clear(); }
   lookNow();
 }
-export function stopLive() { live.path = null; live.v = null; clearTimeout(live.timer); }
+export function stopLive() { live.path = null; live.v = null; kept.clear(); clearTimeout(live.timer); }
 /* Calls refresh whenever the school's data has changed. gap is the least number of seconds between two calls. Returns how to stop. */
 export function onLive(refresh, gap = 0) {
   let last = 0;
@@ -149,18 +150,51 @@ export async function api(path, { method = "GET", body } = {}) {
   if (res.status === 401 && !/(login|\/me)$/.test(path)) location.reload();
   const data = await res.json().catch(() => null);
   if (!res.ok) throw Object.assign(new Error(data?.error || "Request failed."), { status: res.status });
-  if (method !== "GET" && !/\/(login|logout|activate)$/.test(path)) changedHere();
+  if (method !== "GET") {
+    kept.clear();
+    if (!/\/(login|logout|activate)$/.test(path)) changedHere();
+  }
   return data;
+}
+
+/* ---------- screens that open at once ----------
+ * What each screen showed last, in this tab's memory only. It is shown again only while the last count of changes
+ * heard from the server is still the one it was loaded under, and the screen asks the server at once all the same,
+ * so a change made a moment ago elsewhere follows within a second. Anything saved here, a sign-in and a sign-out
+ * all empty it. */
+const kept = new Map();
+function keep(path, v, data) {
+  if (v === null || v !== live.v) return;
+  kept.delete(path);
+  kept.set(path, { v, text: JSON.stringify(data) });
+  if (kept.size > 40) kept.delete(kept.keys().next().value);
+}
+function still(path) {
+  const k = kept.get(path);
+  return k && k.v === live.v && live.online && Date.now() - live.seenAt < 20000 ? k.text : null;
 }
 
 /* Loads what a screen shows, and loads it again by itself whenever the school's data changes.
    A quiet reload that fails keeps what is on the screen: the last good view is better than an error. */
 export function useLoad(path, { gap = 0 } = {}) {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState(() => JSON.parse(still(path)));
   const [error, setError] = useState("");
-  const reload = useCallback(() => api(path).then((d) => { setData(d); setError(""); }).catch((e) => setError(e.message)), [path]);
-  useEffect(() => { setData(null); reload(); }, [reload]);
-  useEffect(() => onLive(() => api(path).then((d) => { setData(d); setError(""); }).catch(() => {}), gap), [path, gap]);
+  const shown = useRef(null); // the kept copy now on screen, so an answer that says the same does not disturb it
+  const wanted = useRef(path);
+  const get = useCallback(() => {
+    const v = live.v;
+    return api(path).then((d) => {
+      keep(path, v, d);
+      if (wanted.current !== path) return; // the screen has moved on to something else since
+      const same = shown.current !== null && shown.current === JSON.stringify(d);
+      shown.current = null;
+      if (!same) setData(d);
+      setError("");
+    });
+  }, [path]);
+  const reload = useCallback(() => get().catch((e) => { if (wanted.current === path) setError(e.message); }), [get, path]);
+  useEffect(() => { wanted.current = path; shown.current = still(path); setData(JSON.parse(shown.current)); reload(); }, [reload]);
+  useEffect(() => onLive(() => get().catch(() => {}), gap), [get, gap]);
   return { data, error, reload };
 }
 
