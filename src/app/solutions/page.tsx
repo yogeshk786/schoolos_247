@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from './solutions.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 export const metadata: Metadata = {
   title: 'Solutions for School Stakeholders — School247',
@@ -79,14 +80,10 @@ const AUDIENCES = [
 export default function SolutionsPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>ROLE-BASED EXCELLENCE</div>
-          <h1 className={styles.title}>Tailored solutions for every member of your school community</h1>
-          <p className={styles.sub}>
-            Different stakeholders have different needs. Discover how School247 delivers clarity to leadership,
-            efficiency to educators, and peace of mind to parents.
-          </p>
+          <h1>Made for each person in the school</h1>
+          <p>Owners, principals, office staff, teachers and parents each open their own School247 and see their own work.</p>
         </div>
       </section>
 
@@ -119,17 +116,7 @@ export default function SolutionsPage() {
         </div>
       </section>
 
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaBox}>
-            <h2>See how School247 works for your specific team</h2>
-            <p>Schedule a live demo to experience the role-specific consoles and mobile apps.</p>
-            <Link href="/book-demo" className="btn btn-primary btn--lg">
-              Book a Role-Tailored Demo
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="See it from your own chair" text="We open School247 as an owner, a teacher and a parent." />
     </div>
   );
 }

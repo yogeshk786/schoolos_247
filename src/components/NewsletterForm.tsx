@@ -7,7 +7,7 @@ export default function NewsletterForm() {
 
   if (subscribed) {
     return (
-      <div style={{ color: '#93c5fd', fontWeight: 600, fontSize: '0.95rem' }}>
+      <div style={{ fontWeight: 600, fontSize: '1.0625rem' }}>
         ✓ Subscribed to School Leadership Dispatch!
       </div>
     );

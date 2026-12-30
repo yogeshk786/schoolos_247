@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from './how-it-works.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 export const metadata: Metadata = {
   title: 'How It Works — School247',
@@ -50,13 +51,10 @@ export default function HowItWorksPage() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>OPERATIONAL BLUEPRINT</div>
-          <h1 className={styles.title}>How School247 transforms your daily school operations</h1>
-          <p className={styles.sub}>
-            A structured, 3-step transition that eliminates administrative chaos without disrupting your current academic year.
-          </p>
+          <h1>From your Excel file to daily use</h1>
+          <p>Three steps, without stopping the school year.</p>
         </div>
       </section>
 
@@ -90,17 +88,7 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaBox}>
-            <h2>Ready to bring connected operations to your school?</h2>
-            <p>Speak with our school onboarding architects and receive a tailored implementation plan.</p>
-            <Link href="/book-demo" className="btn btn-primary btn--lg">
-              Book a Consultation & Demo
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="Ready to start?" text="Bring your student list to the demo and we plan the first step together." />
     </div>
   );
 }

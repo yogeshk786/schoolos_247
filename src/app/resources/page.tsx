@@ -40,14 +40,10 @@ const ARTICLES = [
 export default function ResourcesPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>KNOWLEDGE HUB</div>
-          <h1 className={styles.title}>Actionable guides for visionary school leaders</h1>
-          <p className={styles.sub}>
-            Explore operational strategies, data compliance insights, and playbooks authored specifically
-            for Indian private schools.
-          </p>
+          <h1>Guides for school leaders</h1>
+          <p>Practical reading on running an Indian private school.</p>
         </div>
       </section>
 
@@ -71,7 +67,7 @@ export default function ResourcesPage() {
             ))}
           </div>
 
-          <div className={styles.newsletterBox}>
+          <div className={styles.newsletterBox} data-dark="true">
             <div className={styles.newsContent}>
               <h3>Get the School Leadership Dispatch</h3>
               <p>Monthly operational playbooks, regulatory updates, and school efficiency strategies delivered to your inbox.</p>

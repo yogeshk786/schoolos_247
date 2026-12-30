@@ -66,14 +66,10 @@ const ROLES = [
 export default function CareersPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>JOIN OUR TEAM</div>
-          <h1 className={styles.title}>Build the operating layer for India’s schools</h1>
-          <p className={styles.sub}>
-            We’re on a mission to modernize school operations with clarity, reliability, and respect for teachers.
-            Work with us to transform education infrastructure nationwide.
-          </p>
+          <h1>Build the software schools run on</h1>
+          <p>Work on clear, reliable tools for teachers, office staff and parents.</p>
         </div>
       </section>
 

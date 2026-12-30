@@ -58,17 +58,6 @@ export default function PricingTeaser() {
   return (
     <section className={styles.section} id="pricing">
       <div className={styles.container}>
-        <div className={styles.header}>
-          <div className={styles.eyebrow}>TRANSPARENT, TAILORED PRICING</div>
-          <h2 className={styles.headline}>
-            Transparent plans aligned with your school’s scale
-          </h2>
-          <p className={styles.sub}>
-            No rigid one-size-fits-all software fees. School247 pricing is customized
-            based on student enrollment, active modules, and campus structure.
-          </p>
-        </div>
-
         <div className={styles.tierGrid}>
           {TIERS.map((tier, idx) => (
             <div
@@ -128,7 +117,7 @@ export default function PricingTeaser() {
           </div>
           <div className={styles.factorsGrid}>
             <div className={styles.factorItem}>
-              <div className={styles.factorIcon}><Users size={20} color="#2563EB" /></div>
+              <div className={styles.factorIcon}><Users size={20} color="#1257F0" /></div>
               <div className={styles.factorText}>
                 <strong>Student Strength</strong>
                 <span>Pay proportional to active student enrollment</span>

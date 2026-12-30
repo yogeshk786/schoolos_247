@@ -2,17 +2,15 @@
    School247 — Global Design System
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:wght@300;400;500;600;700&display=swap');
-
 /* ── CSS Custom Properties ── */
 :root {
   /* Brand Colors */
-  --navy:          #101C36;
-  --navy-800:      #162040;
-  --navy-700:      #1E2D57;
-  --navy-600:      #243570;
-  --blue:          #2563EB;
-  --blue-light:    #3B82F6;
+  --navy:          #0B1220;
+  --navy-800:      #0A1638;
+  --navy-700:      #1B2A5C;
+  --navy-600:      #27428F;
+  --blue:          #1257F0;
+  --blue-light:    #3B7BFF;
   --blue-50:       #EFF6FF;
   --blue-100:      #DBEAFE;
   --indigo:        #4F46E5;
@@ -26,18 +24,18 @@
 
   /* Neutrals */
   --white:         #FFFFFF;
-  --surface:       #EEF2F6;
-  --surface-alt:   #E2E8F0;
-  --border:        #E2E8F0;
-  --border-light:  #E8EEF5;
-  --text:          #0F172A;
-  --text-secondary:#334155;
-  --muted:         #64748B;
+  --surface:       #FFFFFF;
+  --surface-alt:   #F3F4F6;
+  --border:        #E4E6EA;
+  --border-light:  #EEF0F3;
+  --text:          #0B1220;
+  --text-secondary:#3A4354;
+  --muted:         #566073;
   --muted-light:   #94A3B8;
 
   /* Typography */
-  --font-display:  'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-body:     'Inter', system-ui, sans-serif;
+  --font-display:  var(--font-anek), var(--font-anek-hi), system-ui, sans-serif;
+  --font-body:     var(--font-anek), var(--font-anek-hi), system-ui, sans-serif;
 
   /* Font Sizes */
   --text-xs:    0.75rem;
@@ -73,8 +71,8 @@
   --shadow-md:  0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -2px rgba(0,0,0,0.04);
   --shadow-lg:  0 20px 25px -5px rgba(0,0,0,0.08), 0 10px 10px -5px rgba(0,0,0,0.04);
   --shadow-xl:  0 25px 50px -12px rgba(0,0,0,0.15);
-  --shadow-blue:0 10px 40px rgba(37,99,235,0.25);
-  --shadow-navy:0 20px 60px rgba(16,28,54,0.4);
+  --shadow-blue:none;
+  --shadow-navy:none;
 
   /* Border Radius */
   --radius-sm:  0.25rem;
@@ -111,11 +109,11 @@ html {
 
 body {
   font-family: var(--font-body);
-  font-size: var(--text-base);
+  font-size: 1.0625rem;
   color: var(--text);
   background: var(--surface);
-  line-height: 1.6;
-  overflow-x: hidden;
+  line-height: 1.55;
+  overflow-x: clip;
 }
 
 img, video {
@@ -142,8 +140,10 @@ ul, ol {
 /* ── Typography ── */
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
-  font-weight: 700;
-  line-height: 1.2;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
   color: var(--text);
 }
 
@@ -155,35 +155,6 @@ h1, h2, h3, h4, h5, h6 {
 .gradient-bg-hero h1, .gradient-bg-hero h2, .gradient-bg-hero h3, .gradient-bg-hero h4,
 [data-dark="true"] h1, [data-dark="true"] h2, [data-dark="true"] h3 {
   color: var(--white) !important;
-}
-
-/* Hero sections — covers direct children AND deeply nested headings inside .container wrappers */
-[class*="hero"]:not([class*="card"]):not([class*="floatCard"]) h1,
-[class*="hero"]:not([class*="card"]):not([class*="floatCard"]) h2,
-[class*="hero"]:not([class*="card"]):not([class*="floatCard"]) h3,
-[class*="hero"] [class*="heroTitle"],
-[class*="hero"] [class*="heroHeadline"],
-[class*="hero"] [class*="headline"],
-[class*="hero"] [class*="title"]:not([class*="floatCard"]):not([class*="pillar"]):not([class*="module"]) {
-  color: var(--white) !important;
-}
-
-/* Paragraph/subtext inside dark hero sections */
-[class*="hero"]:not([class*="card"]):not([class*="floatCard"]) [class*="sub"],
-[class*="hero"]:not([class*="card"]):not([class*="floatCard"]) [class*="heroSub"],
-[class*="hero"]:not([class*="card"]):not([class*="floatCard"]) [class*="tagline"] {
-  color: #cbd5e1 !important;
-}
-
-/* Explicit rule: Any floating card or light card inside hero always keeps dark text */
-[class*="floatCard"], [class*="floatCard"] * {
-  color: var(--text);
-}
-[class*="floatCard"] [class*="Title"], [class*="floatCard"] [class*="title"] {
-  color: var(--navy) !important;
-}
-[class*="floatCard"] [class*="Sub"], [class*="floatCard"] [class*="sub"] {
-  color: var(--muted) !important;
 }
 
 .display-xl {
@@ -264,133 +235,51 @@ h1, h2, h3, h4, h5, h6 {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-height: 48px;
+  max-width: 100%;
+  padding: 0.35rem 1.4rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
   font-family: var(--font-display);
   font-weight: 600;
-  border-radius: var(--radius);
-  padding: var(--space-3) var(--space-6);
-  font-size: var(--text-base);
-  line-height: 1.5;
-  transition: all var(--transition);
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
-  border: 2px solid transparent;
-  max-width: 100%;
-  text-align: center;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
-.btn--sm {
-  font-size: var(--text-sm);
-  padding: var(--space-2) var(--space-4);
-  height: 36px;
-  border-radius: var(--radius-sm);
-}
+.btn--sm { min-height: 40px; padding-inline: 1.05rem; font-size: 1rem; }
+.btn--md { min-height: 44px; padding-inline: 1.2rem; }
+.btn--lg { min-height: 52px; padding-inline: 1.6rem; }
+.btn--xl { min-height: 56px; padding-inline: 1.8rem; font-size: 1.125rem; }
 
-.btn--md {
-  font-size: var(--text-base);
-  padding: var(--space-3) var(--space-6);
-  height: 44px;
-  border-radius: var(--radius);
-}
+.btn-primary, .btn-green { background: var(--navy); color: var(--white); }
+.btn-primary:hover, .btn-green:hover { background: var(--blue); }
 
-.btn--lg {
-  font-size: var(--text-lg);
-  padding: var(--space-3) var(--space-8);
-  height: 50px;
-  border-radius: var(--radius);
-}
+.btn-secondary, .btn-outline { background: var(--white); border-color: #CDD2DA; color: var(--navy); }
+.btn-secondary:hover, .btn-outline:hover { border-color: var(--navy); }
 
-.btn--xl {
-  font-size: var(--text-xl);
-  padding: var(--space-4) var(--space-10);
-  height: 56px;
-  border-radius: var(--radius-md);
-}
+.btn-ghost { background: transparent; color: var(--blue); padding-inline: var(--space-4); }
+.btn-ghost:hover { background: var(--blue-50); }
 
-.btn-primary {
-  background: var(--blue);
-  color: var(--white);
-  border-color: var(--blue);
-  box-shadow: 0 4px 14px rgba(37,99,235,0.35);
-}
+/* On dark grounds the main button is white and the other is an outline */
+[data-dark="true"] .btn-primary { background: var(--white); color: var(--navy); }
+[data-dark="true"] .btn-primary:hover { background: #DCE8FF; }
+.bg-navy .btn-outline, .card--navy .btn-outline, .card--gradient .btn-outline, .gradient-bg-hero .btn-outline,
+[data-dark="true"] .btn-outline, .btn-outline--white { background: transparent; color: var(--white); border-color: rgba(255,255,255,0.45); }
+.bg-navy .btn-outline:hover, .card--navy .btn-outline:hover, .card--gradient .btn-outline:hover, .gradient-bg-hero .btn-outline:hover,
+[data-dark="true"] .btn-outline:hover, .btn-outline--white:hover { border-color: var(--white); color: var(--white); }
 
-.btn-primary:hover {
-  background: var(--blue-light);
-  border-color: var(--blue-light);
-  box-shadow: 0 6px 20px rgba(37,99,235,0.45);
-  transform: translateY(-1px);
-}
+/* The head of every page but the home page: a pale morning sky that clears to white */
+.page-head { padding-block: clamp(48px, 6.5vw, 100px) clamp(36px, 4.5vw, 64px); background: linear-gradient(180deg, #BBDCFF 0%, #E2F0FF 52%, #FFFFFF 100%); }
+.page-head h1 { max-width: 17ch; font-size: clamp(2.5rem, 5.4vw, 4.8rem); line-height: 1; letter-spacing: -0.035em; }
+.page-head p { max-width: 58ch; margin-top: 20px; font-size: clamp(1.15rem, 1.5vw, 1.3rem); line-height: 1.42; color: var(--text-secondary); }
+.page-head .btn { margin-top: 26px; }
 
-.btn-secondary {
-  background: var(--white);
-  color: var(--navy);
-  border-color: var(--border);
-  box-shadow: var(--shadow-sm);
-}
-
-.btn-secondary:hover {
-  border-color: var(--blue);
-  color: var(--blue);
-  transform: translateY(-1px);
-}
-
-.btn-outline {
-  background: transparent;
-  color: var(--navy);
-  border-color: var(--border);
-}
-
-.btn-outline:hover {
-  background: var(--surface-alt);
-  border-color: var(--navy);
-  color: var(--navy);
-}
-
-/* On dark backgrounds, outline buttons use crisp white text and border */
-.bg-navy .btn-outline,
-.card--navy .btn-outline,
-.card--gradient .btn-outline,
-.gradient-bg-hero .btn-outline,
-[class*="hero"] .btn-outline,
-[data-dark="true"] .btn-outline,
-.btn-outline--white {
-  background: transparent;
-  color: var(--white);
-  border-color: rgba(255,255,255,0.4);
-}
-
-.bg-navy .btn-outline:hover,
-.card--navy .btn-outline:hover,
-.card--gradient .btn-outline:hover,
-.gradient-bg-hero .btn-outline:hover,
-[class*="hero"] .btn-outline:hover,
-[data-dark="true"] .btn-outline:hover,
-.btn-outline--white:hover {
-  background: rgba(255,255,255,0.12);
-  border-color: rgba(255,255,255,0.7);
-  color: var(--white);
-}
-
-.btn-ghost {
-  background: transparent;
-  color: var(--blue);
-  border-color: transparent;
-  padding-inline: var(--space-4);
-}
-
-.btn-ghost:hover {
-  background: var(--blue-50);
-}
-
-.btn-green {
-  background: var(--green);
-  color: var(--white);
-  border-color: var(--green);
-  box-shadow: 0 4px 14px rgba(16,185,129,0.35);
-}
-
-.btn-green:hover {
-  background: var(--green-light);
-  transform: translateY(-1px);
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }
 
 /* ── Badges ── */

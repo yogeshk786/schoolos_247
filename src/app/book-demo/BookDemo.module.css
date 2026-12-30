@@ -26,13 +26,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(37, 99, 235, 0.08);
+  background: rgba(18, 87, 240, 0.08);
   color: var(--blue);
   padding: 5px 12px;
   border-radius: 4px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 0.98rem;
+  font-weight: 600;
   margin-bottom: 20px;
 }
 
@@ -45,7 +44,7 @@
 
 .headline {
   font-size: 2.6rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
   line-height: 1.25;
   margin-bottom: 20px;
@@ -64,12 +63,11 @@
   border-radius: 16px;
   padding: 28px;
   margin-bottom: 32px;
-  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
 }
 
 .boxTitle {
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.1rem;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 20px;
 }
@@ -93,10 +91,10 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: rgba(37, 99, 235, 0.1);
+  background: rgba(18, 87, 240, 0.1);
   color: var(--blue);
-  font-weight: 700;
-  font-size: 0.85rem;
+  font-weight: 600;
+  font-size: 0.98rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -105,14 +103,14 @@
 
 .walkthroughList strong {
   display: block;
-  font-size: 0.95rem;
+  font-size: 1.04rem;
   color: var(--navy);
   margin-bottom: 2px;
 }
 
 .walkthroughList span {
   display: block;
-  font-size: 0.85rem;
+  font-size: 0.98rem;
   color: var(--muted);
   line-height: 1.45;
 }
@@ -127,7 +125,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 0.88rem;
+  font-size: 1.04rem;
   color: var(--navy);
   font-weight: 600;
 }
@@ -142,7 +140,6 @@
   border-radius: 20px;
   padding: 40px;
   border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.06);
 }
 
 .formHeader {
@@ -151,13 +148,13 @@
 
 .formTitle {
   font-size: 1.85rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 6px;
 }
 
 .formSub {
-  font-size: 0.95rem;
+  font-size: 1.04rem;
   color: var(--muted);
 }
 
@@ -166,7 +163,7 @@
   color: #dc2626;
   padding: 12px 16px;
   border-radius: 8px;
-  font-size: 0.9rem;
+  font-size: 1.04rem;
   font-weight: 600;
   margin-bottom: 20px;
 }
@@ -190,8 +187,8 @@
 }
 
 .formGroup label {
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-size: 0.98rem;
+  font-weight: 600;
   color: var(--navy);
 }
 
@@ -202,7 +199,7 @@
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid rgba(15, 23, 42, 0.15);
-  font-size: 0.95rem;
+  font-size: 1.04rem;
   background: #ffffff;
   color: var(--text);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -214,7 +211,7 @@
 .formGroup textarea:focus {
   outline: none;
   border-color: var(--blue);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 3px rgba(18, 87, 240, 0.15);
 }
 
 .checkboxGrid {
@@ -227,7 +224,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.85rem;
+  font-size: 0.98rem;
   color: var(--text);
   font-weight: 500;
   cursor: pointer;
@@ -243,14 +240,13 @@
 .submitBtn {
   width: 100%;
   padding: 14px;
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.1rem;
+  font-weight: 600;
   margin-top: 10px;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
 }
 
 .formFooterNotice {
-  font-size: 0.78rem;
+  font-size: 0.98rem;
   color: var(--muted);
   text-align: center;
   margin-top: 8px;
@@ -261,7 +257,6 @@
   border-radius: 20px;
   padding: 50px 40px;
   border: 1px solid rgba(16, 185, 129, 0.3);
-  box-shadow: 0 16px 40px rgba(16, 185, 129, 0.08);
   text-align: center;
 }
 
@@ -272,7 +267,7 @@
   background: rgba(16, 185, 129, 0.15);
   color: #10b981;
   font-size: 2rem;
-  font-weight: 800;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -281,13 +276,13 @@
 
 .successTitle {
   font-size: 2rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 12px;
 }
 
 .successDesc {
-  font-size: 1.05rem;
+  font-size: 1.1rem;
   color: var(--muted);
   line-height: 1.6;
   margin-bottom: 32px;
@@ -302,8 +297,8 @@
 }
 
 .nextSteps h4 {
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: 1.1rem;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 12px;
 }
@@ -314,7 +309,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  font-size: 0.9rem;
+  font-size: 1.04rem;
   color: var(--text);
   line-height: 1.5;
 }

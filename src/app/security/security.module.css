@@ -4,46 +4,9 @@
 }
 
 .container {
-  max-width: 1100px;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 0 24px;
-}
-
-.hero {
-  padding: 90px 0 70px;
-  background: linear-gradient(180deg, #101c36 0%, #152549 100%);
-  color: #ffffff;
-  text-align: center;
-}
-
-.badge {
-  display: inline-block;
-  background: rgba(37, 99, 235, 0.2);
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  color: #93c5fd;
-  padding: 5px 12px;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  margin-bottom: 20px;
-}
-
-.title {
-  font-size: 2.8rem;
-  font-weight: 800;
-  line-height: 1.25;
-  max-width: 840px;
-  margin: 0 auto 16px;
-  color: #ffffff;
-}
-
-.sub {
-  font-size: 1.15rem;
-  color: #cbd5e1;
-  max-width: 720px;
-  margin: 0 auto;
-  line-height: 1.6;
+  padding: 0 clamp(16px, 4vw, 48px);
 }
 
 .contentSection {
@@ -62,7 +25,6 @@
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 18px;
   padding: 32px;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
 }
 
 .pillarIcon {
@@ -79,13 +41,13 @@
 
 .pillarTitle {
   font-size: 1.25rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 10px;
 }
 
 .pillarDesc {
-  font-size: 0.92rem;
+  font-size: 1.04rem;
   color: var(--muted);
   line-height: 1.6;
   margin: 0;
@@ -93,21 +55,20 @@
 
 .statementBox {
   background: #ffffff;
-  border: 1px solid rgba(37, 99, 235, 0.2);
+  border: 1px solid rgba(18, 87, 240, 0.2);
   border-radius: 20px;
   padding: 40px;
-  box-shadow: 0 10px 28px rgba(37, 99, 235, 0.05);
 }
 
 .statementBox h3 {
   font-size: 1.45rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 12px;
 }
 
 .statementBox p {
-  font-size: 1rem;
+  font-size: 1.1rem;
   color: var(--muted);
   line-height: 1.65;
   margin-bottom: 24px;
@@ -122,8 +83,5 @@
 @media (max-width: 768px) {
   .pillarsGrid {
     grid-template-columns: 1fr;
-  }
-  .title {
-    font-size: 2.2rem;
   }
 }

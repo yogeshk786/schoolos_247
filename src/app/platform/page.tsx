@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from './platform.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 export const metadata: Metadata = {
   title: 'Platform Overview — School247',
@@ -12,20 +13,10 @@ export default function PlatformPage() {
   return (
     <div className={styles.page}>
       {/* Platform Hero */}
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.heroBadge}>
-            <span className={styles.badgeDot} />
-            <span>ARCHITECTURE & CAPABILITIES</span>
-          </div>
-          <h1 className={styles.heroTitle}>
-            An intelligent operations layer engineered specifically for schools
-          </h1>
-          <p className={styles.heroSub}>
-            Most school software fails because it tries to replace everything with another rigid database.
-            School247 connects your administration, teachers, and parents through synchronized workflows,
-            AI assistance, and zero-friction mobile interfaces.
-          </p>
+          <h1>How School247 fits your school</h1>
+          <p>Records at the bottom, the day’s work above them, and AI on top that prepares the next step. It works beside the software you already have.</p>
           <div className={styles.heroActions}>
             <Link href="/book-demo" className="btn btn-primary btn--lg">
               Book a Platform Walk-Through
@@ -41,7 +32,6 @@ export default function PlatformPage() {
       <section className={styles.architectureSection}>
         <div className={styles.container}>
           <div className={styles.sectionHeader}>
-            <div className={styles.eyebrow}>SYSTEM ARCHITECTURE</div>
             <h2 className={styles.sectionTitle}>Four unified layers. One coherent platform.</h2>
             <p className={styles.sectionSub}>
               From underlying DPDP-compliant data isolation to mobile applications, every layer is built to work reliably.
@@ -130,7 +120,7 @@ export default function PlatformPage() {
         <div className={styles.container}>
           <div className={styles.coexistenceCard}>
             <div className={styles.coexistenceContent}>
-              <div className={styles.badgeLight}>CORE PHILOSOPHY</div>
+              <div className={styles.badgeLight}>Works beside your software</div>
               <h2 className={styles.coexistenceTitle}>
                 Don’t replace what works. Make it work seamlessly.
               </h2>
@@ -158,18 +148,7 @@ export default function PlatformPage() {
         </div>
       </section>
 
-      {/* Platform CTA */}
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaCard}>
-            <h2>See the School247 platform in action</h2>
-            <p>Schedule a live 25-minute interactive walkthrough customized to your school.</p>
-            <Link href="/book-demo" className="btn btn-primary btn--lg">
-              Book Your Free Platform Demo
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="See a whole school day in 25 minutes" text="We open School247 with you and go from morning attendance to the evening’s questions." />
     </div>
   );
 }

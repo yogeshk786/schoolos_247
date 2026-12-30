@@ -1,50 +1,12 @@
 .page {
-  padding-top: var(--navbar-height);
   min-height: 100vh;
   background: var(--surface);
 }
 
-.hero {
-  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-800) 100%);
-  color: var(--white);
-  padding: 80px 0 60px;
-  text-align: center;
-}
-
 .container {
-  max-width: var(--container-max);
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 0 var(--space-6);
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: var(--text-xs);
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--blue-light);
-  background: rgba(37, 99, 235, 0.15);
-  border: 1px solid rgba(37, 99, 235, 0.3);
-  padding: 4px 10px;
-  border-radius: 4px;
-  margin-bottom: 20px;
-}
-
-.title {
-  font-size: clamp(2rem, 4vw, 3.2rem);
-  font-weight: 800;
-  color: #ffffff;
-  margin-bottom: 18px;
-  letter-spacing: -0.02em;
-}
-
-.sub {
-  font-size: 1.15rem;
-  color: rgba(255, 255, 255, 0.8);
-  max-width: 680px;
-  margin: 0 auto;
-  line-height: 1.6;
+  padding: 0 clamp(16px, 4vw, 48px);
 }
 
 .contentSection {
@@ -63,13 +25,6 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 28px;
-  box-shadow: var(--shadow-sm);
-  transition: transform var(--transition);
-}
-
-.cultureCard:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
 }
 
 .cultureIcon {
@@ -86,13 +41,13 @@
 
 .cultureCard h3 {
   font-size: 1.15rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 8px;
 }
 
 .cultureCard p {
-  font-size: 0.95rem;
+  font-size: 1.04rem;
   color: var(--text-secondary);
   line-height: 1.6;
 }
@@ -108,14 +63,14 @@
 
 .rolesHeader h2 {
   font-size: 1.85rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 8px;
 }
 
 .rolesHeader p {
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 1.1rem;
 }
 
 .jobsList {
@@ -140,13 +95,11 @@
 
 .jobCard:hover {
   border-color: var(--blue);
-  box-shadow: var(--shadow);
-  transform: translateY(-1px);
 }
 
 .jobInfo h3 {
   font-size: 1.15rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 6px;
 }
@@ -154,13 +107,13 @@
 .jobMeta {
   display: flex;
   gap: 16px;
-  font-size: 0.85rem;
+  font-size: 0.98rem;
   color: var(--muted);
 }
 
 .applyBox {
   margin-top: 60px;
-  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-800) 100%);
+  background: #0A1638;
   color: #ffffff;
   border-radius: 14px;
   padding: 44px;
@@ -176,7 +129,7 @@
 }
 
 .applyBox p {
-  font-size: 1rem;
+  font-size: 1.1rem;
   color: rgba(255, 255, 255, 0.8);
   margin-bottom: 24px;
   line-height: 1.6;
@@ -186,8 +139,8 @@
   display: inline-block;
   background: var(--blue);
   color: #ffffff;
-  padding: 12px 28px;
-  border-radius: 8px;
+  padding: 13px 26px;
+  border-radius: 99px;
   font-weight: 600;
   font-family: var(--font-display);
   transition: all var(--transition);
@@ -195,7 +148,6 @@
 
 .emailLink:hover {
   background: var(--blue-light);
-  transform: translateY(-1px);
 }
 
 @media (max-width: 768px) {

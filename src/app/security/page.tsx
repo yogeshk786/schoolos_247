@@ -76,14 +76,10 @@ export default function SecurityPage() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>DATA INTEGRITY & TRUST</div>
-          <h1 className={styles.title}>Protecting your school community is our sacred responsibility</h1>
-          <p className={styles.sub}>
-            Schools handle the most sensitive data in society: children’s identities, daily whereabouts, and family contacts.
-            Here is our comprehensive blueprint for security, tenant isolation, and DPDP alignment.
-          </p>
+          <h1>Children’s records, kept safe</h1>
+          <p>Names, attendance and family phone numbers are sensitive. Here is who can see them and how they are protected.</p>
         </div>
       </section>
 

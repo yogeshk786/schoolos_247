@@ -1,193 +1,124 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { usePathname } from 'next/navigation';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import styles from './Navbar.module.css';
 
-const NAV_LINKS = [
+const GROUPS = [
   {
-    label: 'Platform',
-    href: '/platform',
-    children: [
-      { label: 'Platform Overview', href: '/platform' },
-      { label: 'All Features', href: '/features' },
-      { label: 'How It Works', href: '/how-it-works' },
-      { label: 'Integrations', href: '/integrations' },
+    label: 'Product',
+    links: [
+      { label: 'Overview', href: '/platform', note: 'What School247 is' },
+      { label: 'All features', href: '/features', note: 'Fees, attendance, exams and more' },
+      { label: 'How it works', href: '/how-it-works', note: 'From your Excel file to daily use' },
+      { label: 'Integrations', href: '/integrations', note: 'WhatsApp, SMS and email' },
+      { label: 'Security', href: '/security', note: 'Who can see what' },
     ],
   },
   {
-    label: 'Solutions',
-    href: '/solutions',
-    children: [
-      { label: 'For School Owners', href: '/solutions/school-owners' },
-      { label: 'For Principals', href: '/solutions/principals' },
-      { label: 'For Administrators', href: '/solutions/administrators' },
-      { label: 'For Teachers', href: '/solutions/teachers' },
-      { label: 'For Parents', href: '/solutions/parents' },
+    label: 'For your school',
+    links: [
+      { label: 'Owners', href: '/solutions/school-owners', note: 'See the whole school' },
+      { label: 'Principals', href: '/solutions/principals', note: 'Run the day' },
+      { label: 'Office staff', href: '/solutions/administrators', note: 'Fees, records, enquiries' },
+      { label: 'Teachers', href: '/solutions/teachers', note: 'Attendance, homework, marks' },
+      { label: 'Parents', href: '/solutions/parents', note: 'One app for their child' },
     ],
   },
+];
+const LINKS = [
   { label: 'Pricing', href: '/pricing' },
-  {
-    label: 'Resources',
-    href: '/resources',
-    children: [
-      { label: 'Guides & Playbooks', href: '/resources' },
-      { label: 'School Leadership Blog', href: '/blog' },
-      { label: 'Careers', href: '/careers' },
-    ],
-  },
-  { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
 ];
 
 export default function Navbar() {
-  const [scrolled, setScrolled] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const path = usePathname();
+  const [open, setOpen] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [seen, setSeen] = useState(path);
+
+  // Going to another page closes whatever was open.
+  if (seen !== path) {
+    setSeen(path);
+    setOpen(null);
+    setMenu(false);
+  }
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', onScroll);
-    return () => window.removeEventListener('scroll', onScroll);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(null); setMenu(false); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const handleMouseEnter = (label: string) => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    setOpenDropdown(label);
-  };
-
-  const handleMouseLeave = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => {
-      setOpenDropdown(null);
-    }, 200);
-  };
-
-  const toggleDropdown = (label: string, e: React.MouseEvent) => {
-    if (window.innerWidth >= 1024) {
-      e.preventDefault();
-      if (openDropdown === label) {
-        setOpenDropdown(null);
-      } else {
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        setOpenDropdown(label);
-      }
-    }
-  };
+  useEffect(() => {
+    document.body.style.overflow = menu ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [menu]);
 
   return (
-    <header className={`${styles.navbar} ${scrolled ? styles.scrolled : ''}`}>
-      <div className={styles.container}>
-        {/* Animated Logo */}
-        <Link href="/" className={`${styles.logo} ${styles.logoAnimated}`}>
-          <span className={styles.logoFrame}>
-            <Image
-              src="/Logo.png"
-              alt="School247 Logo"
-              width={220}
-              height={56}
-              className={styles.logoImg}
-              priority
-            />
-          </span>
+    <header className={styles.bar}>
+      <div className={styles.inner}>
+        <Link href="/" className={styles.logo}>
+          <Image src="/Logo.png" alt="School247" width={849} height={294} sizes="160px" loading="eager" />
         </Link>
 
-        {/* Desktop Nav */}
-        <nav className={styles.nav}>
-          {NAV_LINKS.map((link) => (
+        <nav className={styles.nav} aria-label="Main">
+          {GROUPS.map((g) => (
             <div
-              key={link.label}
-              className={styles.navItem}
-              onMouseEnter={() => link.children && handleMouseEnter(link.label)}
-              onMouseLeave={() => link.children && handleMouseLeave()}
+              key={g.label}
+              className={styles.group}
+              onMouseEnter={() => setOpen(g.label)}
+              onMouseLeave={() => setOpen(null)}
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(null); }}
             >
-              <Link
-                href={link.href}
-                className={`${styles.navLink} ${openDropdown === link.label ? styles.navLinkActive : ''}`}
-                onClick={(e) => link.children && toggleDropdown(link.label, e)}
-              >
-                {link.label}
-                {link.children && (
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  </svg>
-                )}
-              </Link>
-              {link.children && openDropdown === link.label && (
-                <div
-                  className={styles.dropdown}
-                  onMouseEnter={() => handleMouseEnter(link.label)}
-                  onMouseLeave={() => handleMouseLeave()}
-                >
-                  {link.children.map((child) => (
-                    <Link
-                      key={child.label}
-                      href={child.href}
-                      className={styles.dropdownItem}
-                      onClick={() => setOpenDropdown(null)}
-                    >
-                      {child.label}
+              <button type="button" className={styles.link} aria-expanded={open === g.label} onClick={() => setOpen(g.label)}>
+                {g.label}
+                <ChevronDown size={16} aria-hidden />
+              </button>
+              {open === g.label && (
+                <div className={styles.drop}>
+                  {g.links.map((l) => (
+                    <Link key={l.href} href={l.href} className={styles.dropLink} onClick={() => setOpen(null)}>
+                      <b>{l.label}</b>
+                      <span>{l.note}</span>
                     </Link>
                   ))}
                 </div>
               )}
             </div>
           ))}
+          {LINKS.map((l) => (
+            <Link key={l.href} href={l.href} className={styles.link}>{l.label}</Link>
+          ))}
         </nav>
 
-        {/* CTA */}
         <div className={styles.actions}>
-          <Link href="/book-demo" className="btn btn-primary btn--md">
-            Book a Demo
-          </Link>
+          {/* The app is a separate page, not part of this site's router. */}
+          <a href="/portal" className={styles.signin}>Sign in</a>
+          <Link href="/book-demo" className="btn btn-primary btn--sm">Book a demo</Link>
+          <button type="button" className={styles.toggle} aria-label={menu ? 'Close menu' : 'Open menu'} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            {menu ? <X size={24} aria-hidden /> : <Menu size={24} aria-hidden />}
+          </button>
         </div>
-
-        {/* Mobile Toggle */}
-        <button
-          className={styles.mobileToggle}
-          onClick={() => setMobileOpen(!mobileOpen)}
-          aria-label="Toggle menu"
-        >
-          <span className={`${styles.bar} ${mobileOpen ? styles.barOpen1 : ''}`} />
-          <span className={`${styles.bar} ${mobileOpen ? styles.barOpen2 : ''}`} />
-          <span className={`${styles.bar} ${mobileOpen ? styles.barOpen3 : ''}`} />
-        </button>
       </div>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className={styles.mobileMenu}>
-          <div className={styles.mobileInner}>
-            {NAV_LINKS.map((link) => (
-              <div key={link.label}>
-                <Link
-                  href={link.href}
-                  className={styles.mobileLink}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  {link.label}
-                </Link>
-                {link.children && (
-                  <div className={styles.mobileSubLinks}>
-                    {link.children.map((child) => (
-                      <Link
-                        key={child.label}
-                        href={child.href}
-                        className={styles.mobileSubLink}
-                        onClick={() => setMobileOpen(false)}
-                      >
-                        {child.label}
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            <Link href="/book-demo" className="btn btn-primary btn--lg" style={{ marginTop: '1rem', width: '100%', justifyContent: 'center' }} onClick={() => setMobileOpen(false)}>
-              Book a Demo
-            </Link>
+      {menu && (
+        <nav className={styles.sheet} aria-label="Menu">
+          {GROUPS.map((g) => (
+            <div key={g.label} className={styles.sheetGroup}>
+              <p>{g.label}</p>
+              {g.links.map((l) => <Link key={l.href} href={l.href} onClick={() => setMenu(false)}>{l.label}</Link>)}
+            </div>
+          ))}
+          <div className={styles.sheetGroup}>
+            {LINKS.map((l) => <Link key={l.href} href={l.href} onClick={() => setMenu(false)}>{l.label}</Link>)}
+            <a href="/portal">Sign in</a>
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );

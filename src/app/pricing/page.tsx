@@ -12,14 +12,10 @@ export const metadata: Metadata = {
 export default function PricingPage() {
   return (
     <div className={styles.page}>
-      <div className={styles.heroBanner}>
+      <div className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>INSTITUTIONAL PRICING</div>
-          <h1 className={styles.title}>Simple, predictable investment in your school’s growth</h1>
-          <p className={styles.sub}>
-            No arbitrary per-feature extortion or surprise hosting bills. We offer transparent pricing designed around
-            the operational reality of Indian private schools.
-          </p>
+          <h1>A price for your school’s size</h1>
+          <p>It depends on how many students and campuses you have and which parts you use. Tell us those, and you get a quote.</p>
         </div>
       </div>
 
@@ -30,7 +26,7 @@ export default function PricingPage() {
         <div className={styles.container}>
           <div className={styles.pilotCard}>
             <div className={styles.pilotContent}>
-              <div className={styles.pilotBadge}>LIMITED TERM OFFER</div>
+              <div className={styles.pilotBadge}>Limited-term offer</div>
               <h2 className={styles.pilotTitle}>The School247 Academic Pilot Program</h2>
               <p className={styles.pilotText}>
                 We believe in proving value before asking for long-term institutional commitments.

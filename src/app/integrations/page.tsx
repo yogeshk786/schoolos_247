@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from './integrations.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 export const metadata: Metadata = {
   title: 'Integrations & Ecosystem — School247',
@@ -11,15 +12,15 @@ export const metadata: Metadata = {
 export default function IntegrationsPage() {
   const integrations = [
     {
-      name: 'WhatsApp Business Platform',
-      status: 'Planned Integration',
-      statusColor: 'amber',
+      name: 'WhatsApp Business, SMS and email',
+      status: 'With your own account',
+      statusColor: 'blue',
       category: 'Parent Communication',
-      desc: 'Deliver automated attendance absence alerts, emergency notices, and digital fee receipts directly to verified parent WhatsApp chats.',
+      desc: 'Connect your school’s own WhatsApp Business, SMS or email account. Without one, your office sends each prepared message from its own WhatsApp with one tap.',
       capabilities: [
-        'Automated 1-to-1 absence notifications',
-        'Official circular broadcasts with verified green checkmark support',
-        'Direct UPI payment link delivery',
+        'Absence messages, fee reminders, receipts and notices',
+        'Tries WhatsApp first, then SMS, then email',
+        'Shows what was sent and what failed',
       ],
     },
     {
@@ -62,25 +63,19 @@ export default function IntegrationsPage() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>CONNECTED ECOSYSTEM</div>
-          <h1 className={styles.title}>Connecting the tools your school community relies on</h1>
-          <p className={styles.sub}>
-            School247 acts as the unifying operations layer. We bridge parent communication channels, payment systems,
-            and existing school software into one synchronized hub.
-          </p>
+          <h1>Works with what your school uses</h1>
+          <p>What you can connect today, and what is planned next.</p>
         </div>
       </section>
 
       <section className={styles.ecosystemSection}>
         <div className={styles.container}>
           <div className={styles.noticeBox}>
-            <div className={styles.noticeIcon}>ℹ️</div>
             <p>
-              <strong>Integrations Roadmap Transparency:</strong> As part of our commitment to transparent communication,
-              all third-party integrations listed below represent planned engineering capabilities designed to connect via
-              official APIs. Product names and trademarks belong to their respective holders.
+              <strong>What works today:</strong> WhatsApp Business, SMS and email, with your school’s own account. The others below are
+              planned. Product names and trademarks belong to their owners.
             </p>
           </div>
 
@@ -89,11 +84,11 @@ export default function IntegrationsPage() {
               <div key={idx} className={styles.card}>
                 <div className={styles.cardHeader}>
                   <div className={styles.category}>{item.category}</div>
-                  <span className={styles.statusBadge}>{item.status}</span>
+                  <span className={`${styles.statusBadge} ${item.statusColor === 'blue' ? styles.ready : ''}`}>{item.status}</span>
                 </div>
                 <h2 className={styles.cardTitle}>{item.name}</h2>
                 <p className={styles.cardDesc}>{item.desc}</p>
-                <div className={styles.capTitle}>Planned Capabilities:</div>
+                <div className={styles.capTitle}>{item.statusColor === 'blue' ? 'What it does' : 'Planned'}</div>
                 <ul className={styles.capList}>
                   {item.capabilities.map((c, cIdx) => (
                     <li key={cIdx}>
@@ -127,17 +122,7 @@ export default function IntegrationsPage() {
         </div>
       </section>
 
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaBox}>
-            <h2>Have specific software integration requirements?</h2>
-            <p>Our solutions engineering team can review your school’s technical stack during a demo.</p>
-            <Link href="/book-demo" className="btn btn-primary btn--lg">
-              Discuss Your Stack With Us
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="Ask about the tools you use" text="Tell us what your school runs today and we tell you plainly what connects." />
     </div>
   );
 }

@@ -79,10 +79,6 @@ export default function BookDemoPage() {
         <div className={styles.layout}>
           {/* Left Column: Trust signals, what to expect, badges */}
           <div className={styles.leftCol}>
-            <div className={styles.eyebrow}>
-              <span className={styles.dot} />
-              <span>LIVE INTERACTIVE DEMO</span>
-            </div>
 
             <h1 className={styles.headline}>
               Experience how School247 simplifies your school’s daily operations.

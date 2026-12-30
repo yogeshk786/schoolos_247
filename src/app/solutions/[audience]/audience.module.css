@@ -4,38 +4,16 @@
 }
 
 .container {
-  max-width: 1100px;
+  max-width: 1360px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 clamp(16px, 4vw, 48px);
 }
 
 .hero {
   padding: 90px 0 70px;
-  background: linear-gradient(180deg, #101c36 0%, #152549 100%);
+  background: #0A1638;
   color: #ffffff;
   text-align: center;
-}
-
-.roleBadge {
-  display: inline-block;
-  background: rgba(37, 99, 235, 0.2);
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  color: #93c5fd;
-  padding: 5px 12px;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  margin-bottom: 20px;
-}
-
-.headline {
-  font-size: 2.8rem;
-  font-weight: 800;
-  line-height: 1.25;
-  max-width: 860px;
-  margin: 0 auto 12px;
-  color: #ffffff;
 }
 
 .tagline {
@@ -45,17 +23,9 @@
   margin-bottom: 16px;
 }
 
-.sub {
-  font-size: 1.05rem;
-  color: #cbd5e1;
-  max-width: 760px;
-  margin: 0 auto 36px;
-  line-height: 1.6;
-}
-
 .heroActions {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 16px;
   flex-wrap: wrap;
 }
@@ -76,15 +46,13 @@
   border: 1px solid rgba(239, 68, 68, 0.2);
   border-radius: 20px;
   padding: 36px;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.03);
 }
 
 .solutionsCard {
   background: #ffffff;
-  border: 1px solid rgba(37, 99, 235, 0.2);
+  border: 1px solid rgba(18, 87, 240, 0.2);
   border-radius: 20px;
   padding: 36px;
-  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.05);
 }
 
 .colHeader {
@@ -96,7 +64,7 @@
 
 .colHeader h3 {
   font-size: 1.35rem;
-  font-weight: 800;
+  font-weight: 600;
   color: var(--navy);
 }
 
@@ -117,7 +85,7 @@
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  font-size: 0.95rem;
+  font-size: 1.04rem;
   color: var(--muted);
   line-height: 1.5;
 }
@@ -130,9 +98,9 @@
   height: 18px;
   border-radius: 50%;
   background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
-  font-weight: 700;
-  font-size: 0.75rem;
+  color: #C93A1E;
+  font-weight: 600;
+  font-size: 0.98rem;
   flex-shrink: 0;
   margin-top: 2px;
 }
@@ -144,21 +112,21 @@
 }
 
 .solItem h4 {
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.1rem;
+  font-weight: 600;
   color: var(--navy);
   margin-bottom: 4px;
 }
 
 .solItem p {
-  font-size: 0.92rem;
+  font-size: 1.04rem;
   color: var(--muted);
   line-height: 1.55;
   margin: 0;
 }
 
 .testimonialBox {
-  background: linear-gradient(135deg, #101c36 0%, #152243 100%);
+  background: #0A1638;
   border-radius: 20px;
   padding: 40px;
   color: #ffffff;
@@ -168,7 +136,7 @@
 
 .quoteMark {
   font-size: 4rem;
-  color: rgba(37, 99, 235, 0.4);
+  color: rgba(18, 87, 240, 0.4);
   line-height: 0.8;
   margin-bottom: 16px;
   font-family: Georgia, serif;
@@ -184,47 +152,18 @@
 
 .quoteAuthor strong {
   display: block;
-  font-size: 1rem;
+  font-size: 1.1rem;
   color: #ffffff;
 }
 
 .quoteAuthor span {
   display: block;
-  font-size: 0.88rem;
+  font-size: 1.04rem;
   color: #94a3b8;
-}
-
-.ctaSection {
-  padding: 0 0 100px;
-}
-
-.ctaBox {
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 20px;
-  padding: 50px 32px;
-  text-align: center;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.04);
-}
-
-.ctaBox h2 {
-  font-size: 2.2rem;
-  font-weight: 800;
-  color: var(--navy);
-  margin-bottom: 12px;
-}
-
-.ctaBox p {
-  font-size: 1.05rem;
-  color: var(--muted);
-  margin-bottom: 28px;
 }
 
 @media (max-width: 900px) {
   .twoCol {
     grid-template-columns: 1fr;
-  }
-  .headline {
-    font-size: 2.2rem;
   }
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ShieldCheck, Zap, Users } from 'lucide-react';
 import styles from './about.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 export const metadata: Metadata = {
   title: 'About Us — School247',
@@ -12,14 +13,10 @@ export const metadata: Metadata = {
 export default function AboutPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>OUR MISSION</div>
-          <h1 className={styles.title}>Reimagining how Indian schools run every single day</h1>
-          <p className={styles.sub}>
-            Schools are the bedrock of our society, yet their everyday operations remain trapped in paper registers,
-            unorganized WhatsApp chats, and rigid software from decades ago. We are changing that.
-          </p>
+          <h1>School offices deserve better software</h1>
+          <p>Paper registers, WhatsApp groups and software from decades ago still run too many schools. We are changing that.</p>
         </div>
       </section>
 
@@ -27,7 +24,6 @@ export default function AboutPage() {
         <div className={styles.container}>
           <div className={styles.storyCard}>
             <div className={styles.storyHeader}>
-              <div className={styles.eyebrow}>WHY SCHOOL247 EXISTS</div>
               <h2>Built from first-hand observations inside Indian schools</h2>
             </div>
             <div className={styles.storyBody}>
@@ -53,7 +49,7 @@ export default function AboutPage() {
 
           <div className={styles.valuesGrid}>
             <div className={styles.valCard}>
-              <div className={styles.valIcon}><ShieldCheck size={26} color="#2563EB" /></div>
+              <div className={styles.valIcon}><ShieldCheck size={26} color="#1257F0" /></div>
               <h3>Privacy by Design</h3>
               <p>
                 We treat student and parent data with utmost sanctity. We strictly adhere to India’s DPDP framework
@@ -78,17 +74,7 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaBox}>
-            <h2>Join the School247 journey</h2>
-            <p>Discover how your school can become a connected, digitally effortless institution.</p>
-            <Link href="/book-demo" className="btn btn-primary btn--lg">
-              Book a Leadership Consultation
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="Come and see it" text="We show you School247 with a sample school, and you ask anything." />
     </div>
   );
 }

@@ -13,14 +13,10 @@ export const metadata: Metadata = {
 export default function ContactPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>GET IN TOUCH</div>
-          <h1 className={styles.title}>We’re here to help your school thrive</h1>
-          <p className={styles.sub}>
-            Have questions about School247, need a customized institutional consultation, or want to discuss
-            integration with your current systems? Our team is available.
-          </p>
+          <h1>Talk to us</h1>
+          <p>Ask about School247, a price, or moving from the software you use now.</p>
         </div>
       </section>
 
@@ -33,7 +29,7 @@ export default function ContactPage() {
                 <h2 className={styles.cardHeading}>Direct Communication</h2>
                 <div className={styles.channelList}>
                   <div className={styles.channelItem}>
-                    <div className={styles.channelIcon}><Mail size={20} color="#2563EB" /></div>
+                    <div className={styles.channelIcon}><Mail size={20} color="#1257F0" /></div>
                     <div>
                       <strong>Email Inquiries</strong>
                       <a href="mailto:contact@school247.in">contact@school247.in</a>

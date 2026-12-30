@@ -58,13 +58,10 @@ const POSTS = [
 export default function BlogPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.badge}>SCHOOL247 DISPATCH</div>
-          <h1 className={styles.title}>Insights for Forward-Thinking School Leadership</h1>
-          <p className={styles.sub}>
-            In-depth perspectives on institutional governance, teacher ergonomics, parent engagement, and data protection in Indian K-12 education.
-          </p>
+          <h1>Notes on running a school</h1>
+          <p>On governance, teachers’ time, parents and data protection.</p>
         </div>
       </section>
 

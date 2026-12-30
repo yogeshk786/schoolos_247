@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AlertCircle, Sparkles } from 'lucide-react';
 import styles from './audience.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 interface AudienceDetail {
   slug: string;
@@ -217,12 +218,11 @@ export default async function AudiencePage({
   return (
     <div className={styles.page}>
       {/* Hero */}
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.roleBadge}>{data.role}</div>
-          <h1 className={styles.headline}>{data.headline}</h1>
+          <h1>{data.headline}</h1>
           <p className={styles.tagline}>{data.tagline}</p>
-          <p className={styles.sub}>{data.sub}</p>
+          <p>{data.sub}</p>
           <div className={styles.heroActions}>
             <Link href={`/book-demo?audience=${data.slug}`} className="btn btn-primary btn--lg">
               Book a Demo for {data.role}
@@ -241,7 +241,7 @@ export default async function AudiencePage({
             {/* Left: Everyday Challenges */}
             <div className={styles.challengesCard}>
               <div className={styles.colHeader}>
-                <span className={styles.colIcon}><AlertCircle size={22} color="#EF4444" /></span>
+                <span className={styles.colIcon}><AlertCircle size={22} color="#C93A1E" /></span>
                 <h3>The Challenges {data.role} Face</h3>
               </div>
               <ul className={styles.challengeList}>
@@ -257,7 +257,7 @@ export default async function AudiencePage({
             {/* Right: School247 Solutions */}
             <div className={styles.solutionsCard}>
               <div className={styles.colHeader}>
-                <span className={styles.colIcon}><Sparkles size={22} color="#2563EB" /></span>
+                <span className={styles.colIcon}><Sparkles size={22} color="#1257F0" /></span>
                 <h3>How School247 Solves It</h3>
               </div>
               <div className={styles.solList}>
@@ -283,18 +283,7 @@ export default async function AudiencePage({
         </div>
       </section>
 
-      {/* Demo CTA */}
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaBox}>
-            <h2>Ready to see how School247 transforms {data.role}?</h2>
-            <p>Schedule a 25-minute live consultation with our school workflow team.</p>
-            <Link href={`/book-demo?audience=${data.slug}`} className="btn btn-primary btn--lg">
-              Schedule Your Free Demo
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="See your own work in School247" text="A 25-minute demo, opened the way you would use it." href={`/book-demo?audience=${data.slug}`} />
     </div>
   );
 }

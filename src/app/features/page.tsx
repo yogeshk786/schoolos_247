@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
+import { Check } from 'lucide-react';
 import styles from './features.module.css';
+import NightSchool from '@/components/site/NightSchool';
 
 export const metadata: Metadata = {
   title: 'All Features & Modules — School247',
@@ -10,7 +13,6 @@ export const metadata: Metadata = {
 
 const MODULE_LIST = [
   {
-    num: '01',
     id: 'school-administration',
     title: 'School Administration & Student Directory',
     tagline: 'The centralized backbone for institutional control and records',
@@ -25,7 +27,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '02',
     id: 'admissions-management',
     title: 'Admissions & Lead Management Pipeline',
     tagline: 'Track walk-ins, website leads, and inquiries from interest to enrollment',
@@ -40,7 +41,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '03',
     id: 'attendance-leave',
     title: 'Daily Attendance & Digital Leave',
     tagline: '60-second roll calls with instant guardian absence notifications',
@@ -55,7 +55,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '04',
     id: 'parent-mobile-app',
     title: 'Parent Mobile Application',
     tagline: 'A modern, verified smartphone portal for your school community',
@@ -70,7 +69,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '05',
     id: 'fees-finance',
     title: 'Fees & Finance Management',
     tagline: 'Flexible installments, instant UPI collections, and automated recovery',
@@ -85,7 +83,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '06',
     id: 'academics-classroom',
     title: 'Academics & Examination Engine',
     tagline: 'Homework, exam date sheets, mark entry, and printed report cards',
@@ -100,7 +97,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '07',
     id: 'communication-hub',
     title: 'School Communication Hub',
     tagline: 'Replace unmonitored WhatsApp chaos with verified institutional broadcasts',
@@ -115,7 +111,6 @@ const MODULE_LIST = [
     ],
   },
   {
-    num: '08',
     id: 'ai-operations',
     title: 'AI-Powered School Operations',
     tagline: 'Assisted automation with strict human-in-the-loop oversight',
@@ -131,78 +126,56 @@ const MODULE_LIST = [
   },
 ];
 
+const SCREENS: Record<string, { src: string; w: number; h: number; phone?: boolean }> = {
+  'school-administration': { src: 'today', w: 1600, h: 1025 },
+  'attendance-leave': { src: 'teacher-attendance', w: 600, h: 1298, phone: true },
+  'parent-mobile-app': { src: 'parent-home', w: 600, h: 1298, phone: true },
+  'fees-finance': { src: 'fees', w: 1600, h: 1092 },
+  'academics-classroom': { src: 'seating', w: 1500, h: 977 },
+};
+
 export default function FeaturesPage() {
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
+      <section className="page-head">
         <div className={styles.container}>
-          <div className={styles.heroBadge}>COMPLETE MODULE BREAKDOWN</div>
-          <h1 className={styles.heroTitle}>Everything your school needs to operate with excellence</h1>
-          <p className={styles.heroSub}>
-            Explore all eight interconnected modules of School247. Designed to reduce administrative friction,
-            connect families, and give leadership complete operational confidence.
-          </p>
+          <h1>Everything in School247</h1>
+          <p>Eight areas, one login. Start with the ones your school needs and add the rest later.</p>
         </div>
       </section>
 
-      <section className={styles.featuresSection}>
-        <div className={styles.container}>
-          {/* Quick jump module navigation */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center', marginBottom: '40px' }}>
-            {MODULE_LIST.map((m) => (
-              <a
-                key={m.id}
-                href={`#${m.id}`}
-                className="btn btn-secondary btn--sm"
-                style={{ fontSize: '0.82rem', padding: '6px 14px' }}
-              >
-                {m.title.split('&')[0].trim()}
-              </a>
-            ))}
-          </div>
+      <nav className={styles.jump} aria-label="Areas">
+        <div>
+          {MODULE_LIST.map((m) => <a key={m.id} href={`#${m.id}`}>{m.title.split('&')[0].trim()}</a>)}
+        </div>
+      </nav>
 
-          <div className={styles.moduleGrid}>
-            {MODULE_LIST.map((mod) => (
-              <div key={mod.id} id={mod.id} className={styles.moduleCard}>
-                <div className={styles.cardHeader}>
-                  <div className={styles.numBadge}>{mod.num}</div>
-                  <h2 className={styles.moduleHeading}>{mod.title}</h2>
-                  <div className={styles.tagline}>{mod.tagline}</div>
-                </div>
-                <p className={styles.desc}>{mod.desc}</p>
-                <div className={styles.itemsHeader}>Key Capabilities:</div>
-                <ul className={styles.checklist}>
-                  {mod.items.map((item, idx) => (
-                    <li key={idx}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className={styles.cardFooter}>
-                  <Link href={`/book-demo?module=${mod.id}`} className="btn btn-secondary">
-                    Schedule Demo for this Module →
-                  </Link>
-                </div>
+      <div className={styles.container}>
+        {MODULE_LIST.map((mod) => {
+          const screen = SCREENS[mod.id];
+          return (
+            <section key={mod.id} id={mod.id} className={styles.area}>
+              <div>
+                <h2>{mod.title}</h2>
+                <p>{mod.desc}</p>
+                <Link href={`/book-demo?module=${mod.id}`}>See it in a demo</Link>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              <div>
+                {screen && (
+                  <div className={`${styles.screen} ${screen.phone ? styles.phone : ''}`}>
+                    <Image src={`/images/product/${screen.src}.webp`} alt={`${mod.title}: the real screen, with a made-up school`} width={screen.w} height={screen.h} sizes="(min-width: 960px) 760px, 100vw" />
+                  </div>
+                )}
+                <ul>
+                  {mod.items.map((item) => <li key={item}><Check size={20} aria-hidden />{item}</li>)}
+                </ul>
+              </div>
+            </section>
+          );
+        })}
+      </div>
 
-      <section className={styles.ctaSection}>
-        <div className={styles.container}>
-          <div className={styles.ctaBox}>
-            <h2>Ready to see these modules in action?</h2>
-            <p>Our specialists will walk you through a tailored demo featuring your school’s exact workflows.</p>
-            <Link href="/book-demo" className="btn btn-primary btn--lg">
-              Book a Live Demo
-            </Link>
-          </div>
-        </div>
-      </section>
+      <NightSchool title="See any of these in a live demo" text="Tell us which parts matter to your school and we start there." />
     </div>
   );
 }
