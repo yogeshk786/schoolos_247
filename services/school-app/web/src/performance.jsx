@@ -1,7 +1,7 @@
 /* A student's face and results: the photo with its buttons, the small round picture used in lists, and how they are doing in exams. */
 import { useEffect, useRef, useState } from "react";
 import { api, useAction, Loading, nice, classOf, fileUrl, toPhoto } from "./lib.jsx";
-import { initials } from "./shell.jsx";
+import { initials } from "./icons.jsx";
 import { Columns, Bars } from "./charts.jsx";
 
 const percent = (n) => `${n}%`;

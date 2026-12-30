@@ -2,15 +2,38 @@
    teachers see their own week, and parents see their child's. */
 import { SubjectField } from "./pick.jsx";
 import { useState } from "react";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, byClass, classOf } from "./lib.jsx";
+import { api, useLoad, useAction, usePhone, Form, Field, Modal, Loading, byClass, classOf, clock } from "./lib.jsx";
+import { Pills, useTime } from "./phone.jsx";
 
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const hours = (p) => (p.starts && p.ends ? `${p.starts} to ${p.ends}` : "");
 
-/* cell(day, slot) gives what to show in a box, or nothing. With onPick, every box is a button. */
-export function Week({ periods, days, cell, onPick }) {
+/* A phone shows one day at a time, starting with today, and marks the period going on now. */
+function OneDay({ periods, days, cell, onPick, free }) {
+  const time = useTime();
+  const now = new Date().getDay(); // 1 is Monday, as in days
+  const [day, setDay] = useState(now >= 1 && now <= days.length ? now : 1);
   return (
-    <div className="wrap"><table className="week"><tbody>
+    <div className="noprint">
+      <Pills fit label="Day" value={day} onPick={setDay} items={days.map((d, i) => [i + 1, d.slice(0, 3)])} />
+      {periods.map((p) => {
+        const c = p.is_break ? null : cell(day, p.slot);
+        const going = day === now && p.starts && p.starts <= time && time < p.ends;
+        const inside = <><span className="at">{p.starts ? <>{clock(p.starts)}<small>{clock(p.ends)}</small></> : p.label}</span>
+          <span className="go-text"><b>{c ? c.top : p.is_break ? p.label : free}</b>{c?.sub && <small>{c.sub}</small>}</span>{going && <span className="tag plain">Now</span>}</>;
+        const look = `period-line ${p.is_break ? "break" : c ? "" : "free"} ${going ? "now" : ""}`;
+        return onPick && !p.is_break ? <button type="button" key={p.slot} className={look} aria-label={`${days[day - 1]}, period ${p.label}${c ? `: ${c.top}` : ": empty"}`} onClick={() => onPick(day, p)}>{inside}</button> : <div key={p.slot} className={look}>{inside}</div>;
+      })}
+    </div>
+  );
+}
+
+/* cell(day, slot) gives what to show in a box, or nothing. With onPick, every box is a button. */
+export function Week({ periods, days, cell, onPick, free = "Nothing written" }) {
+  const phone = usePhone();
+  return (
+    <>{phone && <OneDay periods={periods} days={days} cell={cell} onPick={onPick} free={free} />}
+    <div className={`wrap ${phone ? "printonly" : ""}`}><table className="week"><tbody>
       <tr><th>Period</th>{days.map((d) => <th key={d}>{d}</th>)}</tr>
       {periods.map((p) => (p.is_break
         ? <tr key={p.slot} className="break"><td><b>{p.label}</b><small>{hours(p)}</small></td><td colSpan={days.length}>{p.label}</td></tr>
@@ -20,7 +43,7 @@ export function Week({ periods, days, cell, onPick }) {
             const inside = c ? <><b>{c.top}</b><small>{c.sub}</small></> : null;
             return <td key={d}>{onPick ? <button className={`slot ${c ? "" : "empty"}`} aria-label={`${d}, period ${p.label}${c ? `: ${c.top}` : ": empty"}`} onClick={() => onPick(i + 1, p)}>{inside || "Add"}</button> : inside && <span className="slot">{inside}</span>}</td>;
           })}</tr>))}
-    </tbody></table></div>
+    </tbody></table></div></>
   );
 }
 
@@ -111,15 +134,18 @@ function ClassWeek({ me }) {
 }
 
 function Mine() {
+  const phone = usePhone();
   const { data: d, error } = useLoad("/timetable/mine");
+  const print_ = <button className="btn alt noprint" onClick={() => print()}>Print</button>;
   if (!d) return <Loading error={error} />;
   return (
     <>
-      <div className="row between"><h2>My timetable</h2><button className="btn alt noprint" onClick={() => print()}>Print</button></div>
+      <div className="row between"><h2>My timetable</h2>{!phone && print_}</div>
       <div className="card">
         {!d.cells.length && <p className="mut">You are not on the timetable yet. The school office fills it in.</p>}
-        <Week periods={d.periods} days={d.days} cell={(day, slot) => { const c = d.cells.find((x) => x.day === day && x.period === slot); return c && { top: `Class ${classOf(c)}`, sub: c.subject }; }} />
+        <Week free="Free" periods={d.periods} days={d.days} cell={(day, slot) => { const c = d.cells.find((x) => x.day === day && x.period === slot); return c && { top: `Class ${classOf(c)}`, sub: c.subject }; }} />
       </div>
+      {phone && print_}
     </>
   );
 }

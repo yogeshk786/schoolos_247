@@ -179,7 +179,13 @@ test("a phone service signs in with the school's key and gets that school's date
   const { phone } = (await owner("/info")).body;
   assert.deepEqual([phone.on, phone.address], [false, "https://school.example/api/portal/phone/info"]);
   assert.match(phone.instructions, /answer the phone for Phone School/);
-  assert.ok(!/undefined|the facts/.test(phone.instructions));
+  assert.ok(!/undefined|the facts|exams_and_events/.test(phone.instructions));
+  assert.match(phone.instructions, /dates are in school_dates/);
+  assert.ok(!phone.instructions.includes("aapka swagat hai"), "the greeting is said once, by the voice service");
+  assert.match(phone.greeting, /Phone School mein aapka swagat hai\. Main school ki AI assistant hoon/);
+  assert.match(phone.hindi, /Phone School में आपका स्वागत है। मैं स्कूल की AI assistant हूँ/);
+  assert.match(phone.english, /Welcome to Phone School\. I'm the school's AI assistant/);
+  assert.equal(phone.command, 'curl -X POST "https://school.example/api/portal/phone/info" -H "Content-Type: application/json" -d "{}"');
   const { key } = (await owner("/info/phone-key", {})).body;
   assert.ok(!JSON.stringify((await owner("/info")).body).includes(key), "the key is shown once");
   assert.ok(!JSON.stringify(await db.query("SELECT * FROM info_desk", [])).includes(key), "only its fingerprint is stored");
@@ -192,6 +198,9 @@ test("a phone service signs in with the school's key and gets that school's date
   assert.match(five.information, /Maths on .*9:00 am/);
   assert.match(five.information, /Annual Day/);
   for (const secret of ["Hidden Fair", "Ravi", "Suresh", "9000000001"]) assert.ok(!JSON.stringify(five).includes(secret));
+  const all = (await call(key)).body;
+  assert.equal(all.found, true);
+  assert.match(all.information, /Class 5-A: Maths on/, "asked at the start of a call, it gives every class with its name");
   const none = (await call(key, { class_name: "12" })).body;
   assert.equal(none.found, false);
   assert.match(none.next, /classes are 5\./);

@@ -109,7 +109,7 @@ export function ChildEvents({ d, child, on, go }) {
         note={<>Answers come from the school's own dates. For anything else, <button className="linkish" onClick={() => go("Messages")}>write to the school</button>.</>} />}
       <div className="card"><h3>Coming up</h3>
         {all.map(({ key, time, ...e }) => <Entry key={key} {...e} />)}
-        {!all.length && <p className="mut">The school has not announced any exams or events yet.</p>}</div>
+        {!all.length && <p className="mut">No exams or events are coming up.</p>}</div>
     </>
   );
 }
@@ -127,7 +127,7 @@ function Phone({ phone, reload }) {
   const make = () => run(async () => { setSure(false); setKey((await api("/info/phone-key", { method: "POST" })).key); await reload(); });
   return (
     <div className="card"><div className="row between"><h3>Answer phone calls{phone.on && <span className="tag">{phone.used ? "Connected" : "Key made"}</span>}</h3></div>
-      <p className="mut">A voice service can answer the school's phone with the same dates. It needs an account and a phone number with that service, and the three things below.</p>
+      <p className="mut">A voice service such as Sarvam can answer calls with the same dates. Open an account there and follow these steps.</p>
       {notice}
       <div className="item"><b>1. The key</b>
         {key ? <><p className="keyline"><code>{key}</code><Copy text={key} label="Copy key" /></p><p className="mut">Copy it now. It is not shown again.</p></>
@@ -135,9 +135,14 @@ function Phone({ phone, reload }) {
         <div className="row">{sure ? <><span>The old key stops working at once.</span><button className="btn sm" disabled={busy} onClick={make}>Make a new key</button><button className="btn sm alt" onClick={() => setSure(false)}>Keep the old one</button></>
           : <button className={`btn sm ${phone.on ? "alt" : ""}`} disabled={busy} onClick={() => (phone.on ? setSure(true) : make())}>{phone.on ? "Make a new key" : "Make a key"}</button>}
           {phone.on && !sure && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api("/info/phone-key/remove", { method: "POST" }); setKey(""); await reload(); })}>Disconnect</button>}</div></div>
-      <div className="item"><b>2. The tool</b><p className="mut">In the voice service, add a tool that calls a web address during the call. Name it <code>exams_and_events</code>, use POST with a bearer token (the key), and send <code>class_name</code>.</p>
-        <p className="keyline"><code>{phone.address}</code><Copy text={phone.address} label="Copy address" /></p></div>
-      <div className="item"><div className="row between"><b>3. What to tell the agent</b><Copy text={phone.instructions} label="Copy instructions" /></div><p className="mut">For a call that feels natural, also choose a conversational Hindi voice there and let callers interrupt it.</p><details><summary>Read the instructions</summary><div className="pre">{phone.instructions}</div></details></div>
+      <div className="item"><div className="row between"><b>2. The greeting</b><Copy text={phone.greeting} label="Copy greeting" /></div><p className="mut">Create an agent from scratch and paste this into Greeting.</p><p>{phone.greeting}</p>
+        <p className="mut">Then open Translations beside it and replace the Hindi and English lines with these. Callers hear these lines, so do not press Regenerate afterwards.</p>
+        <div className="row between"><span>{phone.hindi}</span><Copy text={phone.hindi} label="Copy Hindi" /></div><div className="row between"><span>{phone.english}</span><Copy text={phone.english} label="Copy English" /></div></div>
+      <div className="item"><div className="row between"><b>3. The instructions</b><Copy text={phone.instructions} label="Copy instructions" /></div><p className="mut">Paste these under the greeting.</p><details><summary>Read the instructions</summary><div className="pre">{phone.instructions}</div></details></div>
+      <div className="item"><div className="row between"><b>4. The dates</b><Copy text={phone.command} label="Copy command" /></div><p className="mut">In Variables, add <code>school_dates</code>. In Tools, add an API Tool that runs when the call starts, and paste this command. Under Auth choose Bearer, then Create new secret, and paste the key there. Under Advanced, save <code>information</code> into <code>school_dates</code>. Last, type <code>@school_dates</code> at the end of the instructions and pick it from the list.</p>
+        <p className="keyline"><code>{phone.command}</code></p></div>
+      <div className="item"><b>5. The voice</b><p className="mut">In Settings, pick a warm Hinglish support voice at speed 1.0. Start in Hindi and remove every language except Hindi and English. Wait 10 seconds before asking a quiet caller if they are there, turn Voicemail off, and set the longest call to 5 minutes.</p></div>
+      <div className="item"><b>6. Try it, then connect a number</b><p className="mut">Talk to it in the test panel first. That needs no phone number. When you like how it sounds, rent a number, connect it to the agent, and set the hours it may answer.</p></div>
     </div>
   );
 }

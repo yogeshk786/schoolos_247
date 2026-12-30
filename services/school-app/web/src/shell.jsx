@@ -1,56 +1,9 @@
 /* The frame around the staff app: sidebar, top bar, quick jump (Ctrl+K) and light or dark colours. */
-import { useEffect, useState } from "react";
-import { Logo, Modal, useOnline } from "./lib.jsx";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Logo, Modal, useLoad, useOnline, usePhone } from "./lib.jsx";
+import { Icon, initials } from "./icons.jsx";
+import { Bar, Tabs, Go, Said, Toggle } from "./phone.jsx";
 import { PasswordForm } from "./password.jsx";
-
-const ICONS = {
-  Home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
-  "Collect fee": "M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
-  Dashboard: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
-  Students: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2 .8 3 2.8 3 5.5",
-  Staff: "M5 6h14v14H5zM12 13a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM8.4 17.5c.5-1.7 1.9-2.6 3.6-2.6s3.1.9 3.6 2.6M10 6V3.5h4V6",
-  Admissions: "M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM4 20c0-3.5 2.7-6 6-6 1.5 0 2.8.5 3.8 1.3M18 14v6M15 17h6",
-  Attendance: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M9 14l2 2 4-4",
-  Leave: "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M10 13l4 4M14 13l-4 4",
-  Homework: "M6 4h12v16H6zM9 8h6M9 12h6M9 16h3",
-  Seating: "M4 5h16M5 9h4v3H5zM10 9h4v3h-4zM15 9h4v3h-4zM5 15h4v3H5zM10 15h4v3h-4zM15 15h4v3h-4z",
-  "Online tests": "M5 4h14v16H5zM8.5 9l1.5 1.5L12.5 8M8.5 15l1.5 1.5 2.5-2.5M15 9.5h1.5M15 15.5h1.5",
-  "Parent messages": "M4 5h12v8H9l-3 3v-3H4zM18 9h2v8h-2v3l-3-3h-5",
-  Analytics: "M4 19h16M6 15l4-5 3 3 5-7M18 6h-3M18 6v3",
-  Store: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2",
-  Expenses: "M5 4h14v17l-3-2-2 2-2-2-2 2-2-2-3 2zM9 9h6M9 13h6",
-  Payroll: "M3 7h18v11H3zM3 11h18M7 15h4",
-  "My leave": "M5 5h14v15H5zM5 9h14M8 3v4M16 3v4M9 14h6",
-  Timetable: "M4 5h16v15H4zM4 10h16M4 15h16M9.5 5v15M15 5v15",
-  Syllabus: "M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h10M9 8h5",
-  Exams: "M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM9 13l-1 8 4-2 4 2-1-8",
-  "Fee structure": "M7 5h10M7 9h10M15 5c0 6-4 7-8 7l7 8",
-  "Pending fees": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
-  Reports: "M4 20h16M7 17v-6M12 17V6M17 17v-9",
-  Notices: "M4 10v4h3l8 5V5l-8 5zM18 9a4 4 0 0 1 0 6",
-  Messages: "M4 5h16v11H9l-5 4z",
-  Events: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3v3H8z",
-  Assistant: "M4 5h16v11H9l-5 4zM12 7.5l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z",
-  Activity: "M3 12h4l3 7 4-14 3 7h4",
-  Settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
-  Schools: "M3 21h18M5 21V8l7-4 7 4v13M9 21v-5h6v5M9 11h.01M15 11h.01",
-  Problems: "M12 4l9 16H3zM12 10v4M12 17h.01",
-  "Team log": "M6 4h12v16H6zM9 8h6M9 12h6M9 16h4",
-  "My classes": "M4 6l8-3 8 3-8 3zM7 8v6c3 2 7 2 10 0V8",
-  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4 4",
-  spark: "M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z",
-  check: "M5 12.5l4.5 4.5L19 7.5",
-  ring: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
-  flame: "M12 3c.6 3 3 4.6 4.4 6.8A6.2 6.2 0 0 1 12 21a6.2 6.2 0 0 1-4.6-10.4c.4 1.3 1.1 2 2.1 2.4-.4-3.4.6-7 2.5-10z",
-  bolt: "M13 3L5 14h6l-1 7 8-11h-6z",
-  Automations: "M13 3L5 14h6l-1 7 8-11h-6z",
-  Channels: "M7 7a5 5 0 0 0 0 10h3M17 7a5 5 0 0 1 0 10h-3M8 12h8",
-  arrow: "M5 12h14M13 6l6 6-6 6",
-  menu: "M4 7h16M4 12h16M4 17h16",
-  moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z",
-  money: "M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
-};
-export const Icon = ({ name }) => <svg className="ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name] || ICONS.Dashboard} /></svg>;
 
 const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Seating", "Online tests"]],
   ["Finance", ["Fee structure", "Pending fees", "Store", "Expenses", "Payroll", "Reports"]], ["Communication", ["Notices", "Events", "Assistant", "Parent messages", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
@@ -92,14 +45,40 @@ export const HELP = {
   "Team log": "What the School247 team did, to which school, and when.",
 };
 
-export const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-
 /* Colour choice is kept in the browser; without one, the device's setting is used. */
 const startTheme = () => { try { const t = localStorage.getItem("theme"); if (t) return t; } catch { /* storage blocked */ } return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; };
 export function useTheme() {
   const [theme, setTheme] = useState(startTheme);
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  return () => { const next = theme === "dark" ? "light" : "dark"; setTheme(next); try { localStorage.setItem("theme", next); } catch { /* storage blocked */ } };
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#151a22" : "#ffffff"); // the strip above the app on a phone
+  }, [theme]);
+  const toggle = () => { const next = theme === "dark" ? "light" : "dark"; setTheme(next); try { localStorage.setItem("theme", next); } catch { /* storage blocked */ } };
+  return { dark: theme === "dark", toggle };
+}
+export const DarkRow = () => { const { dark, toggle } = useTheme(); return <Toggle icon="moon" title="Dark colours" on={dark} onChange={toggle} />; };
+
+/* ---------- the teacher's app on a phone ---------- */
+const INSIDE = ["Exams", "Parent messages", "Seating"]; // pages whose address can name one thing that is open
+const TABS = [{ page: "Home" }, { page: "Attendance" }, { page: "Homework" }, { page: "Parent messages", label: "Messages" }, { page: "More" }];
+function TeacherTabs({ current, go }) {
+  const waiting = useLoad("/threads/waiting").data?.count || 0;
+  return <Tabs current={current} go={go} items={TABS.map((t) => (t.page === "Parent messages" ? { ...t, count: waiting } : t))} />;
+}
+/* Every page that is not a tab, then the teacher's own things. */
+export function More({ me, names, go, onSignOut }) {
+  const [password, setPassword] = useState(false);
+  const rest = names.filter((n) => !TABS.some((t) => t.page === n));
+  return (
+    <>
+      <div className="card whois"><span className="avatar">{initials(me.user.name)}</span><div><b>{me.user.name}</b><small>{me.user.email}</small></div></div>
+      {GROUPS.map(([title, pages]) => { const shown = pages.filter((n) => rest.includes(n)); return shown.length > 0 && <Fragment key={title}><h3>{title}</h3>
+        <div className="card list">{shown.map((n) => <Go key={n} icon={n} title={n} onClick={() => go(n)} />)}</div></Fragment>; })}
+      <h3>My login</h3>
+      <div className="card list"><DarkRow /><Go icon="lock" title="Change my password" onClick={() => setPassword(true)} /><Go icon="out" title="Sign out" onClick={onSignOut} /></div>
+      {password && <Modal title="Change my password" onClose={() => setPassword(false)}><PasswordForm /></Modal>}
+    </>
+  );
 }
 
 function Jump({ names, go, onClose }) {
@@ -122,12 +101,18 @@ function Jump({ names, go, onClose }) {
   );
 }
 
-export function Shell({ me, names, current, go, onSignOut, onLeave, children }) {
+export function Shell({ me, names, current, sub, go, onSignOut, onLeave, children }) {
   const [menu, setMenu] = useState(false);
   const [jump, setJump] = useState(false);
   const [account, setAccount] = useState(false);
-  const toggleTheme = useTheme();
+  const { toggle: toggleTheme } = useTheme();
   const online = useOnline();
+  // A teacher on a phone gets tabs at the bottom instead of the menu. Back leads to the tab they came from.
+  const app = usePhone() && me.user.role === "teacher";
+  const tab = TABS.some((t) => t.page === current);
+  const last = useRef("Home");
+  if (tab) last.current = current;
+  const inside = Boolean(sub) && INSIDE.includes(current);
   useEffect(() => {
     const key = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setJump(true); }
@@ -138,20 +123,24 @@ export function Shell({ me, names, current, go, onSignOut, onLeave, children }) 
   }, []);
   const open = (name) => { go(name); setMenu(false); scrollTo(0, 0); };
   return (
-    <div className="shell">
-      <aside className={`side ${menu ? "open" : ""}`}>
+    <div className={app ? "app" : "shell"}>
+      {!app && <aside className={`side ${menu ? "open" : ""}`}>
         <div className="brand"><Logo />School247</div>
         {GROUPS.map(([title, pages]) => {
           const shown = pages.filter((n) => names.includes(n));
           return shown.length > 0 && <div key={title}><div className="group">{title}</div>
             {shown.map((n) => <button key={n} data-page={n} className={n === current ? "on" : ""} aria-current={n === current ? "page" : undefined} onClick={() => open(n)}><Icon name={n} />{n}</button>)}</div>;
         })}
-      </aside>
+      </aside>}
       {menu && <button className="shade" aria-label="Close menu" onClick={() => setMenu(false)} />}
       <div style={{ minWidth: 0 }}>
         {me.support && <div className="support-bar" role="status"><span><b>Support view.</b> You are looking at {me.school.name} as its owner sees it. You can look, but nothing can be changed here.</span>
           <button className="btn sm" onClick={onLeave}>Leave support view</button></div>}
-        <div className="top">
+        {app ? (current === "Home"
+          ? <Bar lead={<><Logo /><div className="phonebar-title"><h1>{me.school.name}</h1><small>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</small></div></>}>
+            <button className="round" aria-label={`${me.user.name}: my login and other pages`} onClick={() => go("More")}><span className="avatar">{initials(me.user.name)}</span></button></Bar>
+          : <Bar title={TABS.find((t) => t.page === current)?.label || current} onBack={!tab || inside ? () => go(inside ? current : last.current) : undefined} />)
+        : <div className="top">
           <button className="icon-btn burger" aria-label="Open menu" onClick={() => setMenu(true)}><Icon name="menu" /></button>
           <span className="school">{me.school.name}<span className="crumb"> / {current}</span></span>
           <span className={`livemark ${online ? "" : "off"}`} title={online ? "This screen updates by itself. There is no need to reload." : "No connection. This screen will catch up by itself."}><i /><span>{online ? "Live" : "Offline"}</span></span>
@@ -162,13 +151,15 @@ export function Shell({ me, names, current, go, onSignOut, onLeave, children }) 
             <span className="who">{me.user.name}<small>{me.support ? "support view" : me.user.role}</small></span>
           </button>
           <button className="btn sm alt" onClick={onSignOut}>Sign out</button>
-        </div>
+        </div>}
         {!online && <div className="offline" role="status">No connection. What you see is the last saved view; it will catch up by itself when the connection is back.</div>}
         <main>{children}</main>
       </div>
       {account && <Modal title="Change my password" onClose={() => setAccount(false)}>
         <p className="mut">{me.user.name} · {me.user.email}</p><PasswordForm /></Modal>}
-      {jump && <Jump names={names} go={open} onClose={() => setJump(false)} />}
+      {app && <TeacherTabs current={current} go={go} />}
+      <Said />
+      {jump && <Jump names={names.filter((n) => n !== "More")} go={open} onClose={() => setJump(false)} />}
     </div>
   );
 }

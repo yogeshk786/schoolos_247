@@ -1,5 +1,6 @@
 /* Staff at work: daily attendance, leave requests, each person's own page, and the month's payroll. */
 import { useState } from "react";
+import { Compose } from "./phone.jsx";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice } from "./lib.jsx";
 import { ROLE } from "./staff.jsx";
 
@@ -122,10 +123,10 @@ export function MyLeave({ me }) {
       <div className="card figures">
         {[["Present", a.present], ["Half days", a.half], ["Absent", a.absent], ["Leave", a.leave]].map(([label, n]) => <div className="figure" key={label}><span className="mut">{label} in {monthName(mine.data.month)}</span><b className="num">{n}</b></div>)}
       </div>
-      <div className="card"><h3>Ask for leave</h3>
-        <Form button="Send the request" onSubmit={async (f) => { await api("/staff/leave", { method: "POST", body: f }); await leave.reload(); return "Sent. You will see the answer here."; }}>
+      <Compose title="Ask for leave">{(done) => (
+        <Form button="Send the request" onSubmit={async (f) => { await api("/staff/leave", { method: "POST", body: f }); await leave.reload(); return done("Sent. You will see the answer here."); }}>
           <div className="form"><Field label="First day" name="from_date" type="date" required /><Field label="Last day (empty: one day)" name="to_date" type="date" /><Field label="Reason" name="reason" required maxLength="300" /></div>
-        </Form></div>
+        </Form>)}</Compose>
       <div className="card"><h3>My requests</h3>
         {notice}
         {leave.data.filter((l) => l.user_id === me.user.id).map((l) => (

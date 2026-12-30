@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import logo from "./logo.png";
 
 export const Logo = () => <img className="brandmark" src={logo} alt="" />;
@@ -13,6 +13,34 @@ export function Water({ size = 72, label = "Loading…" }) {
   );
 }
 export const Splash = () => <div className="loading full"><Water size={96} /></div>;
+
+/* ---------- phones ----------
+ * One answer for the whole app to "is this a phone?": a narrow window, or a small touch screen held either way, so turning
+ * the phone never changes the page under a half-filled form. It is also kept on <html> as the class "phone" for the styles.
+ */
+const small = () => document.documentElement.clientWidth <= 860 || (matchMedia("(pointer:coarse)").matches && Math.min(screen.width, screen.height) <= 600);
+const phone = { on: false, tell: new Set() };
+function measure() {
+  if (matchMedia("print").matches) return; // a narrow sheet of paper is not a phone
+  const on = small();
+  document.documentElement.classList.toggle("phone", on);
+  if (on === phone.on) return;
+  phone.on = on;
+  for (const tell of [...phone.tell]) tell();
+}
+measure();
+addEventListener("resize", measure);
+const watchPhone = (tell) => { phone.tell.add(tell); return () => phone.tell.delete(tell); };
+export const usePhone = () => useSyncExternalStore(watchPhone, () => phone.on);
+
+/* Marks typed but not saved yet. They are kept while the person looks at another page, and come back when they return. */
+const drafts = new Map();
+const NOTHING = {};
+export function useDraft(key) {
+  const [, redraw] = useState(0);
+  const set = (value) => { if (Object.keys(value).length) drafts.set(key, value); else drafts.delete(key); redraw((n) => n + 1); };
+  return [drafts.get(key) || NOTHING, set];
+}
 
 /* ---------- live updates ----------
  * Every open screen asks the server one small question every few seconds: has anything in this school changed?
@@ -35,7 +63,7 @@ function setOnline(online) {
 }
 /* Moves an open tab to the new version when that cannot disturb anyone: the tab is out of sight, or nothing is open or being typed. */
 function update() {
-  if (!live.newer || sessionStorage.getItem("school247-updated-to") === live.newer) return;
+  if (!live.newer || drafts.size || sessionStorage.getItem("school247-updated-to") === live.newer) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
   const resting = !document.querySelector(".modal") && !typing && Date.now() - live.activeAt > 20000;
   if (!document.hidden && !resting) return;
@@ -189,6 +217,8 @@ export const Field = ({ label, name, options, ...rest }) => (
 
 /* Open pop-ups, newest last, so Escape and Tab only act on the one in front. */
 const openModals = [];
+/* Settles once the last step back in the browser's history is finished, so that a pop-up opening right after another is not closed by it. */
+let stepped = Promise.resolve();
 
 export function Modal({ title, onClose, children }) {
   const box = useRef(null);
@@ -219,6 +249,23 @@ export function Modal({ title, onClose, children }) {
       before?.focus?.();
     };
   }, []);
+  // On a phone the Back button closes the pop-up in front, as it does in any other app, instead of leaving the page.
+  useEffect(() => {
+    if (!phone.on) return undefined;
+    const id = Math.random();
+    let [here, open] = [true, false];
+    const start = setTimeout(() => stepped.then(() => { if (here) { history.pushState({ sheet: id }, ""); open = true; } }));
+    const back = () => { if (open && history.state?.sheet !== id && openModals.at(-1) === box.current) close.current(); };
+    addEventListener("popstate", back);
+    return () => {
+      here = false;
+      clearTimeout(start);
+      removeEventListener("popstate", back);
+      if (history.state?.sheet !== id) return;
+      stepped = new Promise((done) => { addEventListener("popstate", done, { once: true }); setTimeout(done, 400); });
+      history.back();
+    };
+  }, []);
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
       <div ref={box} tabIndex="-1">
@@ -245,6 +292,7 @@ const loaded = [...document.scripts].map((s) => s.src).find((s) => /\/assets\/in
 let lookedAt = Date.now();
 async function reloadIfNewer() {
   // Moving to another page is a natural moment to pick up a new version that is already known about.
+  if (drafts.size) return; // a reload would lose marks that are typed and not saved
   if (live.newer && sessionStorage.getItem("school247-updated-to") !== live.newer) { sessionStorage.setItem("school247-updated-to", live.newer); return location.reload(); }
   if (!loaded || Date.now() - lookedAt < 5 * 60000) return;
   lookedAt = Date.now();
@@ -294,7 +342,9 @@ export function Usage({ u }) {
 }
 export const nice = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "");
 export const dayOf = (s) => (s ? new Date(s + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
-const clock = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+/* A day the way people say it: Today, Tomorrow, or Thu, 31 Dec. */
+export const dayName = (day, today) => ({ 0: "Today", 1: "Tomorrow", [-1]: "Yesterday" })[Math.round((Date.parse(day) - Date.parse(today)) / 864e5)] || new Date(day + "T00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+export const clock = (t) => new Date(`2000-01-01T${t}`).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 export const timeOf = (p) => (p.start_time ? clock(p.start_time) + (p.end_time ? ` to ${clock(p.end_time)}` : "") : "");
 export const classOf = (s) => s.cls + (s.section ? `-${s.section}` : "");
 export const byClass = (a, b) => a.localeCompare(b, undefined, { numeric: true });

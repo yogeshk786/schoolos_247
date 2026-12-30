@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { api, useAction, Loading, rs, nice, classOf } from "./lib.jsx";
 import { Approval } from "./fees.jsx";
-import { Icon } from "./shell.jsx";
+import { Icon } from "./icons.jsx";
 
 const EXAMPLES = ["Who has not paid in class 5?", "How much money came today?", "Write a notice: school is closed on Friday"];
 

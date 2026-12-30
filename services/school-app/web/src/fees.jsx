@@ -4,7 +4,7 @@ import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 import { useEffect, useState } from "react";
 import { STAGE } from "./daily.jsx";
 import { ACTIONS } from "./school.jsx";
-import { Icon } from "./shell.jsx";
+import { Icon } from "./icons.jsx";
 import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, Files, FileField, attach } from "./lib.jsx";
 import qrcode from "qrcode-generator";
 

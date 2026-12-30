@@ -3,8 +3,9 @@ import { SubjectField, SubjectMarks } from "./pick.jsx";
 import { ExamAnalysis } from "./analytics.jsx";
 import { Photo } from "./performance.jsx";
 import { useState } from "react";
+import { Compose, Due, Pills, say } from "./phone.jsx";
 import { ReportCard } from "./report.jsx";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach, fileUrl } from "./lib.jsx";
+import { api, useLoad, useAction, useDraft, usePhone, Form, Field, Modal, Loading, nice, dayOf, timeOf, byClass, classOf, Files, FileField, attach, fileUrl } from "./lib.jsx";
 
 /* The classes this person can write for: a teacher's own, or every class with students. */
 function useClasses() {
@@ -26,31 +27,67 @@ export function Homework({ me }) {
   const { data, error, reload } = useLoad("/homework");
   const { classes, error: classError } = useClasses();
   const { run, notice } = useAction();
+  const phone = usePhone();
   if (!data || !classes) return <Loading error={error || classError} />;
+  const withdraw = (h) => run(async () => { await api(`/homework/${h.id}/withdraw`, { method: "POST" }); await reload(); });
   return (
     <>
       <h2>Homework</h2>
-      {writes(me) && classes.length > 0 && <div className="card"><h3>Set homework</h3>
-        <Form button="Publish to class" onSubmit={async ({ file, ...f }) => { const made = await api("/homework", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await attach("homework", made.id, file); await reload(); return "Published."; }}>
+      {writes(me) && classes.length > 0 && <Compose title="Set homework">{(done) => (
+        <Form button="Publish to class" onSubmit={async ({ file, ...f }) => { const made = await api("/homework", { method: "POST", body: { ...f, ...splitClass(f.class) } }); await attach("homework", made.id, file); await reload(); return done("Published."); }}>
           <div className="form"><Field label="Class" name="class" options={classes} /><SubjectField required /><Field label="Homework" name="title" required />
             <Field label="Due date" name="due_date" type="date" min={me.today} defaultValue={me.today} required /></div>
           <label>Details<textarea name="details" rows="2" /></label>
           <FileField label="Attach a worksheet: PDF or photo (optional)" />
-        </Form></div>}
+        </Form>)}</Compose>}
       {notice}
-      {data.map((h) => <div className="card" key={h.id}>
+      {phone && data.map((h) => <div className="card" key={h.id}><div className="row between"><span className="mut">Class {classOf(h)} · {h.subject}</span><Due day={h.due_date} today={me.today} /></div>
+        <b>{h.title}</b>{h.details && <div className="pre">{h.details}</div>}<Files list={h.files} />
+        <div className="row between"><span className="mut">Set by {h.who}</span>{writes(me) && <button className="more" onClick={() => confirm(`Withdraw "${h.title}"? Parents will no longer see it.`) && withdraw(h)}>Withdraw</button>}</div></div>)}
+      {!phone && data.map((h) => <div className="card" key={h.id}>
         <div className="row between"><b>{h.subject}: {h.title}</b><span className="tag plain">Class {classOf(h)}</span></div>
         <div className="pre">{h.details}</div><Files list={h.files} /><div className="mut">Due {nice(h.due_date)} · {h.who}</div>
-        {writes(me) && <button className="btn sm alt" onClick={() => run(async () => { await api(`/homework/${h.id}/withdraw`, { method: "POST" }); await reload(); })}>Withdraw</button>}
+        {writes(me) && <button className="btn sm alt" onClick={() => withdraw(h)}>Withdraw</button>}
       </div>)}
       {!data.length && <p className="mut">No homework yet.</p>}
     </>
   );
 }
 
+/* Marks on a phone: one subject at a time, one child to a line. The Next key on the keypad goes to the child below. */
+function MarkLines({ d, value, put, saved, editable }) {
+  const left = (x) => d.students.filter((s) => s.subjects.includes(x) && value(`${s.id}|${x}`) === "").length;
+  const [picked, setPicked] = useState(() => (d.subjects.find((x) => left(x.subject)) || d.subjects[0])?.subject);
+  const subject = d.subjects.find((x) => x.subject === picked) || d.subjects[0];
+  if (!subject) return <p className="mut">There is no subject for you to mark in this exam.</p>;
+  const next = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const all = [...document.querySelectorAll(".markline input:not(:disabled)")];
+    (all[all.indexOf(e.currentTarget) + 1] || e.currentTarget).focus();
+    if (e.currentTarget === all.at(-1)) e.currentTarget.blur();
+  };
+  return (
+    <>
+      <Pills label="Subject" value={subject.subject} onPick={setPicked} items={d.subjects.map((x) => [x.subject, x.subject, left(x.subject) > 0 && <i>{left(x.subject)}<span className="hide"> to enter</span></i>])} />
+      <p className="mut">Out of {subject.max_marks}. Press Ab if the child was absent.</p>
+      {d.students.filter((s) => s.subjects.includes(subject.subject)).map((s) => {
+        const key = `${s.id}|${subject.subject}`;
+        const now = value(key);
+        const absent = now.trim().toUpperCase() === "AB";
+        return (
+          <div className="markline" key={s.id}><label htmlFor={`m${key}`}>{s.name}</label>
+            <button type="button" className={`btn sm ${absent ? "" : "alt"}`} aria-label={`${s.name} absent for ${subject.subject}`} aria-pressed={absent} disabled={!editable} onClick={() => put(key, !absent ? "AB" : saved[key] === "AB" ? "" : saved[key] ?? "")}>Ab</button>
+            <input id={`m${key}`} inputMode="decimal" enterKeyHint="next" autoComplete="off" aria-label={`${s.name}, ${subject.subject}`} aria-invalid={Number(now) > subject.max_marks} value={now} disabled={!editable} onKeyDown={next} onFocus={(e) => e.target.select()} onChange={(e) => put(key, e.target.value)} /></div>);
+      })}
+    </>
+  );
+}
+
 function MarkSheet({ id, me, onClose }) {
   const { data: d, error, reload } = useLoad(`/exams/${id}`);
-  const [changes, setChanges] = useState({});
+  const [changes, setChanges] = useDraft(`marks ${me.user.id} ${id}`);
+  const phone = usePhone();
   const [reason, setReason] = useState("");
   const { run, busy, notice } = useAction();
   if (!d) return <Loading error={error} />;
@@ -70,20 +107,23 @@ function MarkSheet({ id, me, onClose }) {
   const save = () => api(`/exams/${id}/marks`, { method: "PUT", body: { reason, marks: changed.map(([key, score]) => { const [student, subject] = key.split("|"); return { student_id: Number(student), subject, score }; }) } });
   return (
     <div className="card">
-      <div className="row between"><h3>{d.exam.name} · Class {classOf(d.exam)}</h3><button className="btn sm alt" onClick={onClose}>Close</button></div>
+      <div className="row between"><h3>{d.exam.name} · Class {classOf(d.exam)}</h3>{!phone && <button className="btn sm alt" onClick={onClose}>Close</button>}</div>
       <p className="mut">{published ? "Published. Parents can see these marks." : "Draft. Parents cannot see this yet. If a child was absent, press Ab."}</p>
-      <div className="wrap"><table><tbody>
+      {phone && <MarkLines d={d} value={value} put={(key, v) => setChanges({ ...changes, [key]: v })} saved={saved} editable={editable} />}
+      {!phone && <div className="wrap"><table><tbody>
         <tr><th>Student</th>{d.subjects.map((s) => <th key={s.subject}>{s.subject} ({s.max_marks})</th>)}{d.full && <><th>Total</th><th>%</th><th>Grade</th></>}</tr>
         {d.students.map((s) => <tr key={s.id}><td>{s.name}</td>{d.subjects.map((x) => { if (!s.subjects.includes(x.subject)) return <td key={x.subject}>-</td>; const key = `${s.id}|${x.subject}`; const absent = value(key).trim().toUpperCase() === "AB"; return <td key={x.subject}>
           <input className="mark" inputMode="decimal" aria-label={`${s.name}, ${x.subject}`} value={value(key)} disabled={!editable} onChange={(e) => setChanges({ ...changes, [key]: e.target.value })} />{" "}
           <button type="button" className={`btn sm ${absent ? "" : "alt"}`} aria-label={`${s.name} absent for ${x.subject}`} aria-pressed={absent} disabled={!editable} onClick={() => setChanges({ ...changes, [key]: !absent ? "AB" : saved[key] === "AB" ? "" : saved[key] ?? "" })}>Ab</button></td>; })}
           {d.full && (() => { const t = sum(s); return <><td><b>{t ? t.total : "-"}</b></td><td>{t ? `${t.percent}%` : "-"}</td><td>{t ? <span className="tag plain">{t.grade}</span> : "-"}</td></>; })()}</tr>)}
-      </tbody></table></div>
+      </tbody></table></div>}
+      <div className={phone ? "savebar" : ""}>
       {published && changed.length > 0 && <label>Why are published marks being changed?<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
       {notice}
       <div className="row">
-        {editable && <button className="btn" disabled={busy || !changed.length || (published && !reason.trim())} onClick={() => run(async () => { const r = await save(); await reload(); setChanges({}); setReason(""); return `Saved ${r.changed} mark(s).`; })}>Save marks</button>}
+        {editable && <button className="btn" disabled={busy || !changed.length || (published && !reason.trim())} onClick={() => run(async () => { const r = await save(); await reload(); setChanges({}); setReason(""); if (phone) say(`Saved ${r.changed} mark(s).`); return phone ? "" : `Saved ${r.changed} mark(s).`; })}>{phone && changed.length ? `Save ${changed.length} mark${changed.length === 1 ? "" : "s"}` : "Save marks"}</button>}
         {me.can.academics && !published && <button className="btn alt" disabled={busy || changed.length > 0} onClick={() => run(async () => { await api(`/exams/${id}/publish`, { method: "POST" }); await reload(); return "Published. Parents can now see the results."; })}>Approve and publish</button>}
+      </div>
       </div>
     </div>
   );
@@ -269,27 +309,39 @@ function FinalCard({ me, classes, onChange }) {
   );
 }
 
-export function Exams({ me, sub, onChange }) {
+export function Exams({ me, sub, go, onChange }) {
   const { data, error, reload } = useLoad("/exams");
   const { classes, error: classError } = useClasses();
-  const [chosen, setChosen] = useState(Number(sub) || null);
+  // On a phone the marks of one exam fill the screen, and the address names it, so Back returns to the list.
+  const phone = usePhone();
+  const [picked, setPicked] = useState(Number(sub) || null);
+  const chosen = phone ? Number(sub) || null : picked;
+  const setChosen = (id) => (phone ? go("Exams", id ? String(id) : "") : setPicked(id));
   const [printing, setPrinting] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [tickets, setTickets] = useState(null);
   if (!data || !classes) return <Loading error={error || classError} />;
+  const type = (e) => (me.can.academics
+    ? <select aria-label={`Type of ${e.name}, class ${classOf(e)}`} value={e.kind} onChange={async (ev) => { await api(`/exams/${e.id}/kind`, { method: "PUT", body: { kind: ev.target.value } }); await reload(); }}>
+      <option value="">Choose type</option>{KINDS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+    : KINDS.find(([k]) => k === e.kind)?.[1] || "-");
+  const state = (e) => (e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>);
+  const buttons = (e) => <>
+    <button className={`btn sm ${phone && !e.published_at ? "" : "alt"}`} onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setAnalysis(e.id)}>Analysis</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
+    {e.scheduled > 0 && <><button className="btn sm alt" onClick={() => setTickets(e.id)}>Hall tickets</button>{" "}</>}{e.published_at && <button className={`btn sm ${phone ? "alt" : ""}`} onClick={() => setPrinting(e.id)}>Report cards</button>}</>;
+  if (phone && chosen) return <MarkSheet key={chosen} id={chosen} me={me} onClose={() => setChosen(null)} />;
   return (
     <>
       <h2>Exams and results</h2>
-      <div className="card"><div className="wrap"><table><tbody>
+      {phone && data.map((e) => <div className="card exam" key={e.id}><div className="row between"><b>{e.name}</b>{state(e)}</div>
+        <div className="mut">Class {classOf(e)} · {nice(e.date)}{!me.can.academics && <> · {type(e)}</>}</div>{me.can.academics && type(e)}
+        <div className="row">{buttons(e)}</div></div>)}
+      {phone && !data.length && <div className="card"><p className="mut">No exams yet.</p></div>}
+      {!phone && <div className="card"><div className="wrap"><table><tbody>
         <tr><th>Exam</th><th>Type</th><th>Class</th><th>Date</th><th>Results</th><th></th></tr>
-        {data.map((e) => <tr key={e.id}><td>{e.name}</td><td>{me.can.academics
-          ? <select aria-label={`Type of ${e.name}, class ${classOf(e)}`} value={e.kind} onChange={async (ev) => { await api(`/exams/${e.id}/kind`, { method: "PUT", body: { kind: ev.target.value } }); await reload(); }}>
-            <option value="">Choose type</option>{KINDS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          : KINDS.find(([k]) => k === e.kind)?.[1] || "-"}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{e.published_at ? <span className="tag">Published</span> : <span className="tag amb">Draft</span>}</td>
-          <td className="acts"><button className="btn sm alt" onClick={() => setChosen(e.id)}>Marks</button>{" "}<button className="btn sm alt" onClick={() => setAnalysis(e.id)}>Analysis</button>{" "}<button className="btn sm alt" onClick={() => setSheet(e.id)}>Date sheet</button>{" "}
-            {e.scheduled > 0 && <><button className="btn sm alt" onClick={() => setTickets(e.id)}>Hall tickets</button>{" "}</>}{e.published_at && <button className="btn sm" onClick={() => setPrinting(e.id)}>Report cards</button>}</td></tr>)}
-      </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>
+        {data.map((e) => <tr key={e.id}><td>{e.name}</td><td>{type(e)}</td><td>{classOf(e)}</td><td>{nice(e.date)}</td><td>{state(e)}</td><td className="acts">{buttons(e)}</td></tr>)}
+      </tbody></table></div>{!data.length && <p className="mut">No exams yet.</p>}</div>}
       {analysis && <ExamAnalysis id={analysis} onClose={() => setAnalysis(null)} />}
       {sheet && <DateSheet id={sheet} me={me} onClose={() => setSheet(null)} onSaved={reload} />}
       {tickets && <HallTickets id={tickets} onClose={() => setTickets(null)} />}

@@ -25,7 +25,7 @@ import { Automations } from "./automations.jsx";
 import { Channels } from "./channels.jsx";
 import { Schools, Problems, TeamLog } from "./platform.jsx";
 import { CollectFee } from "./collect.jsx";
-import { Shell, HELP, useTheme } from "./shell.jsx";
+import { Shell, More, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
 /* Lets a phone put the app on its home screen with its own icon. Parents and staff get their own, each opening on its own sign-in. */
@@ -34,11 +34,11 @@ import { PasswordForm } from "./password.jsx";
   const add = (rel, href) => document.head.appendChild(Object.assign(document.createElement("link"), { rel, href: import.meta.env.BASE_URL + href }));
   add("manifest", parent ? "parent.webmanifest" : "staff.webmanifest");
   add("apple-touch-icon", "icon-192.png");
-  document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color", content: "#0f1e45" }));
+  document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color", content: "#ffffff" }));
 }
 
 const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, Events, Assistant, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
-const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, Events, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave };
+const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, Events, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave, More };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
 const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Assistant: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
 
@@ -64,7 +64,7 @@ function SignIn({ onDone, team }) {
     <div className="auth">
     <div className="hero"><Logo /><h1>Run your school from one place.</h1>
       <ul><li>Admissions, attendance and leave</li><li>Fees, receipts and reminders</li><li>Homework, exams and parent access</li></ul></div>
-    <div className="narrow"><h2>School247</h2><div className="card">
+    <div className="narrow signin"><div className="row"><span className="phoneonly"><Logo /></span><h2>School247</h2></div><div className="card">
       <h3>{creating ? "Register your school" : "Sign in"}</h3>
       <Form key={String(creating)} reset={false} button={creating ? "Create account" : "Sign in"} onSubmit={async (f) => { await api(creating ? "/signup" : "/login", { method: "POST", body: f }); await onDone(); }}>
         {creating && <><Field label="School name" name="school" required /><Field label="Your name" name="name" required /></>}
@@ -104,7 +104,7 @@ function App({ team }) {
   const current = names.includes(page) ? page : names[0];
   const Page = pages[current];
   const leave = async () => { await api("/platform/support/exit", { method: "POST" }); await load(); go("Schools"); };
-  return <Shell me={me} names={names} current={current} go={go} onSignOut={signOut} onLeave={leave}><div className="page" style={HELP[current] ? { "--help": JSON.stringify(HELP[current]) } : undefined}><Page key={current} me={me} sub={sub} go={go} onChange={load} /></div></Shell>;
+  return <Shell me={me} names={names} current={current} sub={page === current ? sub : ""} go={go} onSignOut={signOut} onLeave={leave}><div className="page" style={HELP[current] ? { "--help": JSON.stringify(HELP[current]) } : undefined}><Page key={current} me={me} sub={sub} go={go} onChange={load} names={names} onSignOut={signOut} /></div></Shell>;
 }
 
 /* Public: the admission enquiry form. */

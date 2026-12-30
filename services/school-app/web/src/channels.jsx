@@ -1,7 +1,7 @@
 /* Where the school connects its own WhatsApp Business, SMS and email. Keys are typed here once and never shown again. */
 import { useEffect, useRef, useState } from "react";
 import { api, useLoad, useAction, Form, Field, Loading, Usage } from "./lib.jsx";
-import { Icon } from "./shell.jsx";
+import { Icon } from "./icons.jsx";
 
 const KINDS = [["reminder", "Late fee reminder"], ["due_soon", "Fee due soon"], ["receipt", "Fee receipt"], ["absent", "Absent today"], ["notice", "School notice"], ["enquiry", "Admission enquiry"], ["nudge", "Nudge to staff"], ["summary", "Weekly summary"]];
 const INFO = {

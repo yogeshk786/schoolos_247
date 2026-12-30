@@ -1,7 +1,8 @@
 /* The first screen: what do you want to do, and what is waiting. Written for someone who does not use computers much. */
-import { useLoad, Loading, rs, classOf, byClass } from "./lib.jsx";
+import { useLoad, usePhone, Loading, rs, classOf, byClass } from "./lib.jsx";
 import { Ask, Today, Todo, marksText } from "./assistant.jsx";
-import { Icon } from "./shell.jsx";
+import { Go, Block, Shortcuts, DayStrip, nextDay, useTime } from "./phone.jsx";
+import { Icon } from "./icons.jsx";
 
 const Tile = ({ icon, title, text, onClick }) => (
   <button className="card action" onClick={onClick}><Icon name={icon} /><span><b>{title}</b><span className="mut">{text}</span></span></button>
@@ -9,7 +10,7 @@ const Tile = ({ icon, title, text, onClick }) => (
 /* The top of the home screen: the day, the school and a plain greeting. */
 const Welcome = ({ me }) => (
   <section className="welcome">
-    <div className="eyebrow">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })} · {me.school.name}</div>
+    <div className="eyebrow wide">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}  · {me.school.name}</div>
     <h1>{hello()}, {me.user.name.split(" ")[0]}</h1>
   </section>
 );
@@ -29,7 +30,39 @@ const Progress = ({ title, lines }) => {
 const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
 const students = (n) => `${n} student${n === 1 ? "" : "s"}`;
 
+/* The teacher's own classes: the ones today, or on the next school day once today's are over. */
+function MyDay({ me, go }) {
+  const time = useTime();
+  const week = useLoad("/timetable/mine").data;
+  const events = useLoad("/events").data;
+  if (!week || !events) return null;
+  const closed = (date) => events.some((e) => e.kind === "Holiday" && !e.audience && e.starts_on <= date && date <= e.ends_on);
+  const day = nextDay({ ...week, today: me.today, time, closed });
+  return day && <Block title={`Your classes ${day.name}`} more="Whole week" onMore={() => go("Timetable")}><DayStrip day={day} text={(c) => ({ top: `Class ${classOf(c)}`, sub: c.subject })} /></Block>;
+}
+
+/* The teacher's home on a phone. The same facts as on a computer, as rows to press. */
+function TeacherPhone({ me, go, classes, asked, pending }) {
+  const waiting = classes.filter((x) => !x.taken).length + pending.length + (asked > 0);
+  return (
+    <>
+      <Welcome me={me} />
+      <MyDay me={me} go={go} />
+      <Block title={waiting ? "To do" : "All done for today"}>
+        <div className="card list">
+          {classes.map((x) => <Go key={x.c} icon={x.taken ? "check" : "Attendance"} tone={x.taken ? "ok" : "amb"} title={`Class ${x.c} attendance`} sub={x.taken ? "Taken today" : `${students(x.size)}, not taken yet`} onClick={() => go("Attendance", x.c)} />)}
+          {asked > 0 && <Go icon="Parent messages" tone="amb" title={asked === 1 ? "A parent is waiting" : `${asked} parents are waiting`} sub="They wrote from the parent app" onClick={() => go("Parent messages")} />}
+          {pending.map((e) => <Go key={e.id} icon="Exams" tone="amb" title={`${e.name}, Class ${classOf(e)}`} sub={`${e.missing} mark${e.missing === 1 ? "" : "s"} still to enter`} onClick={() => go("Exams", String(e.id))} />)}
+          {!classes.length && <p className="mut">No class is given to you yet. Ask the school office to add your class.</p>}
+        </div>
+      </Block>
+      <Shortcuts go={go} items={[{ page: "Exams", label: "Marks" }, { page: "My classes", label: "Students" }, { page: "Timetable" }, { page: "Leave", label: "Leave" }, { page: "Events" }, { page: "Syllabus" }, { page: "Online tests", label: "Tests" }, { page: "My leave", label: "My leave" }].filter((x) => x.page !== "My leave" || me.can.employee)} />
+    </>
+  );
+}
+
 function TeacherHome({ me, go }) {
+  const phone = usePhone();
   const list = useLoad("/students");
   const marks = useLoad(`/attendance?view=full&date=${me.today}`);
   const exams = useLoad("/exams/pending");
@@ -42,6 +75,7 @@ function TeacherHome({ me, go }) {
   });
   const pending = exams.data?.filter((e) => e.missing) || [];
   const asked = talk.data?.count || 0;
+  if (phone) return <TeacherPhone me={me} go={go} classes={classes} asked={asked} pending={pending} />;
   const waiting = classes.filter((x) => !x.taken).length + pending.length + (asked > 0);
   return (
     <>

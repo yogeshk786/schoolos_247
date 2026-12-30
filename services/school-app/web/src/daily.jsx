@@ -1,7 +1,8 @@
 /* Daily operations: admissions, attendance, leave, notices and fee reports. */
 import { ClassField, SectionField, ClassesField } from "./pick.jsx";
 import { useState } from "react";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, rs, nice, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
+import { api, useLoad, useAction, useDraft, usePhone, Form, Field, Modal, Loading, rs, nice, byClass, classOf, Files, FileField, attach } from "./lib.jsx";
+import { Pills } from "./phone.jsx";
 import { Approval } from "./fees.jsx";
 import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 
@@ -165,7 +166,8 @@ function MarkAttendance({ me, tabs, start }) {
   const students = useLoad("/students?view=names");
   const marks = useLoad(`/attendance?view=full&date=${day}`);
   const [cls, setCls] = useState("");
-  const [changes, setChanges] = useState({});
+  const [changes, setChanges] = useDraft(`attendance ${me.user.id} ${day}`);
+  const phone = usePhone();
   const [reason, setReason] = useState("");
   const [tell, setTell] = useState(null);
   const { run, busy, notice } = useAction();
@@ -178,33 +180,36 @@ function MarkAttendance({ me, tabs, start }) {
   const saved = Object.fromEntries(marks.data.marks.map((m) => [m.student_id, m.status]));
   const mark = (id) => changes[id] ?? saved[id] ?? (marks.data.onLeave.includes(id) ? "excused" : "present");
   const correcting = group.some((s) => saved[s.id] && mark(s.id) !== saved[s.id]);
-  const done = group.length > 0 && group.every((s) => saved[s.id]);
+  const taken = (c) => { const all = active.filter((s) => classOf(s) === c); return all.length > 0 && all.every((s) => saved[s.id]); };
+  const done = taken(current);
+  const next = done && !correcting && teacher && classes.find((c) => !taken(c));
+  const count = (...kinds) => group.filter((s) => kinds.includes(mark(s.id))).length;
   return (
     <>
       <h2>Attendance · {nice(day)}</h2>
       {tabs}
-      <div className="card">
-        {!teacher && <label>Date<input type="date" value={day} max={me.today} onChange={(e) => { if (e.target.value) { setDay(e.target.value); setChanges({}); } }} /></label>}
-        {classes.length > 6
+      <div className="card marks">
+        {!teacher && <label>Date<input type="date" value={day} max={me.today} onChange={(e) => { if (e.target.value) setDay(e.target.value); }} /></label>}
+        {phone && classes.length <= 6 ? <Pills label="Class" value={current} onPick={setCls} items={classes.map((c) => [c, `Class ${c}`, taken(c) && <span className="hide"> taken</span>])} /> : classes.length > 6
           ? <label>Class<select value={current} onChange={(e) => setCls(e.target.value)}>{classes.map((c) => <option key={c} value={c}>Class {c}</option>)}</select></label>
           : <div className="row">{classes.map((c) => <button key={c} className={`btn sm ${c === current ? "" : "alt"}`} onClick={() => setCls(c)}>Class {c}</button>)}</div>}
         {!classes.length && <p className="mut">No students to mark yet.</p>}
-        <p className="mut">{done ? "Already saved. Changing a mark needs a reason." : "Everyone starts as present. Change only the others."}</p>
+        <p className="mut">{done ? "Already saved. Changing a mark needs a reason." : "Everyone starts as present. Change only the others."}{phone && " P is present, A absent, L late, E excused."}</p>
         {group.map((s) => <div className="row between item" key={s.id}><span><b>{s.name}</b>{marks.data.onLeave.includes(s.id) && <span className="tag amb"> on leave</span>}</span>
           <span className="seg" role="group" aria-label={`Attendance for ${s.name}`}>{Object.entries(MARK).map(([k, v]) =>
-            <button type="button" key={k} className={mark(s.id) === k ? `on ${k}` : ""} aria-pressed={mark(s.id) === k} onClick={() => setChanges({ ...changes, [s.id]: k })}>{v}</button>)}</span></div>)}
+            <button type="button" key={k} className={mark(s.id) === k ? `on ${k}` : ""} aria-label={v} title={v} aria-pressed={mark(s.id) === k} onClick={() => setChanges({ ...changes, [s.id]: k })}>{phone ? v[0] : v}</button>)}</span></div>)}
         <div className="savebar">
-        {group.length > 0 && <p><b>{group.filter((s) => mark(s.id) === "present").length}</b> present · <b>{group.filter((s) => mark(s.id) === "absent").length}</b> absent · {group.length} in class</p>}
+        {group.length > 0 && <p><b>{count("present")}</b> present · <b>{count("absent")}</b> absent · {count("late", "excused") > 0 && <>{count("late", "excused")} late or excused{!phone && " · "}</>}{(!phone || !count("late", "excused")) && `${group.length} in class`}</p>}
         {correcting && <label>Why is it being changed?<input value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
         {notice}
         {group.length > 0 && <p><button className="btn" disabled={busy || (correcting && !reason.trim())} onClick={() => run(async () => {
           await api("/attendance", { method: "POST", body: { date: day, reason, records: Object.fromEntries(group.map((s) => [s.id, mark(s.id)])) } });
           await marks.reload();
-          setChanges({}); setReason("");
+          setChanges(Object.fromEntries(Object.entries(changes).filter(([id]) => !group.some((s) => String(s.id) === id)))); setReason(""); // another class's marks, not saved yet, stay
           const absent = group.filter((s) => mark(s.id) === "absent").map((s) => s.id);
           if (absent.length && me.can.message && day === me.today) setTell(absent);
           return `Saved for Class ${current}. ${absent.length} absent.`;
-        })}>Save attendance</button></p>}
+        })}>Save attendance</button>{next && <button className="btn alt" onClick={() => { setCls(next); scrollTo(0, 0); }}>Next: Class {next}</button>}</p>}
         </div>
       </div>
       {tell && <Approval kind="absent" ids={tell} title="Tell parents of absent students" onClose={() => setTell(null)} />}
@@ -238,7 +243,7 @@ export function Leave({ me }) {
         <div>{r.by_parent && <span className="tag plain">From the parent app</span>} {nice(r.from_date)}{r.to_date !== r.from_date && ` to ${nice(r.to_date)}`} · {r.reason}</div>
         <Files list={r.files} />
         {r.decision_note && <div className="mut">{r.decision_note}{r.decided_by && ` · ${r.decided_by}`}</div>}
-        {(me.can.leave || teacher) && (r.status === "pending" || r.status === "clarify") && <div className="row">
+        {(me.can.leave || teacher) && (r.status === "pending" || r.status === "clarify") && <div className="row answer">
           <input aria-label="Note" placeholder="Note (needed to ask for details)" value={note[r.id] || ""} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />
           <button className="btn sm" disabled={busy} onClick={() => decide(r.id, "approved")}>Approve</button>
           <button className="btn sm alt" disabled={busy} onClick={() => decide(r.id, "rejected")}>Refuse</button>

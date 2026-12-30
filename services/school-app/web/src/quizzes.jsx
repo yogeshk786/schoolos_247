@@ -162,7 +162,7 @@ export function ChildTests({ child }) {
   if (sheet) return <Sitting sheet={sheet} path={`${base}/${sheet.id}`} onDone={(r) => { setSheet(null); setResult({ ...r, title: sheet.title }); reload(); }} />;
   if (result) return <Review r={result} onBack={() => setResult(null)} />;
   return (
-    <div className="card"><h3>Tests</h3>
+    <div className="card"><h3 className="again">Tests</h3>
       {notice}
       {data.map((z) => (
         <div className="row between item" key={z.id}>

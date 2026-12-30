@@ -3,7 +3,8 @@ import { Face } from "./performance.jsx";
 import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 import { useState } from "react";
 import { readSheet } from "read-excel-file/browser";
-import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, toPhoto } from "./lib.jsx";
+import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, toPhoto, usePhone } from "./lib.jsx";
+import { Pills } from "./phone.jsx";
 import { StudentAccount } from "./fees.jsx";
 
 const STUDENT_STATUS = [["active", "Studying here"], ["applicant", "Applicant"], ["transferred", "Transferred"], ["withdrawn", "Left"], ["alumni", "Passed out"]];
@@ -173,14 +174,30 @@ export function Students({ me, sub }) {
 
 export function MyClasses() {
   const { data, error } = useLoad("/students");
+  const phone = usePhone();
+  const [picked, setPicked] = useState("");
+  const [query, setQuery] = useState("");
   if (!data) return <Loading error={error} />;
   const classes = [...new Set(data.map(classOf))].sort(byClass);
+  if (!classes.length) return <><h2>My classes</h2><p className="mut">No class is assigned to you yet. Ask the school owner to add one.</p></>;
+  const current = classes.includes(picked) ? picked : classes[0];
+  // Looking for a name searches every class of this teacher, not only the one on the screen.
+  const words = query.trim().toLowerCase();
+  const found = data.filter((s) => (words ? `${s.name} ${s.enrolment_no}`.toLowerCase().includes(words) : classOf(s) === current));
+  const medical = (s) => s.medical && <div className="mut"><span className="tag amb">Medical</span> {s.medical}</div>;
+  if (phone) return (
+    <>
+      <input className="find" type="search" aria-label="Find a student" placeholder="Find a name or number" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {!words && classes.length > 1 && <Pills label="Class" value={current} onPick={setPicked} items={classes.map((c) => [c, `Class ${c}`])} />}
+      <div className="card list">{found.map((s) => <div className="go" key={s.id}><Face s={s} /><div className="go-text"><b>{s.name}</b><small>{[words && `Class ${classOf(s)}`, s.enrolment_no, s.parent].filter(Boolean).join(" · ")}</small>{medical(s)}</div></div>)}
+        {!found.length && <p className="mut">Nobody by that name in your classes.</p>}</div>
+    </>
+  );
   return (
     <>
       <h2>My classes</h2>
-      {!classes.length && <p className="mut">No class is assigned to you yet. Ask the school owner to add one.</p>}
       {classes.map((c) => <div className="card" key={c}><h3>Class {c}</h3><div className="wrap"><table><tbody>
-        {data.filter((s) => classOf(s) === c).map((s) => <tr key={s.id}><td><span className="named"><Face s={s} /><span><b>{s.name}</b>{s.enrolment_no && <small>{s.enrolment_no}</small>}{s.medical && <div className="mut"><span className="tag amb">Medical</span> {s.medical}</div>}</span></span></td><td>{s.parent}</td></tr>)}
+        {data.filter((s) => classOf(s) === c).map((s) => <tr key={s.id}><td><span className="named"><Face s={s} /><span><b>{s.name}</b>{s.enrolment_no && <small>{s.enrolment_no}</small>}{medical(s)}</span></span></td><td>{s.parent}</td></tr>)}
       </tbody></table></div></div>)}
     </>
   );

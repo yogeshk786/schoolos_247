@@ -1,6 +1,6 @@
 /* Rules the school switches on. Each one says when it runs and what it does, and shows its last result. */
 import { api, useLoad, useAction, Loading, Usage } from "./lib.jsx";
-import { Icon } from "./shell.jsx";
+import { Icon } from "./icons.jsx";
 
 const when = (iso) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 

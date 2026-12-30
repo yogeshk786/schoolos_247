@@ -4,7 +4,7 @@
  */
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, nice } from "./lib.jsx";
-import { Icon } from "./shell.jsx";
+import { Icon } from "./icons.jsx";
 
 const num = (n) => Number(n).toLocaleString("en-IN");
 const many = (n, one, more = one + "s") => `${num(n)} ${n === 1 ? one : more}`;

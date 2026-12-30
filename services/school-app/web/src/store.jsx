@@ -188,7 +188,7 @@ export function ChildStore({ child, onOrdered }) {
   const total = totalOf(d.products, picked);
   return (
     <>
-      <div className="card"><h3>School store</h3>
+      <div className="card"><h3 className="again">School store</h3>
         {!d.products.length && <p className="mut">The school has nothing on sale for this class at the moment.</p>}
         <Basket products={d.products} picked={picked} setPicked={setPicked} />
         {d.products.length > 0 && <>

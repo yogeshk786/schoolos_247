@@ -2,7 +2,7 @@
 import { ClassesField } from "./pick.jsx";
 import { useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading } from "./lib.jsx";
-import { initials } from "./shell.jsx";
+import { initials } from "./icons.jsx";
 import { StaffAttendance, StaffLeave } from "./staffwork.jsx";
 
 export const ROLE = { owner: "Owner", principal: "Principal", staff: "Office staff", teacher: "Teacher" };

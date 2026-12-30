@@ -1,14 +1,19 @@
 /* The syllabus: the topics of each subject in order, the lesson plan for each, and which sections have been taught it. */
 import { SubjectField } from "./pick.jsx";
-import { useState } from "react";
-import { api, useLoad, useAction, Form, Field, Modal, Loading, classOf } from "./lib.jsx";
+import { useRef, useState } from "react";
+import { api, useLoad, useAction, usePhone, Form, Field, Modal, Loading, classOf } from "./lib.jsx";
+import { Go } from "./phone.jsx";
 
 const monthName = (m) => (m ? new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : "");
 const share = (done, total) => (total ? Math.round((done / total) * 100) : 0);
 
 /* Every class and subject at a glance. Pressing a row opens it below. */
 function Coverage({ rows, onOpen }) {
+  const phone = usePhone();
   if (!rows.length) return null;
+  const how = (r) => (r.late > 0 ? <span className="tag amb">{r.late} behind the plan</span> : r.done === r.total ? <span className="tag">Finished</span> : <span className="tag plain">On plan</span>);
+  if (phone) return <div className="card list">{rows.map((r) => <Go key={`${r.cls}|${r.section}|${r.subject}`} title={`Class ${classOf(r)} · ${r.subject}`} end={how(r)} onClick={() => onOpen(r.cls, r.subject)}
+    sub={<>{r.done} of {r.total} topics<span className="bar" role="img" aria-label={`${share(r.done, r.total)}% taught`}><i style={{ width: `${share(r.done, r.total)}%` }} /></span></>} />)}</div>;
   return (
     <div className="card"><h3>How far each class has got</h3>
       <div className="wrap"><table className="cards"><tbody>
@@ -17,7 +22,7 @@ function Coverage({ rows, onOpen }) {
           <tr key={`${r.cls}|${r.section}|${r.subject}`}>
             <td><b>Class {classOf(r)}</b></td><td data-label="Subject">{r.subject}</td>
             <td data-label="Taught">{r.done} of {r.total} topics<div className="bar" role="img" aria-label={`${share(r.done, r.total)}% taught`}><i style={{ width: `${share(r.done, r.total)}%` }} /></div></td>
-            <td>{r.late > 0 ? <span className="tag amb">{r.late} behind the plan</span> : r.done === r.total ? <span className="tag">Finished</span> : <span className="tag plain">On plan</span>}</td>
+            <td>{how(r)}</td>
             <td><button className="btn sm alt" onClick={() => onOpen(r.cls, r.subject)}>Open</button></td>
           </tr>))}
       </tbody></table></div>
@@ -32,6 +37,7 @@ export function Syllabus() {
   const [subject, setSubject] = useState(null);
   const [plan, setPlan] = useState(null);
   const { run, busy, notice } = useAction();
+  const topics = useRef(null);
   const klass = cls || lists.data?.classes[0] || "";
   const about = subject ?? lists.data?.subjects[0] ?? "";
   const page = useLoad(klass && about ? `/syllabus?cls=${encodeURIComponent(klass)}&subject=${encodeURIComponent(about)}` : "/syllabus/classes");
@@ -44,8 +50,8 @@ export function Syllabus() {
   return (
     <>
       <h2>Syllabus</h2>
-      <Coverage rows={overview.data} onOpen={(c, s) => { setCls(c); setSubject(s); }} />
-      <div className="card">
+      <Coverage rows={overview.data} onOpen={(c, s) => { setCls(c); setSubject(s); topics.current.scrollIntoView({ behavior: "smooth" }); }} />
+      <div className="card topics" ref={topics}>
         <div className="row filters">
           <select aria-label="Class" value={klass} onChange={(e) => setCls(e.target.value)}>{lists.data.classes.map((c) => <option key={c} value={c}>Class {c}</option>)}</select>
           <SubjectField quiet name="" value={about} onPick={setSubject} />
