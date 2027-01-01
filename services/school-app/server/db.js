@@ -257,6 +257,14 @@ CREATE TABLE IF NOT EXISTS info_desk (
 /* How many questions it answered each day. who is a guardian, or 0 for the school itself. The questions are not kept. */
 CREATE TABLE IF NOT EXISTS info_usage (
   school_id INTEGER NOT NULL REFERENCES schools(id), day TEXT NOT NULL, who INTEGER NOT NULL DEFAULT 0, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (school_id, day, who));
+/* Uploads from the school's ERP: each one, and for fees what the file last said about each child and how much they had paid here by then. */
+CREATE TABLE IF NOT EXISTS erp_uploads (
+  id SERIAL PRIMARY KEY, school_id INTEGER NOT NULL REFERENCES schools(id), user_id INTEGER REFERENCES users(id), kind TEXT NOT NULL, file TEXT NOT NULL DEFAULT '',
+  said TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS erp_uploads_school ON erp_uploads (school_id, id);
+CREATE TABLE IF NOT EXISTS erp_fees (
+  student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE, school_id INTEGER NOT NULL REFERENCES schools(id), pending INTEGER NOT NULL,
+  paid INTEGER NOT NULL DEFAULT 0, waived INTEGER NOT NULL DEFAULT 0, at TIMESTAMPTZ NOT NULL DEFAULT now());
 /* Which parent has opened which notice. */
 CREATE TABLE IF NOT EXISTS notice_reads (
   notice_id INTEGER NOT NULL REFERENCES notices(id) ON DELETE CASCADE, guardian_id INTEGER NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
@@ -428,7 +436,7 @@ const TABLE_NAMES = ["schools", "users", "sessions", "students", "fee_plans", "d
   "parent_accounts", "parent_sessions", "homework", "exams", "exam_subjects", "marks", "notifications", "subject_teachers", "automations", "automation_runs", "optouts", "channels",
   "platform_events", "request_log", "request_stats", "platform_notes", "files", "notice_reads", "routes", "certificates", "live_versions",
   "periods", "timetable", "topics", "topic_done", "staff_attendance", "staff_leave", "payroll", "expenses", "budgets", "threads", "thread_messages", "quizzes", "quiz_questions", "quiz_attempts", "vendors", "products", "orders", "order_lines",
-  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats", "school_events", "info_desk", "info_usage", "setup_done"];
+  "enrolment_counters", "exam_rooms", "seating_plans", "seating_exams", "seating_plan_rooms", "seating_seats", "school_events", "info_desk", "info_usage", "erp_uploads", "erp_fees", "setup_done"];
 
 const TABLE_REF = new RegExp(`\\b(FROM|JOIN|INTO|UPDATE) (${TABLE_NAMES.join("|")})\\b`, "g");
 export const qualify = (sql) => sql.replace(TABLE_REF, `$1 ${SCHEMA}.$2`);

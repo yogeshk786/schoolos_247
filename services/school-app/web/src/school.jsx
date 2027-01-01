@@ -2,7 +2,7 @@ import { ClassAndSection } from "./pick.jsx";
 import { Face } from "./performance.jsx";
 import { FeesToCharge, feesIn, chargedText } from "./charge.jsx";
 import { useState } from "react";
-import { readSheet } from "read-excel-file/browser";
+import { readFile } from "./sheet.js";
 import { api, useLoad, useAction, useShown, Form, Field, Modal, Loading, rs, nice, byClass, classOf, waLink, toPhoto, usePhone } from "./lib.jsx";
 import { Pills } from "./phone.jsx";
 import { StudentAccount } from "./fees.jsx";
@@ -49,20 +49,30 @@ const COLUMNS = { name: /^(?!.*(phone|mobile|whatsapp|contact))(student|name)/i,
   phone: /(phone|mobile|whatsapp|contact)/i, email: /e-?mail/i, dob: /^(dob|date of birth)/i, admitted_on: /(admission date|date of admission|admitted on)/i, admission_no: /^(admission|adm)(?!.*date)/i, discount_percent: /discount/i, medical: /(medical|allerg|health)/i,
   opening_due: /(pending|balance|due amount|outstanding)/i, due_date: /^due ?date/i };
 
-/* Matches spreadsheet columns by their headings, in any order. */
-export function toRows(table) {
-  const [head = [], ...rest] = table.filter((r) => r.some((c) => c !== null && String(c).trim() !== ""));
+const columnsOf = (row) => {
   const at = {};
-  head.forEach((h, i) => {
+  row.forEach((h, i) => {
     const key = Object.keys(COLUMNS).find((k) => !(k in at) && COLUMNS[k].test(String(h ?? "").trim()));
     if (key) at[key] = i;
   });
-  const missing = ["name", "cls", "parent"].filter((k) => !(k in at));
-  if (missing.length) throw new Error("The first row needs headings: Student name, Class, Parent name.");
-  return rest.map((r) => Object.fromEntries(Object.entries(at).map(([key, i]) => {
-    const v = r[i];
-    return [key, v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? "").trim()];
-  })));
+  return at;
+};
+/* Matches spreadsheet columns by their headings, in any order. The school's name and a title may stand above the headings.
+   lines holds the row number in the file for each student, so a problem can be found there. */
+function toRows(table) {
+  const top = table.slice(0, 30).findIndex((r) => ["name", "cls", "parent"].every((k) => k in columnsOf(r)));
+  if (top < 0) throw new Error("We could not find the headings. One row needs Student name, Class and Parent name.");
+  const at = columnsOf(table[top]);
+  const rows = [], lines = [];
+  table.forEach((r, n) => {
+    if (n <= top || !r.some((c) => String(c ?? "").trim())) return;
+    const row = Object.fromEntries(Object.entries(at).map(([key, i]) => [key, String(r[i] ?? "").trim()]));
+    // "5-A" in one column is class 5, section A.
+    const both = !("section" in at) && /^(?:class\s+)?(.+?)\s*[-/ ]\s*([A-Z])$/i.exec(row.cls);
+    if (both) { row.cls = both[1]; row.section = both[2].toUpperCase(); }
+    rows.push(row); lines.push(n + 1);
+  });
+  return { rows, lines };
 }
 
 /* Nothing is written until the preview has been seen and confirmed. */
@@ -70,21 +80,24 @@ function Import({ onDone }) {
   const { run, busy, notice } = useAction();
   const [paste, setPaste] = useState("");
   const [preview, setPreview] = useState(null);
-  const check = async (table) => {
-    const rows = toRows(table);
-    setPreview({ rows, ...(await api("/students/import", { method: "POST", body: { rows, dryRun: true } })) });
+  const check = async (table, file = "") => {
+    const { rows, lines } = toRows(table);
+    setPreview({ rows, file, line: (n) => lines[n - 1] ?? n, ...(await api("/students/import", { method: "POST", body: { rows, dryRun: true } })) });
   };
   return (
     <div>
-      <p className="mut">Headings in the first row: Student name, Class, Parent name. Optional: Section, Phone, Emergency phone, Date of birth (YYYY-MM-DD), Admission no, Admission date, Discount, Medical notes, Pending fee, Due date.</p>
-      <label>Excel file (.xlsx)<input type="file" accept=".xlsx" disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; if (file) { setPreview(null); run(async () => check(await readSheet(file))); } }} /></label>
+      <p className="mut">The file needs the headings Student name, Class and Parent name. Optional: Section, Phone, Emergency phone, Date of birth, Admission no, Admission date, Discount, Medical notes, Pending fee, Due date.</p>
+      <p className="mut">Pending fee is used only the first time a student has one. To refresh fees later, use ERP upload.</p>
+      <label>Excel or CSV file<input type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.htm,.html" disabled={busy} onChange={(e) => { const file = e.target.files[0]; e.target.value = ""; if (file) { setPreview(null); run(async () => { const sheets = await readFile(file); await check(sheets.reduce((a, s) => (s.table.length > a.table.length ? s : a)).table, file.name); }); } }} /></label>
       <label>Or copy the cells in Excel and paste them here<textarea rows="4" value={paste} onChange={(e) => { setPaste(e.target.value); setPreview(null); }} /></label>
       <button className="btn alt" disabled={busy || !paste.trim()} onClick={() => run(() => check(paste.trim().split("\n").map((l) => l.split(l.includes("\t") ? "\t" : ","))))}>Check pasted rows</button>
       {preview && (
-        <div className="card">
+        <div className="card imported">
+          {preview.file && <div className="mut">{preview.file}</div>}
           <b>{preview.add} to add, {preview.update} to update, {preview.errors.length} with problems.</b>
-          {preview.errors.slice(0, 20).map((e) => <div className="err" key={e.row}>Row {e.row}: {e.message}</div>)}
-          <div className="wrap"><table><tbody>{preview.sample.map((r) => <tr key={r.row}><td>Row {r.row}</td><td>{r.name}</td><td>{classOf(r)}</td><td>{r.parent}</td><td>{r.action}</td></tr>)}</tbody></table></div>
+          {preview.renamed?.length > 0 && <p className="mut">Class names in the file were matched to yours: {preview.renamed.map(([from, to]) => `${from} is ${to}`).join(", ")}.</p>}
+          {preview.errors.slice(0, 20).map((e) => <div className="err" key={e.row}>Row {preview.line(e.row)}: {e.message.replace(/ as row (\d+)/, (_, n) => ` as row ${preview.line(Number(n))}`)}</div>)}
+          <div className="wrap"><table><tbody>{preview.sample.map((r) => <tr key={r.row}><td>Row {preview.line(r.row)}</td><td>{r.name}</td><td>{classOf(r)}</td><td>{r.parent}</td><td>{r.action}</td></tr>)}</tbody></table></div>
           {preview.errors.length ? <p className="mut">Correct these rows and check again. Nothing has been imported.</p>
             : <button className="btn" disabled={busy} onClick={() => run(async () => {
               const r = await api("/students/import", { method: "POST", body: { rows: preview.rows } });
@@ -123,7 +136,7 @@ export function Students({ me, sub }) {
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(sub === "add");
   const [added, setAdded] = useState(0); // a fresh form for the next student
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(sub === "import");
   // Filters narrow the list; the search box then looks inside what is left.
   const [filter, setFilter] = useState(NO_FILTER);
   const all = data || [];
@@ -166,7 +179,7 @@ export function Students({ me, sub }) {
         <EditStudent key={edit.id} s={edit} me={me} onDone={reload} /></Modal>}
       {adding && <Modal title="Add a student" onClose={stopAdding}>
         <Form button="Add student" onSubmit={async (f) => { const file = f.photo?.size ? await toPhoto(f.photo) : null; const made = await api("/students", { method: "POST", body: studentBody(f) }); if (file) await api(`/students/${made.id}/photo`, { method: "POST", body: { file } }); await reload(); setAdded((n) => n + 1); return `Added.${made.enrolment_no ? ` The enrolment number is ${made.enrolment_no}.` : ""}${chargedText(made.fees)}`; }}><StudentFields key={added} me={me} /></Form></Modal>}
-      {importing && <Modal title="Import from Excel" onClose={() => setImporting(false)}><Import onDone={reload} /></Modal>}
+      {importing && <Modal title="Import from Excel" onClose={() => { setImporting(false); if (sub === "import") history.replaceState(null, "", "#/Students"); }}><Import onDone={reload} /></Modal>}
       {open && <StudentAccount id={open} me={me} onClose={() => { setOpen(null); history.replaceState(null, "", "#/Students"); reload(); }} />}
     </>
   );
@@ -243,7 +256,7 @@ export function Messages({ me }) {
   );
 }
 
-export const ACTIONS = { "student.created": "Added a student", "student.updated": "Changed a student", "students.imported": "Imported students", "guardian.added": "Added a guardian",
+export const ACTIONS = { "student.created": "Added a student", "student.updated": "Changed a student", "students.imported": "Imported students", "erp.fees": "Updated fees from the ERP file", "erp.attendance": "Brought in attendance from the ERP file", "erp.marks": "Brought in marks from the ERP file", "guardian.added": "Added a guardian",
   "guardian.verified": "Checked a guardian", "attendance.saved": "Saved attendance", "payment.recorded": "Recorded a payment", "payment.cancelled": "Cancelled a receipt",
   "messages.approved": "Approved messages", "fee.saved": "Saved a fee", "fee.removed": "Removed a fee", "fee.billed": "Billed a fee", "enquiry.updated": "Updated an enquiry",
   "school.updated": "Changed school details", "class.added": "Added a class", "user.added": "Added a login", "user.removed": "Removed a login",

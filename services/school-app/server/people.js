@@ -3,6 +3,7 @@ import { ApiError, bad, text, whole, oneOf, date, phone, token, today, hashPassw
 import { ROLES, can, teaches, audit } from "./access.js";
 import { SCHEMA } from "./db.js";
 import { chargeStudent, lockSchool } from "./charging.js";
+import { ownClass } from "./sheet.js";
 
 export const STUDENT_STATUSES = ["applicant", "active", "transferred", "withdrawn", "alumni"];
 const FIELDS = ["name", "cls", "section", "parent", "phone", "admission_no", "discount_percent", "emergency_phone", "dob", "status", "email", "medical", "admitted_on"];
@@ -174,6 +175,9 @@ export function peopleRoutes(api, { db, accounts }) {
     if (!Array.isArray(rows) || !rows.length || rows.length > 3000) throw bad("Send between 1 and 3000 rows.");
     const errors = [];
     const seen = new Map();
+    // The file may write a class another way. "V" goes into the school's class 5, and does not make a second one beside it.
+    const own = ownClass([...new Set((await db.query("SELECT cls FROM classes WHERE school_id=$1 UNION SELECT cls FROM students WHERE school_id=$1 AND active", [req.user.school_id])).map((c) => c.cls))]);
+    const renamed = new Map();
     const parsed = rows.map((r, i) => {
       try {
         // Empty cells mean "no change" for a student who is already there.
@@ -182,6 +186,13 @@ export function peopleRoutes(api, { db, accounts }) {
         if (filled.admitted_on) filled.admitted_on = indianDate(filled.admitted_on);
         if (filled.due_date) filled.due_date = indianDate(filled.due_date);
         if (filled.opening_due !== undefined) filled.opening_due = plainAmount(filled.opening_due);
+        const said = className(filled.cls);
+        const at = own(said, sectionName(filled.section));
+        if (at) {
+          if (at.cls.toLowerCase() !== said.toLowerCase()) renamed.set(said, at.section && !filled.section ? `${at.cls}-${at.section}` : at.cls);
+          filled.cls = at.cls;
+          if (at.section) filled.section = at.section;
+        }
         const fields = studentFields(filled);
         const opening = filled.opening_due === undefined ? 0 : whole(filled.opening_due, "Pending fee");
         const due = filled.due_date ? date(filled.due_date, "Due date") : today();
@@ -204,7 +215,7 @@ export function peopleRoutes(api, { db, accounts }) {
     if (req.body.dryRun) {
       const planned = await plan(db.query);
       return res.json({
-        add: planned.filter((p) => !p.existing).length, update: planned.filter((p) => p.existing).length, errors,
+        add: planned.filter((p) => !p.existing).length, update: planned.filter((p) => p.existing).length, errors, renamed: [...renamed].slice(0, 20),
         sample: planned.slice(0, 10).map((p) => ({ row: p.row, name: p.fields.name, cls: p.fields.cls, section: p.fields.section, parent: p.fields.parent, action: p.existing ? "update" : "add" })),
       });
     }

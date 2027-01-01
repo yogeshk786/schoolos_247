@@ -137,6 +137,18 @@ Parents ask "when is the maths exam?" or "is there a holiday this month?", in En
 - **Limits**: 30 questions a day for one parent and `INFO_DAILY_LIMIT` (default 300) for one school. Questions are counted, not kept. It uses the same AI key as Ask.
 - **Phone**: `POST /api/portal/phone/info` gives a voice service (one that answers calls, such as Sarvam Voice Agents) the same dates during a call. It signs in with a key the owner makes on the Assistant page (`Authorization: Bearer …`) and sends `{ "class_name": "5-A" }`. Only the key's fingerprint is stored. The page also has the instructions to paste into the voice service. The voice service, its account and its phone number are not part of this app. Without a class it gives the dates of the whole school: the voice service asks once, as the call starts, and keeps them in a variable called `school_dates`, so no answer waits for a lookup. The Assistant page has the greeting, the instructions and the command to paste, and the steps in order.
 
+### Upload from the school's ERP
+
+The ERP stays. The school drops in the Excel file it makes, and fees, attendance and marks refresh here (`server/erp.js`, `erp.jsx`).
+
+- **Reading the file** (`web/src/sheet.js`, `server/sheet.js`): .xlsx, .csv, Excel 2003 XML, and web pages saved as .xls. The heading row is found under title rows, classes such as "V-A" are understood, and total rows are skipped. A real old .xls, a PDF or a file with a password is refused with a message that says what to do.
+- **Check, then save**: `POST /erp/check` changes nothing. It shows what will change, asks about anything unclear (a child missing from the fee file, what "L" means) and lists every row left out and why. `POST /erp/save` works everything out again inside one transaction.
+- **Fees**: the balance in the file becomes the balance here. Receipts made in the ERP are not brought in, so "collected" counts only money taken here.
+- **Marks**: go into an exam that exists or a new one. Parents see nothing until the results are published.
+- **Who**: attendance and marks: the owner and the principal. Fees: the owner only. The file itself is not kept, only its name, the date and what was saved (`erp_uploads`).
+- **New students** come in through Students, Import from Excel, with the same file reader. "V" goes into the school's class 5 instead of making a second class, and the preview says so.
+- **Not automatic**: someone downloads the file from the ERP and drops it in.
+
 ### Charging fees to students
 
 - **Who a fee is for** (`server/charging.js`): a class, or one section of it. A section's fee takes the place of the class's fee of the same name.

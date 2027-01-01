@@ -25,6 +25,7 @@ import { Automations } from "./automations.jsx";
 import { Channels } from "./channels.jsx";
 import { Schools, Problems, TeamLog } from "./platform.jsx";
 import { CollectFee } from "./collect.jsx";
+import { ErpUpload } from "./erp.jsx";
 import { Shell, More, HELP, useTheme } from "./shell.jsx";
 import { PasswordForm } from "./password.jsx";
 
@@ -37,10 +38,10 @@ import { PasswordForm } from "./password.jsx";
   document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color", content: "#ffffff" }));
 }
 
-const PAGES = { Home, Automations, "Collect fee": CollectFee, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, Events, Assistant, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
+const PAGES = { Home, Automations, "Collect fee": CollectFee, "ERP upload": ErpUpload, Dashboard, Analytics, Students, Staff, "My leave": MyLeave, Admissions, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, "Fee structure": FeeStructure, "Pending fees": Dues, Store, Expenses, Payroll, Reports, Notices, Events, Assistant, "Parent messages": ParentMessages, Messages, Channels, Activity, Settings, Schools, Problems, "Team log": TeamLog };
 const TEACHER_PAGES = { Home, Attendance, Leave, Homework, Timetable, Syllabus, Exams, Seating, "Online tests": OnlineTests, Events, "Parent messages": ParentMessages, "My classes": MyClasses, "My leave": MyLeave, More };
 /* Pages that need a permission. The server checks it too; this only hides what would be refused. */
-const NEEDS = { Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Assistant: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
+const NEEDS = { "ERP upload": ["import"], Schools: ["platform"], Problems: ["platform"], "Team log": ["platform"], Channels: ["setup"], Automations: ["message"], Messages: ["message"], Assistant: ["message"], Activity: ["audit"], Settings: ["setup", "structure"], Staff: ["setup", "team"], "My leave": ["employee"], Expenses: ["expenses"], Payroll: ["setup"], Analytics: ["audit"], "Online tests": ["tests"], Store: ["store"] };
 
 function SignIn({ onDone, team }) {
   const [creating, setCreating] = useState(false);

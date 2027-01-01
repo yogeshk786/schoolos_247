@@ -594,3 +594,15 @@ button.desk{cursor:pointer}button.desk:hover .place{border-color:var(--g)}.desk.
 .offline{position:relative;z-index:3}
 }
 @media (max-width:600px){.phone .checks label{min-height:42px}}
+/* ERP upload */
+.erpkinds .tile{gap:4px;cursor:pointer}.erpkinds .tile.on{border-color:var(--g);background:var(--g2)}.erpkinds .tile small{color:var(--mut)}.erpkinds .tile .ico{color:var(--g)}
+.drop{display:flex;align-items:center;gap:14px;border:1.5px dashed color-mix(in srgb,var(--mut) 45%,var(--line));border-radius:var(--r);padding:20px;margin:10px 0;cursor:pointer;background:var(--bg)}
+.drop:hover,.drop.on,.drop:focus-within{border-color:var(--g);background:var(--g2)}.drop b,.drop small{display:block;overflow-wrap:anywhere}.drop small{color:var(--mut)}.drop .ico{flex:none;color:var(--g)}
+.erpask{border-top:1px solid var(--line);padding:14px 0 4px;margin-top:14px}.erpask p{margin:6px 0}.erpask .form{margin-top:8px}.erpask .row input{width:auto}label.short{max-width:280px}.erpask-all>p:first-child,.erpup>p:first-child{margin-top:0}
+.erpcols summary b{margin-right:8px}.need:is(input,select),.need select{border-color:var(--amb);background:var(--amb-bg)}
+.erpcodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px 14px;margin:8px 0}.erpcodes label{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:8px;margin:0}
+.erpnote{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;color:var(--ink)}.erpnote .ico{flex:none;width:9px;height:9px;margin-top:6px;color:var(--amb);fill:var(--amb)}
+.wrapseg{flex-wrap:wrap;max-width:100%}.erpleft summary{margin:0}.erpwait{opacity:.6;transition:opacity .15s .25s}tr.off td{color:var(--mut)}input.short{width:84px}
+.more.tap{padding:10px 0}.imported{margin-top:14px}.imported .wrap{margin:10px 0}
+.erpsaved{display:flex;gap:14px}.erpsaved>.ico{flex:none;color:var(--green);width:26px;height:26px}
+.phone .wrapseg{display:flex;flex-direction:column}.phone .wrapseg button{border-left:0;border-top:1px solid var(--line);min-height:44px;text-align:left}.phone .wrapseg button:first-child{border-top:0}

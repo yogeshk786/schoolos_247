@@ -5,7 +5,7 @@ import { Icon, initials } from "./icons.jsx";
 import { Bar, Tabs, Go, Said, Toggle } from "./phone.jsx";
 import { PasswordForm } from "./password.jsx";
 
-const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Seating", "Online tests"]],
+const GROUPS = [["School247", ["Schools", "Problems", "Team log"]], ["Start", ["Home", "Automations", "Collect fee", "ERP upload", "Dashboard", "Analytics"]], ["People", ["Students", "Staff", "Admissions", "My classes", "My leave"]], ["Academics", ["Attendance", "Leave", "Homework", "Timetable", "Syllabus", "Exams", "Seating", "Online tests"]],
   ["Finance", ["Fee structure", "Pending fees", "Store", "Expenses", "Payroll", "Reports"]], ["Communication", ["Notices", "Events", "Assistant", "Parent messages", "Messages", "Channels"]], ["System", ["Activity", "Settings"]]];
 
 /* One plain line on each page saying what to do there. */
@@ -13,6 +13,7 @@ export const HELP = {
   Channels: "Connect your school's own WhatsApp Business, SMS and email, so messages go out by themselves.",
   Automations: "Switch on the work you want done by itself. Anything left off waits for your approval on Home.",
   "Collect fee": "Find the student, type the amount the parent gave, choose how they paid, then save.",
+  "ERP upload": "Bring in fees, attendance and marks from the Excel file of your ERP, as often as you like.",
   Students: "Press Open to see a student's exam results, fees and parents. Use the buttons at the top to add students.",
   Admissions: "Parents who asked about admission. Note each call so nobody is forgotten.",
   Attendance: "Everyone starts as Present. Tap Absent for children who did not come, then press Save attendance.",

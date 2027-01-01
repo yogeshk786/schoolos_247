@@ -35,6 +35,7 @@ import { seatingRoutes } from "./seating.js";
 import { askRoutes, createAssistant } from "./ask.js";
 import { eventRoutes } from "./events.js";
 import { createInfo } from "./info.js";
+import { erpRoutes } from "./erp.js";
 
 const MODES = ["Cash", "UPI", "Cheque", "Bank transfer", "Online"];
 const SESSION_DAYS = 14;
@@ -264,6 +265,7 @@ export function createApp({ db, sender = { mode: "link" }, env = process.env, di
   peopleRoutes(api, { db, accounts });
   admissionRoutes(api, { db });
   attendanceRoutes(api, { db, after: (req) => { runner.forget(req.user.school_id); return runner.nudge(req); } });
+  erpRoutes(api, { db, after: (req) => { runner.forget(req.user.school_id); return runner.nudge(req); } });
   feeRoutes(api, { db });
   noticeRoutes(api, { db, urgent: (req, id) => sendUrgent(req, id) });
   eventRoutes(api, { db });

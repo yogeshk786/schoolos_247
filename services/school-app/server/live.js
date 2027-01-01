@@ -34,7 +34,7 @@ export function createLive({ db, env = {} }) {
     };
     next();
   };
-  const staffAfter = after((req) => (req.path === "/info/ask" ? null : req.user?.school_id), // a question to the assistant changes nothing
+  const staffAfter = after((req) => (["/info/ask", "/erp/check"].includes(req.path) ? null : req.user?.school_id), // a question to the assistant, or checking a file, changes nothing
     (req) => !NOT_FOR_PARENTS.test(req.path));
   /* What a parent does is news for the school, not for the other parents. */
   const parentAfter = after((req) => (/^\/notifications\/read$|\/info$/.test(req.path) ? null : req.parent?.school_id), () => false); // reading one's own alerts, or asking the assistant, is nobody else's news

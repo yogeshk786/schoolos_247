@@ -150,7 +150,7 @@ export function feeRoutes(api, { db }) {
     const to = req.query.to ? date(req.query.to, "To date") : today();
     res.json({
       from, to,
-      heads: await db.query(`SELECT COALESCE(p.name, CASE WHEN d.key = 'opening' THEN 'Pending from before' WHEN d.key LIKE 'transport|%' THEN 'Transport' ELSE 'Other' END) AS name,
+      heads: await db.query(`SELECT COALESCE(p.name, CASE WHEN d.key = 'opening' THEN CASE WHEN d.title = 'Pending from before' THEN d.title ELSE 'School fees from your ERP' END WHEN d.key LIKE 'transport|%' THEN 'Transport' ELSE 'Other' END) AS name,
           sum(d.amount - d.discount - d.waived)::int AS billed, sum(d.waived)::int AS waived
         FROM dues d LEFT JOIN fee_plans p ON p.id = d.plan_id WHERE d.school_id=$1 GROUP BY 1 ORDER BY 2 DESC`, [req.user.school_id]),
       collected: await db.query(`SELECT date, mode, sum(amount)::int AS total FROM payments
