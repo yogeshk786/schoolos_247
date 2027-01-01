@@ -1,4 +1,4 @@
-/* The school calendar, and the assistant that answers questions about exam dates and events. */
+/* The school calendar, and the assistant that answers questions about exam dates, events and notices. */
 import { Fragment, useEffect, useRef, useState } from "react";
 import { api, useLoad, useAction, Form, Field, Modal, Loading, nice, dayOf, timeOf, classOf } from "./lib.jsx";
 import { ClassesField, Pick, useLists } from "./pick.jsx";
@@ -131,7 +131,7 @@ function Phone({ phone, reload }) {
       {notice}
       <div className="item"><b>1. The key</b>
         {key ? <><p className="keyline"><code>{key}</code><Copy text={key} label="Copy key" /></p><p className="mut">Copy it now. It is not shown again.</p></>
-          : <p className="mut">{phone.on ? `Made on ${nice(phone.made.slice(0, 10))}. ${phone.used ? `Last used ${new Date(phone.used).toLocaleString("en-IN")}.` : "Not used yet."}` : "It lets the voice service read exam dates and events, and nothing else."}</p>}
+          : <p className="mut">{phone.on ? `Made on ${nice(phone.made.slice(0, 10))}. ${phone.used ? `Last used ${new Date(phone.used).toLocaleString("en-IN")}.` : "Not used yet."}` : "It lets the voice service read exam dates, events and notices, and nothing else."}</p>}
         <div className="row">{sure ? <><span>The old key stops working at once.</span><button className="btn sm" disabled={busy} onClick={make}>Make a new key</button><button className="btn sm alt" onClick={() => setSure(false)}>Keep the old one</button></>
           : <button className={`btn sm ${phone.on ? "alt" : ""}`} disabled={busy} onClick={() => (phone.on ? setSure(true) : make())}>{phone.on ? "Make a new key" : "Make a key"}</button>}
           {phone.on && !sure && <button className="btn sm alt" disabled={busy} onClick={() => run(async () => { await api("/info/phone-key/remove", { method: "POST" }); setKey(""); await reload(); })}>Disconnect</button>}</div></div>
@@ -156,7 +156,7 @@ export function Assistant({ me, go }) {
   return (
     <>
       <h2>Assistant</h2>
-      <div className="card"><div className="row between"><div><h3>Let parents ask in the parent app</h3><p className="mut">It answers from {d.exams} exam {d.exams === 1 ? "date sheet" : "date sheets"} and {d.events} {d.events === 1 ? "event" : "events"}. It knows no names, marks, fees or phone numbers of parents.</p></div>
+      <div className="card"><div className="row between"><div><h3>Let parents ask in the parent app</h3><p className="mut">It answers from {d.exams} exam {d.exams === 1 ? "date sheet" : "date sheets"}, {d.events} {d.events === 1 ? "event" : "events"} and {d.notices} {d.notices === 1 ? "notice" : "notices"}. It knows no names, marks, fees or phone numbers of parents.</p></div>
         <button className="switch" role="switch" aria-checked={d.parents} aria-label="Let parents ask in the parent app" disabled={busy || !d.ready} onClick={() => run(async () => { await api("/info", { method: "PUT", body: { parents: !d.parents } }); await reload(); })}><i /></button></div>
         {notice}
         {!d.ready && <p className="mut">The assistant needs an OpenRouter or Anthropic key added to the server first.</p>}
@@ -166,7 +166,7 @@ export function Assistant({ me, go }) {
         <button className="btn sm" onClick={() => go("Exams")}>Open Exams</button></div>}
       {d.ready && <><h3>Try it as a parent</h3>
         <div className="form"><Pick label="Child's class" groups={[{ items: [...new Set(classes.map(classOf))] }]} value={cls} onPick={setCls} none="Not said" other={null} /></div>
-        <AskDates key={cls} hello="Namaste! I am the school's AI assistant. Ask me anything about exams or school events, in English or Hindi." path="/info/ask" extra={{ class_name: cls }} examples={["When is the next exam?", "Is there a holiday this month?", "फीस कितनी बाकी है?"]} onAsked={reload} note="Ask it about fees or marks too: it should say it knows only exams and events." /></>}
+        <AskDates key={cls} hello="Namaste! I am the school's AI assistant. Ask me anything about exams or school events, in English or Hindi." path="/info/ask" extra={{ class_name: cls }} examples={["When is the next exam?", "Is there a holiday this month?", "फीस कितनी बाकी है?"]} onAsked={reload} note="Ask it about fees or marks too: it should say it knows only exams, events and notices." /></>}
       <div className="card"><details><summary>Everything it knows right now</summary><div className="pre">{d.knows}</div></details></div>
       {d.phone && <Phone phone={d.phone} reload={reload} />}
     </>

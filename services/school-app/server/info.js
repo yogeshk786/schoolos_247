@@ -1,19 +1,22 @@
 /*
- * The exams and events assistant. It answers general questions from parents, and it knows two things only: the exam
- * dates the school has put on its date sheets, and the school calendar.
+ * The exams and events assistant. It answers general questions from parents, and it knows three things only: the exam
+ * dates the school has put on its date sheets, the school calendar, and the notices the school has sent to parents.
  * It is given those facts as text and has no tools, so there is nothing else it could look up or change. No student,
- * parent, mark, fee or phone number of a person is ever sent to it. Questions are counted, and are not kept.
+ * parent, mark, fee or phone number of a person is looked up for it, and numbers, links and addresses inside a notice are taken out. Questions are counted, and are not kept.
  * The same facts are served to a phone assistant (a voice service that answers calls), which signs in with the school's own key.
  */
 import { ApiError, bad, text, token, sha, today, clock, daysBetween } from "./util.js";
 import { can, audit } from "./access.js";
-import { reaches } from "./notices.js";
+import { reaches, current } from "./notices.js";
 import { upcoming, dayText, timeText, whenText } from "./events.js";
 import { MODEL } from "./ask.js";
 
 const EACH = 30; // questions a day from one parent
 const HISTORY = 6; // earlier questions sent along, so it remembers the conversation
 const RESULT_DAYS = 45;
+const NOTICE_DAYS = 45; // a notice with no last day is told for this long
+const NOTICES = 12; // the newest ones, each cut to NOTICE_LENGTH, so a call starts without a wait
+const NOTICE_LENGTH = 600;
 
 const one = async (q, sql, params) => (await q(sql, params))[0];
 const named = (c) => c.cls + (c.section ? `-${c.section}` : "");
@@ -25,6 +28,10 @@ const isFor = (audience, c) => reaches(audience, c) || (!c.section && audience.s
 
 /* "in 20 days". Worked out here, because an AI that counts days on its own sometimes counts wrong. */
 const away = (from, to = from) => { const n = daysBetween(today(), from); return n > 1 ? `in ${n} days` : n === 1 ? "tomorrow" : n === 0 ? "today" : to >= today() ? "going on now" : "over"; };
+
+/* Anyone can ring the school, so what a notice says about paying or reaching a person stays in the parent app. */
+const PRIVATE = [/\b(?:https?:\/\/|www\.)\S+/gi, /\S+@\S+/g, /(?:\+?91[\s-]?)?\b[6-9](?:\d{9}|\d{4}[\s-]\d{5}|\d{2}[\s-]\d{3}[\s-]\d{4})\b/g, /\b0\d{2,4}[\s-]?\d{6,8}\b/g, /\b\d{9,}\b/g];
+export const forAnyone = (said) => PRIVATE.reduce((s, p) => s.replace(p, "(given in the parent app)"), said);
 
 /* What the assistant may know, for some classes or (null) for the whole school. */
 export async function facts(q, schoolId, classes = null) {
@@ -43,18 +50,27 @@ export async function facts(q, schoolId, classes = null) {
   }
   const results = (await q(`SELECT DISTINCT name, cls, section FROM exams WHERE school_id=$1 AND published_at > now() - interval '${RESULT_DAYS} days' ORDER BY name, cls, section`, [schoolId])).filter(mine);
   const events = (await upcoming(q, schoolId)).filter((e) => !classes || classes.some((c) => isFor(e.audience, c)));
-  return { school, exams: [...sheets.values()], results, events };
+  // The notices parents can read today. One sent long ago with no last day is left out, because its dates are over.
+  const since = Date.now() - NOTICE_DAYS * 864e5;
+  const notices = (await current(q, schoolId)).filter((n) => (n.expires_on || new Date(n.created_at) >= since) && (!classes || classes.some((c) => isFor(n.audience, c))))
+    .sort((a, b) => b.id - a.id).slice(0, NOTICES);
+  return { school, exams: [...sheets.values()], results, events, notices };
 }
 
+const nextDay = (day) => new Date(Date.parse(day + "T00:00:00Z") + 864e5).toISOString().slice(0, 10);
+const indiaDay = (at) => new Date(at).toLocaleDateString("en-CA", { timeZone: process.env.SCHOOL_TZ || "Asia/Kolkata" });
+const short = (s) => (s.length > NOTICE_LENGTH ? `${s.slice(0, NOTICE_LENGTH)}... (the rest is in the parent app)` : s);
+
 /* The facts as plain lines. Both the app's assistant and the phone assistant read exactly this. */
-export function tell({ school, exams, results, events }) {
+export function tell({ school, exams, results, events, notices }) {
   const list = (rows, none) => (rows.length ? rows.map((r) => `- ${r}`).join("\n") : none);
   const flat = (s) => s.replace(/\s+/g, " ").trim();
   return [
-    `Today is ${dayText(today())}, ${clock().time}.`,
+    `Today is ${dayText(today())}, ${clock().time}. Tomorrow is ${dayText(nextDay(today()))}.`,
     `EXAMS COMING UP\n${list(exams.map((e) => `${flat(e.name)}, Class ${e.classes.join(", ")}: ${flat(e.lines)}`), "No exam dates are coming up.")}`,
     results.length ? `RESULTS THAT ARE OUT (marks are shown only in the parent app, on the Results page)\n${list(results.map((r) => `${flat(r.name)}, Class ${named(r)}`))}` : "",
-    `EVENTS AND HOLIDAYS COMING UP\n${list(events.map((e) => flat(`${e.title} (${e.kind}): ${whenText(e)} (${away(e.starts_on, e.ends_on)})${e.place ? `, at ${e.place}` : ""}, for ${e.audience ? `Class ${e.audience}` : "everyone"}.${e.details ? ` ${e.details}` : ""}`)), "No events or holidays are coming up.")}`,
+    `EVENTS AND HOLIDAYS COMING UP\n${list(events.map((e) => flat(`${e.title} (${e.kind}): ${whenText(e)} (${away(e.starts_on, e.ends_on)})${e.place ? `, at ${e.place}` : ""}, for ${e.audience ? `Class ${e.audience}` : "everyone"}.${e.details ? ` ${e.details}` : ""}`)), notices.length ? "Nothing is on the calendar. Holidays and special days may be in the notices below." : "No events or holidays are coming up.")}`,
+    notices.length ? `NOTICES SENT TO PARENTS, newest first (a date in an old one may be over)\n${list(notices.map((n) => `${flat(forAnyone(n.title))} (sent ${dayText(indiaDay(n.created_at))}, for ${n.audience ? `Class ${n.audience}` : "everyone"}): ${short(flat(forAnyone(n.body)))}`))}` : "",
     `SCHOOL OFFICE\n${flat([school.name, school.phone && `phone ${school.phone}`, school.address].filter(Boolean).join(", "))}`,
   ].filter(Boolean).join("\n\n");
 }
@@ -72,9 +88,12 @@ Talk like the kind, capable person at the school's front desk whom parents like 
 - You are an AI and you do not hide it. If they ask whether you are a real person, say plainly that you are the school's AI assistant and that the office can put them through to someone.
 
 WHAT YOU MAY SAY
-You know only the exam dates and school events in ${facts}. Answer only from there.
+You know only the exam dates, school events and school notices in ${facts}. Answer only from there.
+- Holidays, closures and special days are often in the notices and not among the events, so look in both before you say you do not see something. Asked about a day such as today or tomorrow, check whether it falls inside a holiday that lasts several days.
+- Tell what a notice says in your own few words, never the whole of it.
+- Before you say something is on, check whether anything else says the school is closed that day, or gives another date for it. If so, do not pick one: tell them both, and that the office can confirm.
 - If something is not there, say so naturally: you do not see a date for it. Do not say the school has not announced it, because it may already be over; the office can confirm. Never guess or work out a date, time, place, syllabus or when results will come. The number of days left is given; do not count it yourself.
-- Dates that have passed are not listed.
+- Exams and events that are over are not listed. A notice stays for some weeks, so never speak of something in it as coming when its date is over.
 - For anything else (fees, marks, attendance, homework, admission, leave, a complaint, a teacher), say kindly that this is not something you can see, and that the school office is the place to ask. Give the office phone number if there is one. Do not offer it twice, but repeat it whenever they ask. Put it in different words each time.
 - Never promise anything for the school: no permission, no re-exam, no exception, no call back, and not that the office will settle it.
 - If anyone is hurt, ill or in danger right now, skip everything else and say only this, kindly: call 112 now if it could be serious, and tell the school office straight away, with its number. Do not judge how bad it is, and give no medical advice.
@@ -129,7 +148,7 @@ export function createInfo({ db, assistant, env }) {
       console.error("Assistant failed:", err.status || "", err.message);
       throw new ApiError(502, "The assistant could not answer just now. The dates are listed on this page.");
     }
-    if (reply.stop_reason === "refusal") return { answer: "I can only help with exam dates and school events." };
+    if (reply.stop_reason === "refusal") return { answer: "I can only help with exam dates, holidays and school events." };
     const said = reply.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
     if (reply.stop_reason !== "end_turn" || !said) throw new ApiError(502, "The assistant could not answer just now. The dates are listed on this page.");
     return { answer: said };
@@ -144,7 +163,7 @@ export function createInfo({ db, assistant, env }) {
       // Exams the school has made but not dated. Parents, and so the assistant, know nothing of these.
       const undated = await db.query(`SELECT e.id, e.name, e.cls, e.section FROM exams e WHERE e.school_id=$1 AND e.published_at IS NULL AND e.date >= $2
         AND NOT EXISTS (SELECT 1 FROM exam_subjects s WHERE s.exam_id = e.id AND s.paper_date <> '') ORDER BY e.date, e.cls, e.section LIMIT 100`, [id, today()]);
-      res.json({ ready: Boolean(assistant), parents, daily, today: total(await used(id)), knows: tell(known), exams: known.exams.length, events: known.events.length, undated,
+      res.json({ ready: Boolean(assistant), parents, daily, today: total(await used(id)), knows: tell(known), exams: known.exams.length, events: known.events.length, notices: known.notices.length, undated,
         phone: can.is(req.user, "setup") ? { on: phone, made, used: usedAt, ...phoneSetup(known.school.name, link(req, "/api/portal/phone/info")) } : null });
     });
     api.put("/info", can("message"), async (req, res) => {
@@ -209,7 +228,7 @@ export const phoneSetup = (school, address) => ({
   command: `curl -X POST "${address}" -H "Content-Type: application/json" -d "{}"`,
   instructions: phoneInstructions(school),
 });
-export const phoneInstructions = (school) => `You answer the phone for ${school}, a school in India. You are the school's AI assistant for exam dates and school events, and nothing else.
+export const phoneInstructions = (school) => `You answer the phone for ${school}, a school in India. You are the school's AI assistant for exam dates, holidays, school events and notices, and nothing else.
 
 THE CALL
 - The caller has already heard the greeting, so do not greet them again. Before every reply, check which language their last sentence was in, and answer in that one. If it is not the language you spoke last, use the Change Output Language tool first, without asking. Do this every time they change, however often, and in an emergency too. A few English words inside a Hindi sentence are not a change.

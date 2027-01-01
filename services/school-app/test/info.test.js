@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openDb } from "../server/local-db.js";
 import { createApp } from "../server/app.js";
-import { findClass } from "../server/info.js";
+import { findClass, forAnyone } from "../server/info.js";
 import { today } from "../server/util.js";
 
 const plus = (days) => new Date(Date.parse(today() + "T00:00:00Z") + days * 864e5).toISOString().slice(0, 10);
@@ -218,6 +218,64 @@ test("a phone service signs in with the school's key and gets that school's date
   await principal("/login", { email: "princ@example.test", password: "test-password-2" });
   assert.equal((await principal("/info")).body.phone, null);
   assert.equal((await principal("/info/phone-key", {})).status, 403);
+});
+
+test("a holiday sent as a notice is known to the assistant, in the app and on the phone", async (t) => {
+  const ai = fake();
+  const { db, school, parentOf, client } = await start(t, ai);
+  const owner = await school("Notice School");
+  const other = await school("Secret School");
+  const five = await parentOf(owner, { name: "Ravi Kumar", cls: "5", section: "A", parent: "Suresh Kumar", phone: "9000000001" });
+  await parentOf(owner, { name: "Meena Shah", cls: "6", section: "B", parent: "Asha Shah", phone: "9000000002" });
+  await owner("/info", { parents: true }, "PUT");
+  const send = async (from, n) => { const r = await from("/notices", n); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.id; };
+  await parentOf(other, { name: "Hidden Child", cls: "5", section: "A", parent: "Hidden Parent", phone: "9000000003" });
+  await send(other, { title: "Hidden holiday", body: "Closed." });
+  assert.doesNotMatch((await owner("/info")).body.knows, /NOTICES/, "no heading when there are none");
+
+  await send(owner, { title: "Winter Vacation: 1 to 10 January", body: "Dear Parents,\n\nThe school will remain closed for winter vacation." });
+  await send(owner, { title: "Class 6 picnic", body: "Bring a hat.", audience: "6" });
+  await send(owner, { title: "Bus change", body: "Call 90000 11111 or 0141-2345678, write to bus@school.test, see https://bus.test/x or pay bus@okupi. It leaves at 7:30 on 2027-01-10.", expires_on: plus(2) });
+  await send(owner, { title: "Long one", body: "word ".repeat(190) });
+  const gone = await send(owner, { title: "Taken back", body: "A mistake." });
+  await owner(`/notices/${gone}/withdraw`, {});
+  const old = await send(owner, { title: "Diwali break", body: "Closed." });
+  const kept = await send(owner, { title: "Swimming all winter", body: "Every Friday.", expires_on: plus(30) });
+  const over = await send(owner, { title: "Show is over", body: "It was fun.", expires_on: plus(1) });
+  await db.query("UPDATE notices SET created_at = now() - interval '60 days' WHERE id IN ($1,$2)", [old, kept]);
+  await db.query("UPDATE notices SET expires_on = $2 WHERE id=$1", [over, plus(-1)]);
+
+  const page = (await owner("/info")).body;
+  assert.equal(page.notices, 5);
+  assert.doesNotMatch(page.knows, /No events or holidays are coming up/, "an empty calendar must not deny a holiday that is in a notice");
+  assert.match(page.knows, /^Today is \w{3} \d+ \w+ \d{4}, \d\d:\d\d\. Tomorrow is \w{3} \d+ \w+ \d{4}\./);
+  assert.match(page.knows, /- Winter Vacation: 1 to 10 January \(sent \w{3} \d+ \w+ \d{4}, for everyone\): Dear Parents, The school will remain closed/);
+  assert.match(page.knows, /Class 6 picnic \(sent .*, for Class 6\): Bring a hat\./);
+  assert.match(page.knows, /\.\.\. \(the rest is in the parent app\)/);
+  assert.match(page.knows, /It leaves at 7:30 on 2027-01-10\./, "dates and times stay");
+  for (const no of ["Taken back", "Diwali break", "Show is over", "Hidden", "90000 11111", "2345678", "bus@", "bus.test", "okupi"]) assert.ok(!page.knows.includes(no), `${no} must not be told`);
+
+  // A parent hears what is for their child's class.
+  await five.p(`/parent/children/${five.id}/info`, { question: "Is tomorrow a holiday?" });
+  assert.match(ai.sent[0].system, /Winter Vacation: 1 to 10 January/);
+  assert.ok(!ai.sent[0].system.includes("picnic"));
+
+  const { key } = (await owner("/info/phone-key", {})).body;
+  const call = async (body) => (await client()("/phone/info", body, "POST", { Authorization: `Bearer ${key}` })).body.information;
+  assert.match(await call({}), /Winter Vacation[^]*picnic|picnic[^]*Winter Vacation/, "without a class the phone is given them all, each with its class");
+  assert.doesNotMatch(await call({ class_name: "5-A" }), /picnic/);
+  assert.match(page.phone.instructions, /look in both before you say/);
+
+  for (let i = 0; i < 15; i++) await send(owner, { title: `Note ${i}.`, body: "x" });
+  const many = (await owner("/info")).body;
+  assert.equal(many.notices, 12);
+  assert.ok(many.knows.includes("Note 14.") && !many.knows.includes("Note 2."), "the newest are kept");
+});
+
+test("numbers, links and addresses are taken out of a notice, and dates are not", () => {
+  const hidden = "(given in the parent app)";
+  for (const s of ["9000011111", "+91 90000 11111", "+919000011111", "919000011111", "900-001-1111", "0141-2345678", "123456789012", "www.school.test/pay", "HTTPS://X.TEST", "fees@okupi"]) assert.equal(forAnyone(`a ${s} b`).replaceAll("+", ""), `a ${hidden} b`, s);
+  for (const s of ["1 January to 10 January 2027", "2027-01-10", "10/01/2027 at 9:30", "Rs 1,50,000", "31.12.2026 - 10.01.2027", "Classes 6-10, 2026-27", "9 2027-01-10"]) assert.equal(forAnyone(s), s);
 });
 
 test("a class can be said in many ways", () => {

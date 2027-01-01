@@ -27,7 +27,7 @@ export const HELP = {
   Notices: "Write an announcement. Parents see it in the parent app.",
   Messages: "Messages ready to send on WhatsApp.",
   Events: "The school calendar: events, holidays and meetings. Parents see it in the parent app.",
-  Assistant: "Answers parents' questions about exam dates and school events, and nothing else.",
+  Assistant: "Answers parents' questions about exam dates, holidays and school events, and nothing else.",
   Activity: "Who changed what, and when.",
   Settings: "Choose a topic. Each topic saves by itself.",
   Seating: "Who sits where in each exam room. Classmates are kept apart, and the seat is printed on the hall ticket.",
